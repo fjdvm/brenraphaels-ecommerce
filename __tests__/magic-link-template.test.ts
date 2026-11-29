@@ -3,14 +3,12 @@ import { describe, expect, test } from "vitest";
 import { renderMagicLinkEmail } from "../lib/email/magic-link-template";
 
 const destination = "https://shop.example/verify-email?token=abc&x=1";
-const logoUrl = "https://shop.example/logo.jpeg";
 
 describe("The verification and password-reset email", () => {
   test("puts the link on the button and in a paste-in fallback", () => {
     const { html } = renderMagicLinkEmail({
       linkType: "email-verification",
       destination,
-      logoUrl,
     });
 
     const escaped = "https://shop.example/verify-email?token=abc&amp;x=1";
@@ -23,28 +21,26 @@ describe("The verification and password-reset email", () => {
     const { html } = renderMagicLinkEmail({
       linkType: "email-verification",
       destination,
-      logoUrl,
     });
 
-    expect(html).toContain(`src="${logoUrl}"`);
-    expect(html).toContain('alt="Bren Raphael\'s"');
+    expect(html).toMatch(/src="https:\/\/[^"]+\/images\/email\/logo\.png"/);
+    expect(html).toContain('alt="Bren Raphael&#39;s"');
   });
 
-  test("has sharp edges everywhere", () => {
+  test("uses the shared template: purple hero and the reason under the divider", () => {
     const { html } = renderMagicLinkEmail({
       linkType: "email-verification",
       destination,
-      logoUrl,
     });
 
-    expect(html).not.toContain("border-radius");
+    expect(html).toContain("background:#4A2373");
+    expect(html).toContain("You&#39;re receiving this email because you signed up");
   });
 
   test("uses reset wording and keeps the subject for a password reset", () => {
     const { html, subject, text } = renderMagicLinkEmail({
       linkType: "forget-password",
       destination,
-      logoUrl,
     });
 
     expect(subject).toBe("Reset your password — Bren Raphael's Ube Jam & Halaya");
@@ -56,7 +52,6 @@ describe("The verification and password-reset email", () => {
     const { subject, text } = renderMagicLinkEmail({
       linkType: "email-verification",
       destination,
-      logoUrl,
     });
 
     expect(subject).toBe("Verify your email — Bren Raphael's Ube Jam & Halaya");

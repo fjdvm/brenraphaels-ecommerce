@@ -3,7 +3,7 @@ import { formatPlacedAt } from "../orders/order-view";
 import type { Order } from "../orders/orders";
 import { loadPickupInstructions, pickupInstructionLines, type PickupInstructions } from "../pickup/instructions";
 import { createBrevoTransport } from "./brevo-transport";
-import { EMAIL_TOKENS as t, emailButton, emailHeading, emailParagraph, escapeHtml, logoAttachment, renderEmailLayout } from "./layout";
+import { EMAIL_TOKENS as t, emailNote as note, emailPanel as panel, emailParagraph, emailStrong as strong, escapeHtml, renderEmailLayout } from "./layout";
 import { pickupBlock, viewOrderUrl } from "./order-pickup-confirmed-email";
 import { stableMessageId } from "./stable-message-id";
 
@@ -16,14 +16,7 @@ export type FulfilmentEmailKind = (typeof FULFILMENT_EMAIL_KINDS)[number];
 
 type Rendered = { subject: string; html: string; text: string };
 
-const note = (text: string) => `<p style="margin:0 0 16px;font-family:${t.sans};font-size:14px;line-height:21px;color:${t.body};">${text}</p>`;
-const button = (url: string) => `<div style="margin:24px 0 0;">${emailButton("View Order", url)}</div>`;
-const panel = (label: string, lines: string[]) =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:${t.lavenderSoft};border:1px solid ${t.line};"><tr><td style="padding:20px;">
-<p style="margin:0 0 10px;font-family:${t.sans};font-size:12px;line-height:18px;font-weight:500;letter-spacing:0.18em;text-transform:uppercase;color:${t.primary};">${escapeHtml(label)}</p>
-${lines.map((line) => `<p style="margin:0 0 6px;font-family:${t.sans};font-size:14px;line-height:21px;color:${t.body};">${line}</p>`).join("\n")}
-</td></tr></table>`;
-const strong = (text: string) => `<span style="font-weight:500;color:${t.ink};">${escapeHtml(text)}</span>`;
+const view = (url: string) => ({ label: "View Order", href: url });
 
 /** Preparing: sent only when the Order first enters Preparing. */
 export function renderPreparingEmail(order: Order, orderUrl: string): Rendered {
@@ -31,7 +24,7 @@ export function renderPreparingEmail(order: Order, orderUrl: string): Rendered {
   const next = order.fulfillmentMethod === "pickup" ? "We'll email you again when it is ready for pickup." : "We'll email you again when it is out for delivery.";
   return {
     subject: `Order #${order.id} is being prepared`,
-    html: renderEmailLayout({ preheader: line, content: [emailHeading(`Order #${order.id}`, "We're preparing your order"), emailParagraph(line), note(next), button(orderUrl)].join("\n") }),
+    html: renderEmailLayout({ preheader: line, eyebrow: `Order #${order.id}`, headline: "We're preparing your order", subtitle: next, content: [emailParagraph(line), note(next)].join("\n"), button: view(orderUrl) }),
     text: [line, next, "", `View Order: ${orderUrl}`].join("\n"),
   };
 }
@@ -44,12 +37,15 @@ export function renderDispatchedEmail(order: Order, orderUrl: string): Rendered 
   const line = `Your order is on the way! Order #${order.id} has been dispatched with ${name}.`;
   const body = [
     panel("Courier", [`${strong("Courier:")} ${escapeHtml(name)}`, ...(link ? [] : ["A tracking link is not available yet."])]),
-    link ? `<div style="margin:0 0 16px;">${emailButton("Track Your Order", link)}</div>${note(`The tracking link is from ${escapeHtml(name)} and may stop working after delivery.`)}` : "",
-    link ? `<p style="margin:0;font-family:${t.sans};font-size:14px;line-height:21px;"><a href="${escapeHtml(orderUrl)}" style="color:${t.primary};">View Order</a></p>` : button(orderUrl),
+    link ? note(`The tracking link is from ${escapeHtml(name)} and may stop working after delivery. <a href="${escapeHtml(orderUrl)}" style="color:${t.primary};">View Order</a>`) : "",
   ];
   return {
     subject: `Order #${order.id} is on its way`,
-    html: renderEmailLayout({ preheader: line, content: [emailHeading(`Order #${order.id}`, "Your order is on the way"), emailParagraph(line), ...body].join("\n") }),
+    html: renderEmailLayout({
+      preheader: line, eyebrow: `Order #${order.id}`, headline: "Your order is on the way", subtitle: `Dispatched with ${name}.`,
+      content: [emailParagraph(line), ...body].join("\n"),
+      button: link ? { label: "Track Your Order", href: link } : view(orderUrl),
+    }),
     text: [line, "", ...(link ? [`Track Your Order: ${link}`, "", `The tracking link is from ${name} and may stop working after delivery.`] : [`Courier: ${name}`, "A tracking link is not available yet."]), "", `View Order: ${orderUrl}`].join("\n"),
   };
 }
@@ -59,7 +55,7 @@ export function renderReadyForPickupEmail(order: Order, instructions: PickupInst
   const line = `Order #${order.id} is ready for pickup.`;
   return {
     subject: `Order #${order.id} is ready for pickup`,
-    html: renderEmailLayout({ preheader: line, content: [emailHeading(`Order #${order.id}`, "Your order is ready for pickup"), emailParagraph(line), pickupBlock(instructions, order), button(orderUrl)].join("\n") }),
+    html: renderEmailLayout({ preheader: line, eyebrow: `Order #${order.id}`, headline: "Your order is ready for pickup", subtitle: "Come by whenever you're ready.", content: [emailParagraph(line), pickupBlock(instructions, order)].join("\n"), button: view(orderUrl) }),
     text: [line, "", ...pickupInstructionLines(instructions, order), "", `View Order: ${orderUrl}`].join("\n"),
   };
 }
@@ -76,11 +72,15 @@ export function renderCompletedEmail(order: Order, orderUrl: string): Rendered {
     subject: `Order #${order.id} ${done}`,
     html: renderEmailLayout({
       preheader: collectedText ? `${line} ${collectedText}` : line,
+      eyebrow: `Order #${order.id}`,
+      headline: pickup ? "Your order was picked up" : "Your order was delivered",
+      subtitle: "Thank you for ordering from Bren Raphael's.",
       content: [
-        emailHeading(`Order #${order.id}`, pickup ? "Your order was picked up" : "Your order was delivered"), emailParagraph(line),
+        emailParagraph(line),
         collected ? panel("Payment collected", [`${strong(formatPeso(collected.amountInCentavos))} on ${escapeHtml(formatPlacedAt(collected.at))}`]) : "",
-        note(escapeHtml(window)), button(orderUrl),
+        note(escapeHtml(window)),
       ].join("\n"),
+      button: view(orderUrl),
     }),
     text: [line, ...(collectedText ? ["", collectedText] : []), "", window, "", `View Order: ${orderUrl}`].join("\n"),
   };
@@ -99,6 +99,6 @@ export async function renderFulfilmentEmail(kind: FulfilmentEmailKind, order: Or
 export async function sendFulfilmentEmail(kind: FulfilmentEmailKind, recipient: string, order: Order, email?: { id: string }) {
   const { transport, sender } = createBrevoTransport();
   const message = await renderFulfilmentEmail(kind, order);
-  const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email), attachments: [await logoAttachment()] });
+  const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email) });
   return typeof info?.messageId === "string" ? { messageId: info.messageId } : {};
 }

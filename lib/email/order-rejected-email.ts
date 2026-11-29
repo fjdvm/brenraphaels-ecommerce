@@ -2,7 +2,7 @@ import { formatPeso } from "../catalog/currency";
 import type { Order } from "../orders/orders";
 import { createBrevoTransport, requiredEnvironment } from "./brevo-transport";
 import { stableMessageId } from "./stable-message-id";
-import { EMAIL_TOKENS as t, emailButton, emailHeading, emailParagraph, emailSecondaryButton, escapeHtml, logoAttachment, renderEmailLayout } from "./layout";
+import { emailPanel, emailParagraph, escapeHtml, renderEmailLayout } from "./layout";
 import { viewOrderUrl } from "./order-pickup-confirmed-email";
 
 /** The email kind recorded in `order_email_outcomes` when Staff reject or cancel an Order from CREOMS. */
@@ -23,25 +23,23 @@ export function renderOrderCancelledByShopEmail(order: Order, orderUrl: string, 
     : "You have not been charged for this Order.";
   const stock = "The items are back in stock for other orders.";
 
-  const reasonBlock = reason
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:${t.lavenderSoft};border:1px solid ${t.line};"><tr><td style="padding:20px;">
-<p style="margin:0 0 10px;font-family:${t.sans};font-size:12px;line-height:18px;font-weight:500;letter-spacing:0.18em;text-transform:uppercase;color:${t.primary};">Reason</p>
-<p style="margin:0;font-family:${t.sans};font-size:14px;line-height:21px;color:${t.body};">${escapeHtml(reason)}</p>
-</td></tr></table>`
-    : "";
+  const reasonBlock = reason ? emailPanel("Reason", [escapeHtml(reason)]) : "";
 
   const html = renderEmailLayout({
     preheader: `${title}: Order #${order.id}.${reason ? ` ${reason}` : ""}`,
+    eyebrow: `Order #${order.id}`,
+    headline: title,
+    subtitle: paid ? "Our team will contact you about your refund." : "You have not been charged for this Order.",
     content: [
-      emailHeading(`Order #${order.id}`, title),
       emailParagraph(rejected
         ? "Thank you for ordering from Bren Raphael's. We're sorry, we couldn't accept this Order."
         : "We're sorry, we had to cancel this Order."),
       reasonBlock,
       emailParagraph(money),
       emailParagraph(stock),
-      `<div style="margin:24px 0 0;">${emailSecondaryButton("View Order", orderUrl)}&nbsp;&nbsp;${emailButton("Shop again", shopUrl)}</div>`,
     ].join("\n"),
+    secondaryButton: { label: "View Order", href: orderUrl },
+    button: { label: "Shop again", href: shopUrl },
   });
 
   const text = [
@@ -63,6 +61,6 @@ export async function sendOrderCancelledByShopEmail(recipient: string, order: Or
   const { transport, sender } = createBrevoTransport();
   const shopUrl = `${requiredEnvironment("NEXT_PUBLIC_SITE_URL").replace(/\/$/, "")}/products`;
   const message = renderOrderCancelledByShopEmail(order, viewOrderUrl(order.id), shopUrl);
-  const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email), attachments: [await logoAttachment()] });
+  const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email) });
   return typeof info?.messageId === "string" ? { messageId: info.messageId } : {};
 }

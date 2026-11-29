@@ -17,10 +17,6 @@ function appLink(linkType: MagicLinkType, token: string, pathPrefix = "") {
   return url.toString();
 }
 
-function logoUrl() {
-  return new URL("/logo.jpeg", requiredEnvironment("NEXT_PUBLIC_SITE_URL")).toString();
-}
-
 export async function sendMagicLinkEmail({
   linkType,
   recipient,
@@ -29,11 +25,7 @@ export async function sendMagicLinkEmail({
 }: MagicLinkEmail) {
   const { transport, sender } = createBrevoTransport();
   const destination = appLink(linkType, token, pathPrefix);
-  const { html, subject, text } = renderMagicLinkEmail({
-    destination,
-    linkType,
-    logoUrl: logoUrl(),
-  });
+  const { html, subject, text } = renderMagicLinkEmail({ destination, linkType });
 
   await transport.sendMail({
     from: sender,

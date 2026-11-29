@@ -47,7 +47,7 @@ describe("COD + Pickup confirmation email", () => {
     expect(html).toContain("#4A2373");
     expect(html).toContain("Libre Baskerville");
     expect(html).toContain("DM Sans");
-    expect(html).toContain('src="cid:bren-raphaels-logo"');
+    expect(html).toMatch(/src="https:\/\/[^"]+\/images\/email\/logo\.png"/);
   });
 
   test("leaves out the discount line and ID reminder without a discount, and escapes the note", () => {
@@ -75,7 +75,8 @@ describe("COD + Pickup confirmation email", () => {
     const sent = sendMail.mock.calls[0][0];
     expect(sent.to).toBe("a@b.com");
     expect(sent.html).toContain(url);
-    expect(sent.attachments[0].cid).toBe("bren-raphaels-logo");
+    expect(sent.html).toMatch(/src="https:\/\/[^"]+\/images\/email\/logo\.png"/);
+    expect(sent.attachments ?? []).toEqual([]);
   });
 });
 

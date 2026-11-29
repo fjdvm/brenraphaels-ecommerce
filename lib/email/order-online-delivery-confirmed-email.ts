@@ -3,16 +3,11 @@ import { formatAddressLine } from "../address/format";
 import type { Order } from "../orders/orders";
 import { createBrevoTransport } from "./brevo-transport";
 import { stableMessageId } from "./stable-message-id";
-import { EMAIL_TOKENS as t, emailButton, emailHeading, emailParagraph, escapeHtml, logoAttachment, renderEmailLayout } from "./layout";
+import { emailPanel, emailParagraph, emailRows, escapeHtml, renderEmailLayout } from "./layout";
 import { totalPayableUponDelivery } from "./order-delivery-confirmed-email";
 import { deadlineNotice, deliveryFeeText, payOrderUrl } from "./order-pickup-confirmed-email";
 import { emailPaymentOffer, renderPaymentInstructions, type EmailPaymentOffer } from "./payment-instructions";
 import { loadPaymentAccounts } from "../orders/payment-accounts";
-
-function row(label: string, value: string, strong = false) {
-  const style = `padding:6px 0;font-family:${t.sans};font-size:${strong ? 16 : 14}px;line-height:21px;${strong ? `font-weight:500;color:${t.ink}` : `color:${t.body}`};`;
-  return `<tr><td style="${style}">${escapeHtml(label)}</td><td align="right" style="${style}">${escapeHtml(value)}</td></tr>`;
-}
 
 /**
  * Builds the subject, HTML and plain text of the Online payment + Delivery confirmation, so tests can render it without
@@ -26,28 +21,29 @@ export function renderOnlineDeliveryConfirmedEmail(order: Order, payUrl: string,
   const total = totalPayableUponDelivery(order);
   const address = order.deliveryAddress ? formatAddressLine(order.deliveryAddress) : null;
   const items = order.lines.map((l) => ({ name: `${l.productName} — ${l.sizeLabel} × ${l.quantity}`, amount: formatPeso(l.priceInCentavos * l.quantity) }));
-  const border = `margin:8px 0 0;border-top:1px solid ${t.line};`;
   const howToPay = offer ? renderPaymentInstructions(order.id, order.paymentMethod, total, offer) : null;
 
-  const addressBlock = address
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:${t.lavenderSoft};border:1px solid ${t.line};"><tr><td style="padding:20px;">
-<p style="margin:0 0 10px;font-family:${t.sans};font-size:12px;line-height:18px;font-weight:500;letter-spacing:0.18em;text-transform:uppercase;color:${t.primary};">Delivery address</p>
-<p style="margin:0;font-family:${t.sans};font-size:14px;line-height:21px;color:${t.body};">${escapeHtml(address)}</p>
-</td></tr></table>`
-    : "";
+  const addressBlock = address ? emailPanel("Delivery address", [escapeHtml(address)]) : "";
 
   const html = renderEmailLayout({
     preheader: `Order #${order.id} is confirmed. Pay ${formatPeso(total)} online and we will deliver it.`,
+    eyebrow: `Order #${order.id}`,
+    headline: "Pay your Order",
+    subtitle: `Your order is confirmed. Pay ${formatPeso(total)} online and we will deliver it.`,
     content: [
-      emailHeading(`Order #${order.id}`, "Pay your Order"),
       emailParagraph("Your order is confirmed. Pay for it online and we will deliver it to your address."),
-      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${border}">${items.map((i) => row(i.name, i.amount)).join("")}</table>`,
-      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${border}">${row("Subtotal", formatPeso(order.subtotalInCentavos))}${discount > 0 ? row("Senior/PWD discount", `-${formatPeso(discount)}`) : ""}${row("Delivery fee", feeText)}${row("Total amount to pay", formatPeso(total), true)}</table>`,
+      emailRows(items.map((i) => ({ label: i.name, value: i.amount }))),
+      emailRows([
+        { label: "Subtotal", value: formatPeso(order.subtotalInCentavos) },
+        ...(discount > 0 ? [{ label: "Senior/PWD discount", value: `-${formatPeso(discount)}` }] : []),
+        { label: "Delivery fee", value: feeText },
+        { label: "Total amount to pay", value: formatPeso(total), strong: true },
+      ]),
       addressBlock,
       howToPay?.html ?? "",
       deadline?.html ?? "",
-      `<div style="margin:24px 0 0;">${emailButton("Pay order", payUrl)}</div>`,
     ].join("\n"),
+    button: { label: "Pay order", href: payUrl },
   });
 
   const text = [
@@ -82,6 +78,6 @@ export async function sendOrderOnlineDeliveryConfirmedEmail(recipient: string, o
   const chosen = paymentAccountId ? accounts.filter((a) => a.id === paymentAccountId && a.method === order.paymentMethod) : [];
   const { offer, attachments } = await emailPaymentOffer(order.paymentMethod, chosen.length > 0 ? chosen : accounts);
   const message = renderOnlineDeliveryConfirmedEmail(order, payOrderUrl(order.id), offer);
-  const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email), attachments: [await logoAttachment(), ...attachments] });
+  const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email), attachments });
   return typeof info?.messageId === "string" ? { messageId: info.messageId } : {};
 }

@@ -82,7 +82,7 @@ export function renderPaymentInstructions(orderId: number, method: PaymentMethod
   const contact = `${shopEmail}${phones[0] ? ` · ${phones[0].number}` : ""}`;
 
   if (offer.kind === "none") {
-    const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:${t.lavenderSoft};border:1px solid ${t.line};"><tr><td style="padding:20px;">
+    const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:${t.lavenderSoft};border-radius:12px;"><tr><td style="padding:20px;">
 <p style="${eyebrow}">How to pay</p>
 <p style="${small}color:${t.ink};font-weight:500;">Online payment isn&#39;t available right now</p>
 <p style="${small}">Please contact the shop and we&#39;ll help you complete your payment. Your deadline and total stay the same.</p>
@@ -117,7 +117,7 @@ export function renderPaymentInstructions(orderId: number, method: PaymentMethod
     "Tap Pay order and upload the reference number and a screenshot of your transfer.",
   ];
 
-  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:${t.lavenderSoft};border:1px solid ${t.line};" data-testid="payment-accounts"><tr><td style="padding:20px;">
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:${t.lavenderSoft};border-radius:12px;" data-testid="payment-accounts"><tr><td style="padding:20px;">
 <p style="${eyebrow}">How to pay</p>
 ${switched}<ol style="margin:0 0 12px;padding-left:20px;font-family:${t.sans};font-size:14px;line-height:21px;color:${t.body};">${steps.map((s) => `<li style="margin:0 0 4px;">${escapeHtml(s)}</li>`).join("")}</ol>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${t.white};padding:0 16px;">${cards}</table>

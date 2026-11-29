@@ -70,6 +70,7 @@ describe("Online payment + Pickup confirmation email", () => {
     const sent = sendMail.mock.calls[0][0];
     expect(sent.to).toBe("a@b.com");
     expect(sent.html).toContain(url);
-    expect(sent.attachments[0].cid).toBe("bren-raphaels-logo");
+    expect(sent.html).toMatch(/src="https:\/\/[^"]+\/images\/email\/logo\.png"/);
+    expect(sent.attachments ?? []).toEqual([]);
   });
 });

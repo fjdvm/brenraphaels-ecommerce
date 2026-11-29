@@ -118,11 +118,13 @@ describe("POST /api/webhooks/neon-auth", () => {
         to: "customer@example.test",
       }),
     );
-    expect(sendMail.mock.calls[0][0].html).toContain("#452175");
+    expect(sendMail.mock.calls[0][0].html).toContain("#4A2373");
+    expect(sendMail.mock.calls[0][0].html).toContain('src="https://shop.example.test/images/email/logo.png"');
     expect(sendMail.mock.calls[0][0].html).toContain(
       'href="https://shop.example.test/verify-email?token=neon-token"',
     );
-    expect(sendMail.mock.calls[0][0].html.match(/<a /g)).toHaveLength(2); // button and pasted-link fallback
+    // The button and the pasted-link fallback.
+    expect(sendMail.mock.calls[0][0].html.split('href="https://shop.example.test/verify-email?token=neon-token"')).toHaveLength(3);
   });
 
   it("sends password-reset links to this app's reset-password page", async () => {
