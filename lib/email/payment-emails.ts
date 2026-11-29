@@ -2,7 +2,7 @@ import { formatPeso } from "../catalog/currency";
 import { formatPlacedAt, orderTotalInCentavos, paymentDeadline } from "../orders/order-view";
 import type { Order } from "../orders/orders";
 import { createBrevoTransport } from "./brevo-transport";
-import { EMAIL_TOKENS as t, emailButton, emailHeading, emailParagraph, escapeHtml, logoAttachment, renderEmailLayout } from "./layout";
+import { emailNote as note, emailPanel, emailParagraph, emailStrong, escapeHtml, renderEmailLayout } from "./layout";
 import { viewOrderUrl } from "./order-pickup-confirmed-email";
 import { stableMessageId } from "./stable-message-id";
 
@@ -18,9 +18,7 @@ export function rejectionReasonFor(order: Pick<Order, "paymentProofHistory" | "p
   return reason || order.paymentProofRejection?.reason || "The proof could not be accepted.";
 }
 
-const note = (text: string) => `<p style="margin:0 0 16px;font-family:${t.sans};font-size:14px;line-height:21px;color:${t.body};">${text}</p>`;
-const reasonBlock = (reason: string) =>
-  `<div style="margin:0 0 16px;padding:12px 16px;background:${t.lavenderSoft};border-radius:12px;font-family:${t.sans};font-size:14px;line-height:21px;color:${t.ink};"><span style="font-weight:500;">Reason:</span> ${escapeHtml(reason)}</div>`;
+const reasonBlock = (reason: string) => emailPanel("Reason", [escapeHtml(reason)]);
 
 /** Payment verified: Staff marked the Order paid. */
 export function renderPaymentVerifiedEmail(order: Order, orderUrl: string) {
@@ -28,7 +26,11 @@ export function renderPaymentVerifiedEmail(order: Order, orderUrl: string) {
   const line = `We verified your payment for Order #${order.id}. We're preparing it now.`;
   const html = renderEmailLayout({
     preheader: line,
-    content: [emailHeading(`Order #${order.id}`, "Payment verified"), emailParagraph(line), note(`Total paid: <span style="font-weight:500;color:${t.ink};">${escapeHtml(total)}</span>`), `<div style="margin:24px 0 0;">${emailButton("View Order", orderUrl)}</div>`].join("\n"),
+    eyebrow: `Order #${order.id}`,
+    headline: "Payment verified",
+    subtitle: "We're preparing your order now.",
+    content: [emailParagraph(line), note(`Total paid: ${emailStrong(total)}`)].join("\n"),
+    button: { label: "View Order", href: orderUrl },
   });
   return { subject: `Order #${order.id} payment verified`, html, text: [line, "", `Total paid: ${total}`, "", `View Order: ${orderUrl}`].join("\n") };
 }
@@ -39,11 +41,14 @@ export function renderPaymentRejectedEmail(order: Order, reason: string, orderUr
   const line = `We couldn't accept your payment proof for Order #${order.id}.`;
   const html = renderEmailLayout({
     preheader: `${line} Submit again by ${deadline}.`,
+    eyebrow: `Order #${order.id}`,
+    headline: "Payment not accepted",
+    subtitle: `Submit a new proof by ${deadline}.`,
     content: [
-      emailHeading(`Order #${order.id}`, "Payment not accepted"), emailParagraph(line), reasonBlock(reason),
-      note(`Your order is still waiting for payment. <span style="font-weight:500;color:${t.ink};">Submit a new proof by ${escapeHtml(deadline)}</span>, or the order will be cancelled.`),
-      `<div style="margin:24px 0 0;">${emailButton("Submit your payment proof", orderUrl)}</div>`,
+      emailParagraph(line), reasonBlock(reason),
+      note(`Your order is still waiting for payment. ${emailStrong(`Submit a new proof by ${deadline}`)}, or the order will be cancelled.`),
     ].join("\n"),
+    button: { label: "Submit your payment proof", href: orderUrl },
   });
   return { subject: `Order #${order.id} payment proof not accepted`, html, text: [line, "", `Reason: ${reason}`, "", `Your order is still waiting for payment. Submit a new proof by ${deadline}, or the order will be cancelled.`, "", `Submit your payment proof: ${orderUrl}`].join("\n") };
 }
@@ -53,7 +58,11 @@ export function renderPaymentExpiredEmail(order: Order, orderUrl: string) {
   const line = `Order #${order.id} was cancelled because the payment window expired.`;
   const html = renderEmailLayout({
     preheader: line,
-    content: [emailHeading(`Order #${order.id}`, "Your order was cancelled"), emailParagraph("Your order was cancelled because the payment window expired."), note("Its reserved items were released. You can place a new order any time."), `<div style="margin:24px 0 0;">${emailButton("View Order", orderUrl)}</div>`].join("\n"),
+    eyebrow: `Order #${order.id}`,
+    headline: "Your order was cancelled",
+    subtitle: "The payment window expired.",
+    content: [emailParagraph("Your order was cancelled because the payment window expired."), note("Its reserved items were released. You can place a new order any time.")].join("\n"),
+    button: { label: "View Order", href: orderUrl },
   });
   return { subject: `Order #${order.id} cancelled`, html, text: ["Your order was cancelled because the payment window expired.", "", "Its reserved items were released. You can place a new order any time.", "", `View Order: ${orderUrl}`].join("\n") };
 }
@@ -63,11 +72,14 @@ export function renderManagerReviewEmail(order: Order, reason: string, orderUrl:
   const line = `We couldn't accept the third payment proof for Order #${order.id}.`;
   const html = renderEmailLayout({
     preheader: "Your payment is under Manager review.",
+    eyebrow: `Order #${order.id}`,
+    headline: "Your payment is under Manager review",
+    subtitle: "We will contact you once it is decided.",
     content: [
-      emailHeading(`Order #${order.id}`, "Your payment is under Manager review"), emailParagraph(line), reasonBlock(reason),
+      emailParagraph(line), reasonBlock(reason),
       note("A Manager is now checking your payment, so you can't send another proof. We will contact you once it is decided."),
-      `<div style="margin:24px 0 0;">${emailButton("View Order", orderUrl)}</div>`,
     ].join("\n"),
+    button: { label: "View Order", href: orderUrl },
   });
   return { subject: `Order #${order.id} payment is under Manager review`, html, text: [line, "", `Reason: ${reason}`, "", "Your payment is under Manager review, so you can't send another proof. We will contact you once it is decided.", "", `View Order: ${orderUrl}`].join("\n") };
 }
@@ -87,6 +99,6 @@ export function renderPaymentEmail(kind: PaymentEmailKind, order: Order, occurre
 export async function sendPaymentEmail(kind: PaymentEmailKind, recipient: string, order: Order, email?: { id: string }, occurrence = "") {
   const { transport, sender } = createBrevoTransport();
   const message = renderPaymentEmail(kind, order, occurrence);
-  const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email), attachments: [await logoAttachment()] });
+  const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email) });
   return typeof info?.messageId === "string" ? { messageId: info.messageId } : {};
 }

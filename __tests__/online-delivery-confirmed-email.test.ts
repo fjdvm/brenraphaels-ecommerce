@@ -74,7 +74,8 @@ describe("Online payment + Delivery confirmation email", () => {
     expect(sent.to).toBe("a@b.com");
     expect(sent.html).toContain(url.replace("&", "&amp;"));
     expect(sent.html).not.toContain("action=cancel");
-    expect(sent.attachments[0].cid).toBe("bren-raphaels-logo");
+    expect(sent.html).toMatch(/src="https:\/\/[^"]+\/images\/email\/logo\.png"/);
+    expect(sent.attachments ?? []).toEqual([]);
   });
 
   test("includes the shop's active Payment accounts read at send time, with each QR as an inline image", async () => {
@@ -93,7 +94,7 @@ describe("Online payment + Delivery confirmation email", () => {
     expect(sent.html).toContain("09171234567");
     expect(sent.html).toContain('src="cid:payment-qr-a1"');
     expect(sent.text).toContain("Account number: 09171234567");
-    expect(sent.attachments.map((a: { cid: string }) => a.cid)).toEqual(["bren-raphaels-logo", "payment-qr-a1"]);
+    expect(sent.attachments.map((a: { cid: string }) => a.cid)).toEqual(["payment-qr-a1"]);
   });
 
   test("without an active account the email shows the contact-the-shop notice", async () => {

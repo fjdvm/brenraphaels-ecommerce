@@ -109,7 +109,7 @@ describe("Welcome-back email", () => {
   });
 
   test("has its own template, not the first welcome", () => {
-    const { subject, html } = renderWelcomeBackEmail({ firstName: "Jane", shopUrl: "https://s/shop", logoUrl: "https://s/l.jpeg" });
+    const { subject, html } = renderWelcomeBackEmail({ firstName: "Jane", shopUrl: "https://s/shop" });
     expect(subject).toContain("Welcome back");
     expect(html).toContain("Welcome back, Jane");
   });

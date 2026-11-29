@@ -7,7 +7,7 @@ import { formatReturnNumber } from "../returns/returns";
 import { refundMethodLabels, type RefundMethod } from "../returns/refund-destination";
 import { gatewayTicketFiles } from "../support/ticket-files";
 import { createBrevoTransport } from "./brevo-transport";
-import { EMAIL_TOKENS as t, emailButton, emailHeading, emailParagraph, escapeHtml, logoAttachment, renderEmailLayout } from "./layout";
+import { EMAIL_TOKENS as t, emailImage, emailParagraph, escapeHtml, renderEmailLayout } from "./layout";
 import { viewOrderUrl } from "./order-pickup-confirmed-email";
 import { stableMessageId } from "./stable-message-id";
 
@@ -44,19 +44,21 @@ export function renderReturnRefundedEmail(refund: RefundedReturnEmail, orderUrl:
   const details = [["Method", methodLabel(refund.method)], ["Date sent", paidOn(refund.paidOn)], ["Reference", refund.reference]] as const;
   const html = renderEmailLayout({
     preheader: `${line} Amount: ${amount}.`,
+    eyebrow: `Return ${number}`,
+    headline: "Your refund was sent",
+    subtitle: `${amount} for Order #${refund.orderId}.`,
     content: [
-      emailHeading(`Order #${refund.orderId}`, "Your refund was sent"),
       emailParagraph(line),
-      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:${t.lavenderSoft};border:1px solid ${t.line};"><tr><td style="padding:20px;">
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:${t.lavenderSoft};border-radius:12px;"><tr><td style="padding:20px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${itemRows}
 ${refund.deliveryFeeInCentavos > 0 ? row("Delivery fee", formatPeso(refund.deliveryFeeInCentavos)) : ""}
 ${row("Refund amount", amount)}
 ${details.map(([label, value]) => row(label, value)).join("\n")}
 </table></td></tr></table>`,
-      withProof ? `<p style="margin:0 0 8px;font-family:${t.sans};font-size:12px;line-height:18px;font-weight:500;letter-spacing:0.18em;text-transform:uppercase;color:${t.muted};">Proof of refund</p><img src="cid:${REFUND_PROOF_CID}" alt="Proof of refund" style="display:block;max-width:100%;height:auto;border:1px solid ${t.line};margin:0 0 16px;" />` : "",
-      `<div style="margin:24px 0 0;">${emailButton("View your Return", orderUrl)}</div>`,
+      withProof ? emailImage(`cid:${REFUND_PROOF_CID}`, "Proof of refund", "Proof of refund") : "",
     ].join("\n"),
+    button: { label: "View your Return", href: orderUrl },
   });
   const text = [line, "", ...items, ...(refund.deliveryFeeInCentavos > 0 ? [`Delivery fee: ${formatPeso(refund.deliveryFeeInCentavos)}`] : []),
     `Refund amount: ${amount}`, ...details.map(([label, value]) => `${label}: ${value}`),
@@ -95,7 +97,7 @@ export async function sendReturnRefundedEmail(
   const { transport, sender } = createBrevoTransport();
   const proof = refund.proofFileId ? await readProof(refund.proofFileId) : null;
   const message = renderReturnRefundedEmail(refund, viewOrderUrl(refund.orderId), Boolean(proof));
-  const attachments = [await logoAttachment(), ...(proof ? [{ filename: `refund-proof.${proof.contentType === "image/png" ? "png" : "jpg"}`, content: proof.content, contentType: proof.contentType, cid: REFUND_PROOF_CID }] : [])];
+  const attachments = [...(proof ? [{ filename: `refund-proof.${proof.contentType === "image/png" ? "png" : "jpg"}`, content: proof.content, contentType: proof.contentType, cid: REFUND_PROOF_CID }] : [])];
   const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email), attachments });
   return typeof info?.messageId === "string" ? { messageId: info.messageId } : {};
 }

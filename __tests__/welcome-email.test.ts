@@ -59,7 +59,7 @@ describe("welcome email", () => {
   });
 
   test("renders the shop's design with the Customer's name", () => {
-    const { html, subject } = renderWelcomeEmail({ firstName: "<Jane>", shopUrl: "https://s/shop", logoUrl: "https://s/l.jpeg" });
+    const { html, subject } = renderWelcomeEmail({ firstName: "<Jane>", shopUrl: "https://s/shop" });
     expect(subject).toContain("Welcome");
     expect(html).toContain("Welcome, &lt;Jane&gt;");
   });
