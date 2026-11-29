@@ -9,6 +9,7 @@ import { formatPlacedAt } from "@/lib/orders/order-view";
 import type { CustomerPaymentProof } from "@/lib/orders/orders";
 import { checkReceipt, readReceiptText, readScreenshotText, type ReadReceipt } from "@/lib/orders/screenshot-reading";
 import { cn } from "@/lib/utils";
+import { trackedFetch } from "@/lib/loading-bar/store";
 
 /** A saved time as the `datetime-local` text the receipt checks use, in Philippine time. */
 function manilaLocal(date: Date) {
@@ -54,7 +55,7 @@ export function PaymentProofCard({
     onBusyChange(true);
     setReading({ state: "reading", percent: 0 });
     try {
-      const response = await fetch(src);
+      const response = await trackedFetch(src);
       if (!response.ok) throw new Error("The screenshot could not be loaded.");
       const text = await readScreenshotText(await response.blob(), (percent) => setReading({ state: "reading", percent }));
       setReading({ state: "done", receipt: readReceiptText(text) });

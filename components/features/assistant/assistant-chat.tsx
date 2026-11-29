@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { HandoffCard, type HandoffPhase } from "./handoff-card";
+import { trackedFetch } from "@/lib/loading-bar/store";
 
 const chipStyle = "border border-line px-3 py-1.5 text-xs tracking-[0.35px] text-primary hover:bg-lavender-soft rounded-full";
 
@@ -69,7 +70,7 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
     setBusy(true);
     let reply: PanelReply;
     try {
-      const response = await fetch("/api/assistant/messages", {
+      const response = await trackedFetch("/api/assistant/messages", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ message, chatId: chatId.current, pageOrderId: pageOrderRef.current, pickedOrderId }),
@@ -99,7 +100,7 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
     setHandoffError(undefined);
     setHandoff({ kind: "preparing" });
     try {
-      const response = await fetch("/api/assistant/handoff", {
+      const response = await trackedFetch("/api/assistant/handoff", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ chatId: chatId.current }),

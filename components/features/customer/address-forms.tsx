@@ -21,6 +21,7 @@ import { formatAddressLine } from "@/lib/address/format";
 import type { CustomerAddress } from "@/lib/customer/visitor";
 import { cn } from "@/lib/utils";
 import { sanitizePostalCodeInput, sanitizeStreetInput } from "./input-sanitizers";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialProfileAddressState: ProfileAddressState = {};
 
@@ -133,6 +134,7 @@ function AddressCard({
     },
     initialProfileAddressState,
   );
+  useReportLoading(defaultPending);
   const [, deleteAction, deletePending] = useActionState(
     async (previousState: ProfileAddressState, formData: FormData) => {
       const result = await removeAddress(previousState, formData);
@@ -141,6 +143,7 @@ function AddressCard({
     },
     initialProfileAddressState,
   );
+  useReportLoading(deletePending);
 
   return (
     <article
@@ -206,6 +209,7 @@ function AddressForm({
     },
     initialProfileAddressState,
   );
+  useReportLoading(pending);
   const suffix = address ? `-${address.id}` : "-new";
   const streetError = state.fieldErrors?.street?.[0];
   const postalError = state.fieldErrors?.postalCode?.[0];

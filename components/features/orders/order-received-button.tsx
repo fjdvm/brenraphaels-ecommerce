@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 
 import { markOrderReceived } from "@/app/(site)/(protected)/profile/orders/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 
 /**
  * Lets the Customer confirm a delivered Order arrived. The confirmation is irreversible, so the dialog
@@ -14,7 +15,7 @@ export function OrderReceivedButton({ orderId }: { orderId: number }) {
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<string>();
   const [received, setReceived] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useTrackedTransition();
 
   function confirm() {
     startTransition(async () => {

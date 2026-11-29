@@ -5,6 +5,7 @@ import { useActionState, useRef, useState, type FormEvent } from "react";
 import { submitOrderFeedback, type OrderFeedbackState } from "@/app/(site)/(protected)/profile/orders/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialState: OrderFeedbackState = {};
 
@@ -45,6 +46,7 @@ function StarRating({ labelledBy, invalid }: { labelledBy: string; invalid: bool
  */
 export function OrderFeedbackForm({ orderId, feedback }: { orderId: number; feedback?: GivenFeedback | null }) {
   const [state, action, pending] = useActionState(submitOrderFeedback, initialState);
+  useReportLoading(pending);
   const [confirming, setConfirming] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const confirmed = useRef(false);

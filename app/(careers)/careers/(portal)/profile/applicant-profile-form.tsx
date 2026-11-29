@@ -19,6 +19,7 @@ import { DocumentList } from "../../_components/document-list";
 import { JobAlertsToggle } from "./job-alerts-toggle";
 import { profileStrength } from "./profile-strength";
 import { runWithToast } from "../../_components/action-toast";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 type Document = { id: number; name: string; contentType: string; size: number };
 type Education = ApplicantProfile["education"][number];
@@ -282,6 +283,7 @@ async function saveProfileWithToast(previous: ApplicantProfileActionState, formD
 
 export function ApplicantProfileForm({ heading, fullName, profile, documents = [], locations = [] }: { heading: string; fullName: string; profile?: ApplicantProfile & { jobAlertsOptIn?: boolean }; documents?: Document[]; locations?: string[] }) {
   const [profileState, profileAction, profilePending] = useActionState(saveProfileWithToast, {});
+  useReportLoading(profilePending);
   const currentLocation = profileState.values?.location ?? profile?.location ?? "";
   // A stored value from before Location was a dropdown stays selectable until the Applicant picks another.
   const locationOptions = (currentLocation && !locations.includes(currentLocation) ? [currentLocation, ...locations] : locations).map((location) => ({ value: location, label: location }));

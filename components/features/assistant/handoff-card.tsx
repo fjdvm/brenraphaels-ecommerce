@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { handoffSendFailed, type HandoffReply } from "@/lib/assistant/panel";
+import { trackedFetch } from "@/lib/loading-bar/store";
 
 export type HandoffPhase =
   | { kind: "preparing" }
@@ -57,7 +58,7 @@ export function HandoffCard({ chatId, phase, onCancel, onSent }: {
     setSending(true);
     setError(undefined);
     try {
-      const response = await fetch("/api/assistant/handoff/send", {
+      const response = await trackedFetch("/api/assistant/handoff/send", {
         method: "POST",
         headers: { "content-type": "application/json" },
         // An unedited summary is sent as is; only the Customer's own words travel as text.

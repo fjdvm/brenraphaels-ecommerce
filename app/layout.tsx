@@ -4,6 +4,7 @@ import {
   Hanken_Grotesk,
   Libre_Caslon_Text,
 } from "next/font/google";
+import { TopLoadingBar } from "@/components/loading-bar/top-loading-bar";
 import "./globals.css";
 
 const libreCaslon = Libre_Caslon_Text({
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${libreCaslon.variable} ${hankenGrotesk.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        <TopLoadingBar />
         {children}
       </body>
     </html>

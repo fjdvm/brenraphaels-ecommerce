@@ -22,6 +22,7 @@ import {
   phoneMaximumLength,
 } from "@/lib/contact/contact-message";
 import { emailMaximumLength } from "@/lib/validators/fields";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialContactFormState: ContactFormState = {};
 
@@ -47,6 +48,7 @@ export function ContactForm() {
     sendContactMessage,
     initialContactFormState,
   );
+  useReportLoading(pending);
 
   if (state.sent) {
     return (

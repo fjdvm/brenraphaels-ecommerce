@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { emailMaximumLength, passwordMaximumLength } from "@/lib/validators/fields";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialSignInFormState: SignInFormState = {};
 
@@ -26,6 +27,7 @@ export function SignInForm({ next }: { next?: string }) {
     submitSignIn,
     initialSignInFormState,
   );
+  useReportLoading(pending);
 
   if (state.unverifiedEmail) {
     return (

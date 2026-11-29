@@ -11,9 +11,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 function ConfirmButton() {
   const { pending } = useFormStatus();
+  useReportLoading(pending);
   return (
     <Button size="lg" type="submit" disabled={pending}>
       {pending ? "Signing out…" : "Sign out"}

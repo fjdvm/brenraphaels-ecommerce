@@ -2,13 +2,14 @@
 
 import { Minus, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { StockCount } from "@/components/features/catalog/stock-count";
 import { formatPeso } from "@/lib/catalog/currency";
 import { addProductSizeToCart } from "@/lib/orders/add-product-size";
 import { cartLineQuantityLimit } from "@/lib/orders/quantity";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 
 type Size = { id: number; label: string; priceInCentavos: number; available: boolean; left?: number | null };
 
@@ -25,7 +26,7 @@ export function AddToCart({
   const [quantity, setQuantity] = useState(1);
   const [message, setMessage] = useState<string>();
   const [pendingAction, setPendingAction] = useState<"cart" | "buy">();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useTrackedTransition();
   const selectedSize = availableSizes.find((size) => size.id === sizeId);
 
   /** Adds the selected Size and quantity to the Cart, reporting whether it succeeded. */

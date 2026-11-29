@@ -4,7 +4,7 @@ import { TurnstileWidget } from "@/components/features/auth/turnstile-widget";
 
 import { ArrowRight, Check } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, useTransition, type FocusEvent, type FormEvent } from "react";
+import { useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { z } from "zod";
 
 import { submitSignUp } from "@/app/(auth)/(signed-out)/signup/actions";
@@ -30,6 +30,7 @@ import { signUpFieldError, signUpFormValues, signUpSteps } from "@/lib/customer/
 import { emailMaximumLength, passwordMaximumLength } from "@/lib/validators/fields";
 import { sanitizeEmailInput } from "@/components/features/customer/input-sanitizers";
 import { cn } from "@/lib/utils";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 
 /** Live checklist of the password rules; each chip turns green once its rule is met. */
 function PasswordRules({ password }: { password: string }) {
@@ -64,8 +65,8 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
   const [notice, setNotice] = useState<string>();
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string>();
-  const [pending, startTransition] = useTransition();
-  const [checkingId, startIdCheck] = useTransition();
+  const [pending, startTransition] = useTrackedTransition();
+  const [checkingId, startIdCheck] = useTrackedTransition();
   const lastStep = signUpSteps.length - 1;
   const seniorPwdStep = signUpSteps.findIndex((candidate) => candidate.fields.includes("idNumber"));
 

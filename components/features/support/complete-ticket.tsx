@@ -1,11 +1,12 @@
 "use client";
 
 import { Star } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 
 import { completeTicket } from "@/app/(site)/(protected)/support/actions";
 import { Button } from "@/components/ui/button";
 import { ratingCommentMaximumLength } from "@/lib/support/ticket-rating";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 
 /**
  * Confirms a fix (or completes the Ticket) and offers an optional rating. The rating never blocks confirming:
@@ -16,7 +17,7 @@ export function CompleteTicket({ ticketId, label, outline = false }: { ticketId:
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState("");
   const [message, setMessage] = useState<string>();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useTrackedTransition();
 
   function confirm() {
     setMessage(undefined);

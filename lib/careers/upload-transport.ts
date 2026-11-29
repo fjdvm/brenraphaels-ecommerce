@@ -1,3 +1,5 @@
+import { reportLoadingProgress, trackLoading, trackedFetch } from "@/lib/loading-bar/store";
+
 /** Sends the bytes from the browser straight to file-storage and reports real progress. Never used on the server. */
 export type UploadProgress = { loaded: number; total: number };
 export type UploadTransport = (
@@ -12,15 +14,20 @@ export class UploadCancelled extends Error {
 export const documentUploadedMessage = "Document uploaded.";
 export const uploadFailedMessage = "We couldn't upload that Document. Try again.";
 
-/** XMLHttpRequest is used because `fetch` cannot report upload progress. */
-export const xhrTransport: UploadTransport = (url, file, { onProgress, signal }) =>
-  new Promise((resolve, reject) => {
+/**
+ * XMLHttpRequest is used because `fetch` cannot report upload progress. The top loading bar stays on
+ * for the whole upload and follows its real progress.
+ */
+export const xhrTransport: UploadTransport = (url, file, { onProgress, signal }) => trackLoading(
+  new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(new UploadCancelled());
     const request = new XMLHttpRequest();
     request.open("PUT", url);
     request.setRequestHeader("Content-Type", file.type);
     request.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress?.({ loaded: event.loaded, total: event.total });
+      if (!event.lengthComputable) return;
+      reportLoadingProgress(event.total > 0 ? event.loaded / event.total : 0);
+      onProgress?.({ loaded: event.loaded, total: event.total });
     };
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) {
@@ -33,11 +40,12 @@ export const xhrTransport: UploadTransport = (url, file, { onProgress, signal })
     request.onabort = () => reject(new UploadCancelled());
     signal?.addEventListener("abort", () => request.abort(), { once: true });
     request.send(file);
-  });
+  }),
+);
 
 /** Default transport: no progress, same result. */
 export const fetchTransport: UploadTransport = async (url, file, { signal }) => {
-  const response = await fetch(url, { method: "PUT", headers: { "Content-Type": file.type }, body: file, signal });
+  const response = await trackedFetch(url, { method: "PUT", headers: { "Content-Type": file.type }, body: file, signal });
   if (!response.ok) throw new Error(uploadFailedMessage);
 };
 

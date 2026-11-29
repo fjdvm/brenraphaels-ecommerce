@@ -2,7 +2,7 @@
 
 import { ArrowRight, Minus, Plus, ShoppingCart, Wallet } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 
 import { getPersistedCart, removeCartLine, updateCartLine } from "@/app/(site)/cart/actions";
 import { Breadcrumb } from "@/components/shared/breadcrumb";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/orders/visitor-cart";
 import { cartLineQuantityLimit } from "@/lib/orders/quantity";
 import type { Cart, CartLine } from "@/lib/orders/cart";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 
 type DisplayLine = Pick<CartLine, "id" | "sizeId" | "productSlug" | "productName" | "sizeLabel" | "imageUrl" | "priceInCentavos" | "quantity" | "available" | "left" | "blockedReason">;
 
@@ -33,7 +34,7 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
   const [ready, setReady] = useState(customerHasCart);
   const [message, setMessage] = useState<string>();
   const [pendingLineId, setPendingLineId] = useState<number>();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useTrackedTransition();
 
   useEffect(() => {
     if (!customerHasCart) {

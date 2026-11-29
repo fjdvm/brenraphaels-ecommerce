@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 
 import type { FieldErrors } from "./customer-details-fields";
+import { trackedFetch } from "@/lib/loading-bar/store";
 
 type Choices = { options: string[]; loading: boolean; failed: boolean };
 
@@ -71,7 +72,7 @@ function LocationSelect({
 }
 
 async function fetchOptions(query: Record<string, string>, signal: AbortSignal) {
-  const response = await fetch(`/api/locations?${new URLSearchParams(query)}`, { signal });
+  const response = await trackedFetch(`/api/locations?${new URLSearchParams(query)}`, { signal });
   if (!response.ok) {
     throw new Error(`Locations request failed with ${response.status}`);
   }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useState } from "react";
 
 import { cancelOrder, withdrawCancelRequest, type OrderCancellationState } from "@/app/(site)/(protected)/profile/orders/actions";
 import { Button } from "@/components/ui/button";
 import type { CancelRequestView } from "@/lib/orders/cancel-requests";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
 const initialState: OrderCancellationState = {};
 export const CANCEL_REASONS = ["I entered the wrong address", "I ordered by mistake", "I want to change my order", "Other reason"] as const;
@@ -16,11 +17,12 @@ export const CANCEL_REASONS = ["I entered the wrong address", "I ordered by mist
  */
 export function CancelOrderForm({ orderId, defaultOpen = false, request = null }: { orderId: number; defaultOpen?: boolean; request?: CancelRequestView | null }) {
   const [state, action, pending] = useActionState(cancelOrder, initialState);
+  useReportLoading(pending);
   const [open, setOpen] = useState(defaultOpen);
   const [choice, setChoice] = useState<(typeof CANCEL_REASONS)[number]>(CANCEL_REASONS[0]);
   const [other, setOther] = useState("");
   const reason = choice === "Other reason" ? other.trim() : choice;
-  const [withdrawing, startWithdraw] = useTransition();
+  const [withdrawing, startWithdraw] = useTrackedTransition();
   const [withdrawMessage, setWithdrawMessage] = useState<string | null>(null);
   const [withdrawn, setWithdrawn] = useState(false);
   const waiting = !withdrawn && (state.requested === true || request?.status === "waiting");
