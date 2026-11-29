@@ -13,10 +13,29 @@ import type { ReturnOffer } from "@/lib/returns/return-offers";
 
 const now = Date.parse("2026-10-24T12:00:00Z");
 const fetchMock = vi.fn();
+/** Files go to storage with XMLHttpRequest (for real progress); this hands each upload to `fetchMock`. */
+class StorageUpload {
+  status = 0; responseURL = ""; url = ""; headers: Record<string, string> = {};
+  upload = { onprogress: null };
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  ontimeout: (() => void) | null = null;
+  onabort: (() => void) | null = null;
+  open(_method: string, url: string) { this.url = url; }
+  setRequestHeader(name: string, value: string) { this.headers[name] = value; }
+  abort() { this.onabort?.(); }
+  send(body: Blob) {
+    Promise.resolve(fetchMock(this.url, { method: "PUT", headers: this.headers, body })).then(
+      (response: Response) => { this.status = response.status; this.responseURL = this.url; this.onload?.(); },
+      () => this.onerror?.(),
+    );
+  }
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now });
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("XMLHttpRequest", StorageUpload);
   fetchMock.mockReset();
   refresh.mockReset();
 });
