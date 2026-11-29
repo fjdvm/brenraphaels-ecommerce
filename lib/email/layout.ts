@@ -25,14 +25,17 @@ export const EMAIL_TOKENS = {
 
 const t = EMAIL_TOKENS;
 
-/** Used when the site URL is not set (tests, scripts), so images still point at the live storefront. */
-const DEFAULT_SITE_URL = "https://brenraphaels.vercel.app";
+/** The live storefront, which hosts the logo and icons under /images/email. */
+const DEFAULT_SITE_URL = "https://shop.buildwrite.me";
 
 export const DEFAULT_HELP_TEXT = "Questions about this? Just reply to this email or reach us through the Help Center — we're happy to help.";
 
-/** The storefront origin every email loads its logo and icons from and links its footer to. */
+/**
+ * The storefront origin every email loads its logo and icons from and links its footer to. `EMAIL_ASSETS_URL` overrides
+ * it; the site URL is not used, so an email never points its images at an old or paused address.
+ */
 export function emailSiteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL?.trim() || DEFAULT_SITE_URL).replace(/\/+$/, "");
+  return (process.env.EMAIL_ASSETS_URL?.trim() || DEFAULT_SITE_URL).replace(/\/+$/, "");
 }
 
 /** "Antipolo, Rizal" from the shop's address, for the footer tagline. */

@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("the shared email template", () => {
   test("has the header logo, the purple hero and the dark footer", () => {
-    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://shop.test/");
+    vi.stubEnv("EMAIL_ASSETS_URL", "https://shop.test/");
     const html = renderEmailLayout({ ...base, subtitle: "Track it below", greeting: "Hi Ana," });
     expect(html.match(/src="https:\/\/shop\.test\/images\/email\/logo\.png"/g)).toHaveLength(2);
     expect(html).toContain("background:#4A2373");
@@ -21,7 +21,7 @@ describe("the shared email template", () => {
   });
 
   test("links the social icons and the transactional footer, never Unsubscribe", () => {
-    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://shop.test");
+    vi.stubEnv("EMAIL_ASSETS_URL", "https://shop.test");
     const html = renderEmailLayout(base);
     for (const icon of ["facebook", "instagram", "tiktok"]) expect(html).toContain(`https://shop.test/images/email/${icon}.png`);
     expect(html).toContain('href="https://shop.test/faq"');
@@ -40,6 +40,13 @@ describe("the shared email template", () => {
     expect(html).toMatch(/href="https:\/\/shop\.test\/o\?a=1&amp;b=2"[^>]*border-radius:50px[^>]*>View Order</);
     expect(html.indexOf(">Back<")).toBeLessThan(html.indexOf(">View Order<"));
     expect(html).toContain("Just reply to this email or reach us through the Help Center");
+  });
+
+  test("loads images from the live shop by default, never the site URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://brenraphaels.vercel.app");
+    const html = renderEmailLayout(base);
+    expect(html).toContain('src="https://shop.buildwrite.me/images/email/logo.png"');
+    expect(html).not.toContain("vercel.app");
   });
 
   test("escapes the hero and the help text", () => {

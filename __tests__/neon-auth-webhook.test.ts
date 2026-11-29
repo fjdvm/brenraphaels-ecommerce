@@ -119,7 +119,7 @@ describe("POST /api/webhooks/neon-auth", () => {
       }),
     );
     expect(sendMail.mock.calls[0][0].html).toContain("#4A2373");
-    expect(sendMail.mock.calls[0][0].html).toContain('src="https://shop.example.test/images/email/logo.png"');
+    expect(sendMail.mock.calls[0][0].html).toContain('src="https://shop.buildwrite.me/images/email/logo.png"');
     expect(sendMail.mock.calls[0][0].html).toContain(
       'href="https://shop.example.test/verify-email?token=neon-token"',
     );
