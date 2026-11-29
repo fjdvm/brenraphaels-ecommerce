@@ -17,6 +17,7 @@ import { paymentOffer, type PaymentAccountOption } from "@/lib/orders/payment-of
 import type { PaymentMethod } from "@/lib/orders/orders";
 import { checkReceipt, readReceiptText, readScreenshotText } from "@/lib/orders/screenshot-reading";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { reportLoadingProgress, trackLoading } from "@/lib/loading-bar/store";
 
 const initialState: PaymentProofState = {};
 
@@ -30,19 +31,22 @@ const emptyValues: Values = { reference: "", amount: "", paidAt: "" };
  */
 /** Sends the form to the server and reports how much of the upload has gone, which a Form Action cannot do. */
 function sendPaymentProof(orderId: number, formData: FormData, onProgress: (percent: number) => void) {
-  return new Promise<PaymentProofState>((resolve) => {
+  // The top loading bar follows the same real progress.
+  return trackLoading(new Promise<PaymentProofState>((resolve) => {
     const failed = { message: "We couldn't upload that screenshot. Please check your connection and try again." };
     const request = new XMLHttpRequest();
     request.open("POST", `/api/orders/${orderId}/payment-proof`);
     request.responseType = "json";
     request.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      if (!event.lengthComputable) return;
+      reportLoadingProgress(event.total > 0 ? event.loaded / event.total : 0);
+      onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
     };
     request.onload = () => resolve(request.response && typeof request.response === "object" ? request.response : failed);
     request.onerror = () => resolve(failed);
     request.onabort = () => resolve(failed);
     request.send(formData);
-  });
+  }));
 }
 
 /** Keeps only digits and one decimal point, with at most two decimal places. */
