@@ -7,12 +7,14 @@ import {
   type PasswordResetEmailState,
 } from "@/app/(site)/(protected)/profile/password-actions";
 import { Button } from "@/components/ui/button";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialState: PasswordResetEmailState = {};
 
 /** Sends the Customer a reset link; the new password itself is chosen on the reset page. */
 export function PasswordResetCardForm({ email }: { email: string }) {
   const [state, action, pending] = useActionState(requestPasswordResetEmail, initialState);
+  useReportLoading(pending);
 
   return (
     <form action={action} className="flex flex-col gap-4">

@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { feedbackReportSchema, type FeedbackType } from "@/lib/feedback/report";
 import { feedbackClientEnvironment } from "@/lib/feedback/client-environment";
+import { trackedFetch } from "@/lib/loading-bar/store";
 
 type Fields = {
   type: FeedbackType | "";
@@ -67,7 +68,7 @@ export function FeedbackForm() {
     setFieldErrors({});
     setSubmitting(true);
     try {
-      const response = await fetch("/api/feedback", {
+      const response = await trackedFetch("/api/feedback", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(parsed.data),

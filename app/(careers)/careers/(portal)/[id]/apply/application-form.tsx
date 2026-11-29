@@ -7,6 +7,7 @@ import { ApplicationSent } from "@/app/(careers)/careers/_components/application
 import { runWithToast } from "@/app/(careers)/careers/_components/action-toast";
 import { submitApplicationAction, type ApplicationActionState } from "./actions";
 import type { ApplicantProfile } from "@/lib/careers/profile";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 type Document = { id: number; name: string };
 
@@ -33,6 +34,7 @@ export function ApplicationForm({ jobPostingId, title, email, profile, requiredD
     return latest;
   }
   const [state, action, pending] = useActionState(submitWithToast, {});
+  useReportLoading(pending);
   /** Submits without React's post-action form reset, so a rejected Application keeps every value that was typed or chosen. */
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

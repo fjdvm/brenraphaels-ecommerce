@@ -11,6 +11,7 @@ import { fieldClass, fieldLabelClass } from "@/components/ui/field-styles";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { passwordMaximumLength } from "@/lib/validators/fields";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 function InvalidLink() {
   return (
@@ -33,6 +34,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
     submitResetPassword,
     initialResetPasswordFormState,
   );
+  useReportLoading(pending);
 
   if (!token || state.status === "invalid-link") {
     return <InvalidLink />;

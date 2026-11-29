@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { z } from "zod";
 
 import { submitCompleteProfile } from "@/app/(site)/complete-profile/actions";
@@ -19,6 +19,7 @@ import {
   completeProfileFormValues,
   completeProfileSchema,
 } from "@/lib/customer/complete-profile-schema";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 
 type CompleteProfileFormProps = {
   email: string;
@@ -29,7 +30,7 @@ type CompleteProfileFormProps = {
 export function CompleteProfileForm({ email, defaults, provinces }: CompleteProfileFormProps) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState<string>();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useTrackedTransition();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

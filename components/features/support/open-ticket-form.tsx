@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { ticketCategories, type TicketCategory } from "@/lib/support/tickets";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialState: CreateTicketState = {};
 
@@ -41,6 +42,7 @@ export function OpenTicketForm({
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createTicket, initialState);
+  useReportLoading(pending);
   const [fileName, setFileName] = useState<string>();
   const formRef = useRef<HTMLFormElement>(null);
   const [summary, setSummary] = useState<{ subject: string; category: string; order: string }>();

@@ -16,6 +16,7 @@ import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { paymentOffer, type PaymentAccountOption } from "@/lib/orders/payment-offer";
 import type { PaymentMethod } from "@/lib/orders/orders";
 import { checkReceipt, readReceiptText, readScreenshotText } from "@/lib/orders/screenshot-reading";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialState: PaymentProofState = {};
 
@@ -78,6 +79,7 @@ export function PaymentProofForm({ orderId, amountInCentavos, method = "gcash", 
       setUploadPercent(undefined);
     }
   }, initialState);
+  useReportLoading(pending);
   const [fileName, setFileName] = useState<string>();
   const [values, setValues] = useState<Values>(emptyValues);
   // Fields still holding exactly what the screenshot reading filled in; typing over one clears its label.

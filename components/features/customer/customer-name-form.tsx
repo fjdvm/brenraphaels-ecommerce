@@ -9,6 +9,7 @@ import { SettingsField } from "@/components/features/customer/settings-card";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialState: ProfileNameState = {};
 
@@ -25,6 +26,7 @@ export function CustomerNameForm({
     saveCustomerName,
     initialState,
   );
+  useReportLoading(pending);
   return (
     <form action={action} className="grid gap-5 sm:grid-cols-2">
       <NameField

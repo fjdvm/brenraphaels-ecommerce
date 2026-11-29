@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatPeso } from "@/lib/catalog/currency";
 import { StockCount } from "./stock-count";
 import { addProductSizeToCart } from "@/lib/orders/add-product-size";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 
 type Size = { id: number; label: string; priceInCentavos: number; available: boolean; left?: number | null };
 type Intent = "cart" | "buy";
@@ -30,7 +31,7 @@ export function ProductQuickOrder({
   const [intent, setIntent] = useState<Intent>("cart");
   const [sizeId, setSizeId] = useState(availableSizes[0]?.id ?? 0);
   const [message, setMessage] = useState<string>();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useTrackedTransition();
 
   if (availableSizes.length === 0) return null;
 

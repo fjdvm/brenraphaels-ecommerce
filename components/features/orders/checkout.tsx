@@ -6,7 +6,7 @@ import { ArrowRight, Check, MapPin, Package, Plus, Truck, Wallet } from "lucide-
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import {
   addCheckoutAddress,
@@ -38,6 +38,7 @@ import type { Cart } from "@/lib/orders/cart";
 import type { PaymentMethod } from "@/lib/orders/orders";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "@/lib/orders/payment-methods";
+import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
 const PREPAID = [
   { method: "gcash", icon: Wallet, description: "After placing your order, submit your GCash reference number in My orders." },
@@ -68,7 +69,7 @@ export function CheckoutView({
   availability?: PaymentAvailability;
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useTrackedTransition();
   const [message, setMessage] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   // Delivery is automatic: the Customer is not asked how to get the Order.
@@ -358,6 +359,7 @@ function DeliveryAddressChoice({ addresses, addressId, onAddressIdChange }: { ad
 function AddAddressDialog({ onAddressAdded }: { onAddressAdded: (id: number) => void; }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(addCheckoutAddress, initialAddressState);
+  useReportLoading(pending);
   useEffect(() => { if (state.addressId) { onAddressAdded(state.addressId); router.refresh(); } }, [onAddressAdded, router, state.addressId]);
   const streetError = state.fieldErrors?.street?.[0];
   const postalError = state.fieldErrors?.postalCode?.[0];

@@ -6,12 +6,14 @@ import { sendSeniorPwdId, type SeniorPwdIdState } from "@/app/(site)/(protected)
 import { SeniorPwdFields } from "@/components/features/auth/senior-pwd-fields";
 import { showErrorToast } from "@/components/shared/storefront-toast";
 import { Button } from "@/components/ui/button";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialState: SeniorPwdIdState = {};
 
 /** The ID form for a Customer with no ID on file, or whose last one was declined, revoked or expired. */
 export function SeniorPwdIdForm() {
   const [state, action, pending] = useActionState(sendSeniorPwdId, initialState);
+  useReportLoading(pending);
   useEffect(() => {
     if (state.toastError) showErrorToast(state.toastError);
   }, [state.toastError, state.attempt]);

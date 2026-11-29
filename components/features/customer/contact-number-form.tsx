@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
 import { sanitizePhoneInput } from "@/components/features/customer/input-sanitizers";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialProfileContactNumberState: ProfileContactNumberState = {};
 
@@ -25,6 +26,7 @@ export function ContactNumberForm({
     saveContactNumber,
     initialProfileContactNumberState,
   );
+  useReportLoading(pending);
   const error = state.fieldErrors?.contactNumber?.[0];
   const errorId = "contact-number-error";
 

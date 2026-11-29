@@ -18,6 +18,7 @@ import { fieldClass, fieldLabelClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { emailMaximumLength } from "@/lib/validators/fields";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialForgotPasswordFormState: ForgotPasswordFormState = {};
 
@@ -26,6 +27,7 @@ export function ForgotPasswordForm() {
     submitForgotPassword,
     initialForgotPasswordFormState,
   );
+  useReportLoading(pending);
 
   if (state.requestedEmail) {
     return (

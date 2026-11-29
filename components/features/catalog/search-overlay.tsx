@@ -14,6 +14,7 @@ import {
   maxOverlayResults,
   type SearchResult,
 } from "@/lib/catalog/search-results";
+import { trackedFetch } from "@/lib/loading-bar/store";
 
 const recentKey = "shop-recent-searches";
 const popular = ["Halaya 500g", "Ube jam", "Bestsellers", "Gift sets"];
@@ -24,7 +25,7 @@ let inflight: Promise<SearchResult[]> | undefined;
 /** Loads the Shop's Products once per page load; called on hover or focus so the overlay opens with them ready. */
 export function prefetchSearchResults(): Promise<SearchResult[]> {
   if (cached) return Promise.resolve(cached);
-  inflight ??= fetch("/api/shop/search")
+  inflight ??= trackedFetch("/api/shop/search")
     .then((response) => {
       if (!response.ok) throw new Error("unavailable");
       return response.json() as Promise<{ results: SearchResult[] }>;

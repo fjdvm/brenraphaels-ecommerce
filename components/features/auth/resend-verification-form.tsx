@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { emailMaximumLength } from "@/lib/validators/fields";
+import { useReportLoading } from "@/hooks/use-loading-bar";
 
 const initialResendVerificationState: ResendVerificationState = {};
 
@@ -21,6 +22,7 @@ export function ResendVerificationForm({
     resendVerificationEmail,
     initialResendVerificationState,
   );
+  useReportLoading(pending);
 
   return (
     <form action={action} className="mt-6 space-y-3 text-left">
