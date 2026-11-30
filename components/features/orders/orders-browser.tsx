@@ -277,7 +277,9 @@ function OrderDetails({
   const feePending = !pickup && order.deliveryFeeInCentavos === null && !freeDelivery;
   const total = orderTotalInCentavos(order);
   const payment = PAYMENT_LABELS[order.paymentMethod];
-  const paymentNote = !isPrepaid(order.paymentMethod) ? "" : order.paymentProofRejection ? " · proof not accepted" : order.paymentProof ? " · reference submitted" : " · awaiting reference";
+  // A paid Order says so, whether Xendit or Staff confirmed it; the proof wording only applies while it is unpaid.
+  const paymentNote = !isPrepaid(order.paymentMethod) ? "" : order.paidAt ? (order.paidByName === "Xendit" ? " · paid online" : " · paid")
+    : order.paymentProofRejection ? " · proof not accepted" : order.paymentProof ? " · reference submitted" : " · awaiting payment";
 
   return (
     <div className="flex flex-col gap-6" id={detailsId}>

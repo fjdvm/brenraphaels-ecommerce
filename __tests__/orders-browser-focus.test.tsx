@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("@/app/(site)/(protected)/profile/orders/actions", () => ({ submitOrderFeedback: vi.fn() }));
+vi.mock("@/app/(site)/(protected)/profile/orders/actions", () => ({ submitOrderFeedback: vi.fn(), cancelOrder: vi.fn(), withdrawCancelRequest: vi.fn(), payOrderOnline: vi.fn(), submitPaymentProof: vi.fn() }));
 
 import { OrdersBrowser } from "@/components/features/orders/orders-browser";
 import type { Order } from "@/lib/orders/orders";
@@ -50,5 +50,20 @@ describe("Orders page deep link to the Feedback form", () => {
     render(<OrdersBrowser focusOrderId={99} orders={orders} />);
 
     expect(screen.getAllByRole("button", { name: /^Hide details/ })).toHaveLength(1);
+  });
+});
+
+describe("Payment note on a prepaid Order", () => {
+  const prepaid = (patch: Partial<Order>): Order => ({ ...order(9), fulfillmentMethod: "delivery", paymentMethod: "gcash", status: "dispatched", deliveryFeeInCentavos: 13_500, ...patch });
+
+  test("says paid online once Xendit confirmed it, never awaiting a reference", () => {
+    render(<OrdersBrowser orders={[{ order: prepaid({ paidAt: new Date(), paidById: "xendit", paidByName: "Xendit" }), feedback: null, returnInProgress: false }]} />);
+    expect(screen.getByText(/GCash · paid online/)).toBeTruthy();
+    expect(screen.queryByText(/awaiting reference/)).toBeNull();
+  });
+
+  test("says awaiting payment while unpaid", () => {
+    render(<OrdersBrowser orders={[{ order: prepaid({ status: "confirmed" }), feedback: null, returnInProgress: false }]} />);
+    expect(screen.getByText(/GCash · awaiting payment/)).toBeTruthy();
   });
 });
