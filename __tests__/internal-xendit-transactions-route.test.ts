@@ -1,0 +1,61 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { creomsXenditCredential, mintCreomsCredential } from "../lib/orders/creoms-credential";
+import { MAX_TRANSACTIONS } from "../lib/payments/xendit";
+
+const secret = "x".repeat(40);
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+const raw = (id: string, extra: Record<string, unknown> = {}) => ({
+  id, type: "PAYMENT", status: "SUCCESSFUL", amount: 355, currency: "PHP", cashflow: "MONEY_IN",
+  channel_code: "PH_GCASH", channel_category: "EWALLET", reference_id: "order-5074", created: "2026-11-30T08:17:55Z", ...extra,
+});
+
+function stubXendit(handler: (url: URL) => Response) {
+  vi.stubEnv("CREOMS_SERVICE_SECRET", secret);
+  vi.stubEnv("XENDIT_SECRET_KEY", "xnd_development_key");
+  vi.stubEnv("XENDIT_WEBHOOK_TOKEN", "token");
+  const fetcher = vi.fn(async (input: string) => handler(new URL(input)));
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+}
+const call = async (query = "", token = mintCreomsCredential({ secret, ...creomsXenditCredential })) => {
+  const { GET } = await import("../app/api/internal/xendit/transactions/route");
+  return GET(new Request(`https://shop.test/api/internal/xendit/transactions${query}`, { headers: { Authorization: `Bearer ${token}` } }));
+};
+
+test("CREOMS reads the Xendit ledger and balance through the storefront, which holds the key", async () => {
+  const fetcher = stubXendit((url) => url.pathname === "/balance"
+    ? Response.json({ balance: 1000000 })
+    : Response.json({ has_more: false, data: [raw("txn_1"), raw("txn_2", { type: "TOPUP", amount: 1000000, channel_code: null, reference_id: "topupactivity-1" })] }));
+  const response = await call("?from=2026-11-01T00:00:00.000Z&to=2026-12-01T00:00:00.000Z");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  const body = await response.json();
+  expect(body).toMatchObject({ balanceInCentavos: 100000000, testMode: true, truncated: false });
+  expect(body.transactions).toEqual([
+    { id: "txn_1", type: "PAYMENT", status: "SUCCESSFUL", amountInCentavos: 35500, currency: "PHP", cashflow: "MONEY_IN", channelCode: "PH_GCASH", channelCategory: "EWALLET", referenceId: "order-5074", createdAt: "2026-11-30T08:17:55.000Z" },
+    { id: "txn_2", type: "TOPUP", status: "SUCCESSFUL", amountInCentavos: 100000000, currency: "PHP", cashflow: "MONEY_IN", channelCode: null, channelCategory: "EWALLET", referenceId: "topupactivity-1", createdAt: "2026-11-30T08:17:55.000Z" },
+  ]);
+  const ledgerUrl = new URL(fetcher.mock.calls.find(([u]) => String(u).includes("/transactions"))![0] as string);
+  expect(ledgerUrl.searchParams.get("created[gte]")).toBe("2026-11-01T00:00:00.000Z");
+  expect(ledgerUrl.searchParams.get("created[lt]")).toBe("2026-12-01T00:00:00.000Z");
+});
+
+test("follows Xendit's pages and stops at the cap", async () => {
+  let page = 0;
+  stubXendit((url) => url.pathname === "/balance" ? Response.json({ balance: 0 })
+    : Response.json({ has_more: true, data: Array.from({ length: 50 }, (_, i) => raw(`txn_${page++}_${i}`)) }));
+  const body = await (await call()).json();
+  expect(body.transactions).toHaveLength(MAX_TRANSACTIONS);
+  expect(body.truncated).toBe(true);
+});
+
+test("refuses a missing or wrong-scope credential and bad dates, and says so when Xendit cannot answer", async () => {
+  stubXendit(() => new Response("down", { status: 503 }));
+  expect((await call("", "nope")).status).toBe(401);
+  expect((await call("", mintCreomsCredential({ secret }))).status).toBe(401);
+  expect((await call("?from=yesterday")).status).toBe(400);
+  expect((await call()).status).toBe(502);
+  vi.stubEnv("XENDIT_SECRET_KEY", "");
+  expect((await call()).status).toBe(503);
+});
