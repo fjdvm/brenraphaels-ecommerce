@@ -16,7 +16,7 @@ const senders: Record<string, (recipient: string, order: Order, email?: { id: st
   "delivery-confirmed": sendOrderDeliveryConfirmedEmail,
   "online-delivery-confirmed": sendOrderOnlineDeliveryConfirmedEmail,
   [ORDER_CANCELLED_BY_SHOP_EMAIL_KIND]: sendOrderCancelledByShopEmail,
-  ...Object.fromEntries(PAYMENT_EMAIL_KINDS.map((kind) => [kind, (recipient: string, order: Order, email?: { id: string }, occurrence?: string) => sendPaymentEmail(kind as PaymentEmailKind, recipient, order, email, occurrence)])),
+  ...Object.fromEntries(PAYMENT_EMAIL_KINDS.map((kind) => [kind, (recipient: string, order: Order, email?: { id: string }) => sendPaymentEmail(kind as PaymentEmailKind, recipient, order, email)])),
   ...Object.fromEntries(FULFILMENT_EMAIL_KINDS.map((kind) => [kind, (recipient: string, order: Order, email?: { id: string }) => sendFulfilmentEmail(kind as FulfilmentEmailKind, recipient, order, email)])),
 };
 

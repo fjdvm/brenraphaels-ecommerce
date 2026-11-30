@@ -51,11 +51,6 @@ const ONLINE_PREPAID = [
 
 type QuoteState = { state: "idle" } | { state: "loading" } | { state: "ok"; priceInCentavos: number } | { state: "failed"; message: string };
 
-const PREPAID = [
-  { method: "gcash", icon: Wallet, description: "After placing your order, submit your GCash reference number in My orders." },
-  { method: "maya", icon: Wallet, description: "After placing your order, submit your Maya reference number in My orders." },
-  { method: "bank-transfer", icon: Wallet, description: "After placing your order, submit your bank transfer reference number in My orders." },
-] as const;
 
 const initialAddressState: CheckoutAddressState = {};
 
@@ -201,7 +196,7 @@ export function CheckoutView({
           <Panel title={"2. Payment method"}>
             <fieldset className="grid gap-4 sm:grid-cols-2">
               <legend className="sr-only">Payment method</legend>
-              {(onlinePayments ? ONLINE_PREPAID : PREPAID).map(({ method, icon, description }) => (
+              {ONLINE_PREPAID.map(({ method, icon, description }) => (
                 <Choice
                   checked={paymentMethod === method}
                   description={description}

@@ -4,7 +4,6 @@ import { isCompleted, isCompletedOrReceived } from "@/lib/orders/completion";
 import { FEE_TO_FOLLOW_SHORT } from "@/lib/orders/fee-to-follow-copy";
 import { FREE_DELIVERY_CONFIRMATION_NOTICE } from "@/lib/orders/free-delivery";
 import { Calendar, Check, ChevronDown, Store, Truck, Wallet } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { CartThumbnail } from "@/components/features/orders/cart-thumbnail";
@@ -19,15 +18,12 @@ import { TrackDelivery } from "@/components/features/orders/track-delivery";
 import { OrderReturn } from "@/components/features/orders/order-return";
 import { ReturnsList } from "@/components/features/orders/returns-list";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
-import type { PaymentAccountOption } from "@/lib/orders/payment-offer";
 import { isPrepaid } from "@/lib/orders/payment-methods";
-import { PaymentProofForm } from "@/components/features/orders/payment-proof-form";
+import { OnlinePaymentUnavailable } from "@/components/features/orders/online-payment-unavailable";
 import { PayOnlineButton } from "@/components/features/orders/pay-online-button";
 import { formatPeso } from "@/lib/catalog/currency";
 import {
   formatPlacedAt,
-  needsNewProof,
-  underManagerReview,
   needsPayment,
   paymentDeadline,
   orderBadges,
@@ -66,7 +62,7 @@ const badgeClass: Record<OrderBadge["tone"], string> = {
 };
 
 /** The My orders list: filter chips over expandable Order cards. */
-export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus = false, paymentAccounts = [], onlinePayments = null }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; paymentAccounts?: PaymentAccountOption[]; onlinePayments?: OnlinePayments }) {
+export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus = false, onlinePayments = null }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; onlinePayments?: OnlinePayments }) {
   const [filter, setFilter] = useState<Tab>("all");
   const [scrollToReturn, setScrollToReturn] = useState<number>();
   const [openIds, setOpenIds] = useState<Set<number>>(() => {
@@ -136,7 +132,7 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
         </p>
       ) : (
         visible.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest }) => (
-          <OrderCard feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} paymentAccounts={paymentAccounts} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
+          <OrderCard feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
         ))
       )}
     </div>
@@ -170,12 +166,10 @@ function OrderCard({
   orderReturns,
   onShowReturn,
   onToggle,
-  paymentAccounts,
   onlinePayments,
   openCancel = false,
 }: {
   openCancel?: boolean;
-  paymentAccounts: PaymentAccountOption[];
   onlinePayments: OnlinePayments;
   order: Order;
   orderReturns: CustomerReturn[];
@@ -240,7 +234,7 @@ function OrderCard({
           <ChevronDown aria-hidden className={cn("size-[18px] transition-transform", open && "rotate-180")} />
         </button>
       </div>
-      {open ? <OrderDetails detailsId={detailsId} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} paymentAccounts={paymentAccounts} onlinePayments={onlinePayments} /> : null}
+      {open ? <OrderDetails detailsId={detailsId} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} onlinePayments={onlinePayments} /> : null}
     </article>
   );
 }
@@ -255,10 +249,8 @@ function OrderDetails({
   cancellation,
   cancelRequest,
   detailsId,
-  paymentAccounts,
   onlinePayments,
 }: {
-  paymentAccounts: PaymentAccountOption[];
   onlinePayments: OnlinePayments;
   order: Order;
   feedback: OrderFeedbackSummary | null;
@@ -277,9 +269,8 @@ function OrderDetails({
   const feePending = !pickup && order.deliveryFeeInCentavos === null && !freeDelivery;
   const total = orderTotalInCentavos(order);
   const payment = PAYMENT_LABELS[order.paymentMethod];
-  // A paid Order says so, whether Xendit or Staff confirmed it; the proof wording only applies while it is unpaid.
-  const paymentNote = !isPrepaid(order.paymentMethod) ? "" : order.paidAt ? (order.paidByName === "Xendit" ? " · paid online" : " · paid")
-    : order.paymentProofRejection ? " · proof not accepted" : order.paymentProof ? " · reference submitted" : " · awaiting payment";
+  // A paid Order says so, whether Xendit or (before online payment) Staff confirmed it.
+  const paymentNote = !isPrepaid(order.paymentMethod) ? "" : order.paidAt ? (order.paidByName === "Xendit" ? " · paid online" : " · paid") : " · awaiting payment";
 
   return (
     <div className="flex flex-col gap-6" id={detailsId}>
@@ -365,44 +356,8 @@ function OrderDetails({
           orderId={order.id}
           testMode={onlinePayments.testMode}
         />
-      ) : needsPayment(order) || needsNewProof(order) ? (
-        <PaymentProofForm
-          amountInCentavos={total}
-          accounts={paymentAccounts}
-          method={order.paymentMethod}
-          orderId={order.id}
-          rejection={order.paymentProofRejection ? { reason: order.paymentProofRejection.reason } : null}
-          deadline={formatPlacedAt(paymentDeadline(order))}
-          placedAt={order.createdAt}
-        />
-      ) : null}
-      {underManagerReview(order) ? (
-        <div className="flex flex-col gap-1.5 bg-surface px-6 py-5 tracking-[0.35px]" data-testid="manager-review-notice" role="status">
-          <p className="text-sm font-medium text-red-700">We couldn&apos;t accept your payment proof{order.paymentProofRejection?.reason ? `: ${order.paymentProofRejection.reason}` : ""}.</p>
-          <p className="text-sm text-ink">Your payment is under Manager review</p>
-        </div>
-      ) : null}
-      {order.paymentProofHistory && order.paymentProofHistory.length > 0 ? (
-        <div className="flex flex-col gap-2.5 bg-surface px-6 py-5 tracking-[0.35px]" data-testid="payment-history">
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-[13px] font-medium text-ink">Payment history</p>
-            <Link className="text-[13px] font-medium text-primary hover:underline" href={`/profile/orders/${order.id}/payment-proofs`} prefetch>View all →</Link>
-          </div>
-          {order.paymentProofHistory.map((proof, index) => (
-            <div className="flex items-start justify-between gap-4" key={`${proof.submittedAt.toISOString()}-${index}`}>
-              <p className="text-sm text-ink">Proof {index + 1} · sent {formatPlacedAt(proof.submittedAt)}</p>
-              <p className={proof.rejection ? "text-xs text-red-700" : "text-xs text-muted"}>
-                {proof.rejection ? `Not accepted · ${proof.rejection.reason}` : order.status === "awaiting payment" ? "Being checked" : "Accepted"}
-              </p>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {order.paymentProof && !needsNewProof(order) ? (
-        <p className="text-sm text-body">
-          {payment} reference {order.paymentProof.gcashReferenceNumber} submitted.
-          {order.status === "awaiting payment" ? " We'll email you once it's verified." : null}
-        </p>
+      ) : needsPayment(order) ? (
+        <OnlinePaymentUnavailable />
       ) : null}
 
       {isCompletedOrReceived(order.status) ? <OrderFeedbackForm feedback={feedback} orderId={order.id} /> : null}

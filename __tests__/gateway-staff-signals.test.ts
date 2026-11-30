@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const deps = vi.hoisted(() => ({
   after: vi.fn<(callback: () => Promise<void>) => void>(),
-  cancel: vi.fn(), received: vi.fn(), cancelReturn: vi.fn(), submit: vi.fn(), proof: vi.fn(), open: vi.fn(), message: vi.fn(), verify: vi.fn(), request: vi.fn(),
+  cancel: vi.fn(), received: vi.fn(), cancelReturn: vi.fn(), submit: vi.fn(), open: vi.fn(), message: vi.fn(), verify: vi.fn(), request: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after: deps.after }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -17,7 +17,7 @@ vi.mock("@/lib/orders/feedback", async (original) => ({
   ...await original<typeof import("@/lib/orders/feedback")>(), createOrderFeedbackStore: () => ({ submit: deps.submit }),
 }));
 vi.mock("@/lib/orders/orders", async (original) => ({
-  ...await original<typeof import("@/lib/orders/orders")>(), createOrderStore: () => ({ submitPaymentProof: deps.proof, requestCancel: deps.cancel }),
+  ...await original<typeof import("@/lib/orders/orders")>(), createOrderStore: () => ({ requestCancel: deps.cancel }),
 }));
 vi.mock("@/lib/support/tickets", async (original) => ({
   ...await original<typeof import("@/lib/support/tickets")>(),
@@ -34,7 +34,7 @@ vi.mock("@/lib/orders/receipt", async (original) => ({
 }));
 vi.mock("@/lib/email/order-cancelled-email", () => ({ sendOrderCancelledEmail: vi.fn() }));
 
-import { cancelOrder, markOrderReceived, submitOrderFeedback, submitPaymentProof } from "@/app/(site)/(protected)/profile/orders/actions";
+import { cancelOrder, markOrderReceived, submitOrderFeedback } from "@/app/(site)/(protected)/profile/orders/actions";
 import { createTicket, sendMessage } from "@/app/(site)/(protected)/support/actions";
 import { confirmVerificationEmail } from "@/app/(site)/verify-email/actions";
 import { POST as receiveOrder } from "@/app/api/orders/[id]/received/route";
@@ -47,15 +47,9 @@ const form = (values: Record<string, string>) => {
   for (const [key, value] of Object.entries(values)) data.set(key, value);
   return data;
 };
-const paymentForm = () => {
-  const data = form({ gcashReferenceNumber: "1234567890123", confirmedAmount: "900.00", confirmedPaidAt: "2026-11-22T20:15", accountId: "11111111-1111-1111-1111-111111111111" });
-  data.set("screenshot", new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0])], "r.png", { type: "image/png" }));
-  return data;
-};
 const feedback = (rating: string) => submitOrderFeedback({}, form({ orderId: "12", rating, comment: "Please improve this." }));
 const events = [
   { expected: "verified", kind: "Customer", run: () => confirmVerificationEmail("token"), fail: deps.verify },
-  { expected: { message: expect.stringContaining("Payment proof submitted"), submitted: true }, kind: "Payment", run: () => submitPaymentProof(12, {}, paymentForm()), fail: deps.proof },
   { expected: { created: true, ticketId: 12 }, kind: "Ticket", run: () => createTicket({}, form({ subject: "Missing Delivery", category: "Delivery Issue", body: "Please check my Delivery." })), fail: deps.open },
   { expected: { sent: true, messageId: 2 }, kind: "Ticket", run: () => sendMessage(12, {}, form({ body: "Any update on my Delivery?" })), fail: deps.message },
   { expected: { submitted: true }, kind: "Feedback", run: () => feedback("3"), fail: deps.submit },
@@ -67,7 +61,7 @@ beforeEach(() => {
   vi.stubEnv("API_GATEWAY_CALLER_KEY", "storefront-key");
   vi.stubGlobal("fetch", fetcher);
   fetcher.mockReset().mockResolvedValue(new Response(null, { status: 202 }));
-  deps.verify.mockResolvedValue("verified"); deps.proof.mockResolvedValue(undefined);
+  deps.verify.mockResolvedValue("verified");
   deps.submit.mockResolvedValue({ rating: 3 }); deps.open.mockResolvedValue({ id: 12, messages: [] });
   deps.message.mockResolvedValue({ messageId: 2 }); deps.request.mockResolvedValue({ id: 1, number: "RMA-1", status: "requested" });
   vi.spyOn(console, "error").mockImplementation(() => {});

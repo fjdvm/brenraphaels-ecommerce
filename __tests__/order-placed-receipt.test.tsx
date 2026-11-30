@@ -20,7 +20,7 @@ const online = { testMode: true };
 
 describe("after paying online", () => {
   test("a paid Order shows its receipt: amount, channel, time and Xendit reference", () => {
-    render(<OrderPlacedView accounts={[]} onlinePayments={online} order={order({
+    render(<OrderPlacedView onlinePayments={online} order={order({
       status: "paid", paidById: "xendit", paidByName: "Xendit", paidAt: new Date("2026-11-30T05:00:00Z"),
       onlinePayment: { invoiceId: "inv_1", channel: "GCASH", paidAt: new Date("2026-11-30T05:00:00Z"), amountInCentavos: 35_000 },
     })} />);
@@ -34,7 +34,7 @@ describe("after paying online", () => {
   });
 
   test("an unpaid one says the payment is not completed and offers Pay now again", () => {
-    render(<OrderPlacedView accounts={[]} onlinePayments={online} order={order({})} />);
+    render(<OrderPlacedView onlinePayments={online} order={order({})} />);
     expect(screen.getByTestId("payment-not-completed")).toBeTruthy();
     expect(screen.getByText(/waiting for your payment/)).toBeTruthy();
     expect(screen.queryByTestId("pending-confirmation")).toBeNull();

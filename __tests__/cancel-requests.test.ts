@@ -74,7 +74,6 @@ describe("a Customer's cancellation request", () => {
     const online = await order("awaiting payment", "gcash");
     await store.requestCancel("customer-1", online, "Changed my mind");
     await expect(store.advance(online, { status: "paid", ...staff })).rejects.toThrow(/cancellation request is waiting/);
-    await expect(store.submitPaymentProof("customer-1", online, { gcashReferenceNumber: "1234567890123" } as never)).rejects.toThrow(/waiting for a decision/);
     expect(await statusOf(placed)).toBe("placed");
   });
 

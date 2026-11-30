@@ -115,7 +115,8 @@ describe("Order", () => {
     const order = await store.place("customer-1", { fulfillmentMethod: "delivery", paymentMethod: "gcash", addressId: address.rows[0].id });
     expect(order).toMatchObject({ status: "placed", deliveryFeeInCentavos: null });
     await store.advance(order.id, { status: "confirmed", deliveryFeeInCentavos: 19000 });
-    if (phase !== "confirmed") await store.submitPaymentProof("customer-1", order.id, { gcashReferenceNumber: "1234567890" });
+    // An Order Xendit has not settled yet sits in awaiting payment; manual proofs no longer put it there.
+    if (phase !== "confirmed") await database.update(orders).set({ status: "awaiting payment" }).where(eq(orders.id, order.id));
     if (["paid", "preparing"].includes(phase)) await store.advance(order.id, { status: "paid", staffId: "ana", staffName: "Ana" });
     if (phase === "preparing") await store.advance(order.id, { status: "preparing", staffId: "ana", staffName: "Ana" });
     const [line] = await database.select().from(orderLines).where(eq(orderLines.sizeLabel, "Extra"));
@@ -557,80 +558,6 @@ describe("Order", () => {
     await expect(createOrderStore(database).listForCustomer("customer-1")).resolves.toMatchObject([
       { id: order.id, status: "confirmed" },
     ]);
-  });
-
-  test("submits payment proof for a confirmed GCash Order and moves it to awaiting payment", async () => {
-    const database = drizzle(client);
-    const cart = createCartStore(database);
-    await cart.addSize("customer-1", await firstSizeId(), 1);
-    const store = createOrderStore(database);
-    const placed = await store.place("customer-1", {
-      fulfillmentMethod: "pickup",
-      paymentMethod: "gcash",
-    });
-    expect(placed.status).toBe("confirmed");
-
-    const updated = await store.submitPaymentProof("customer-1", placed.id, {
-      gcashReferenceNumber: "1234567890",
-      screenshotFileId: "file-1",
-    });
-
-    expect(updated).toMatchObject({
-      status: "awaiting payment",
-      paymentProof: {
-        gcashReferenceNumber: "1234567890",
-        screenshotFileId: "file-1",
-      },
-    });
-    await expect(store.advance(placed.id, { status: "paid", staffId: "staff-17", staffName: "Ana Cruz" })).resolves.toMatchObject({ status: "paid" });
-  });
-
-  test("a payment proof records the file-storage File id, and the screenshot reader finds it or the legacy pathname", async () => {
-    const database = drizzle(client);
-    const cart = createCartStore(database);
-    await cart.addSize("customer-1", await firstSizeId(), 1);
-    const store = createOrderStore(database);
-    const placed = await store.place("customer-1", { fulfillmentMethod: "pickup", paymentMethod: "gcash" });
-
-    const updated = await store.submitPaymentProof("customer-1", placed.id, {
-      gcashReferenceNumber: "1234567890",
-      screenshotFileId: "file-9",
-    });
-
-    expect(updated.paymentProof).toMatchObject({ screenshotFileId: "file-9", screenshotPathname: null });
-    await expect(store.getPaymentProofScreenshot("customer-1", placed.id)).resolves.toEqual({ fileId: "file-9" });
-    await expect(store.getPaymentProofScreenshot("customer-2", placed.id)).resolves.toBeUndefined();
-
-    await database.update(orders).set({ paymentProofFileId: null, paymentProofScreenshotPathname: "payment-proofs/1/old.png" }).where(eq(orders.id, placed.id));
-    await expect(store.getPaymentProofScreenshot("customer-1", placed.id)).resolves.toEqual({ pathname: "payment-proofs/1/old.png" });
-  });
-
-  test("only accepts payment proof for a confirmed GCash Order belonging to the Customer", async () => {
-    const database = drizzle(client);
-    const cart = createCartStore(database);
-    await cart.addSize("customer-1", await firstSizeId(), 1);
-    const store = createOrderStore(database);
-    const codOrder = await store.place("customer-1", {
-      fulfillmentMethod: "pickup",
-      paymentMethod: "cash-on-delivery",
-    });
-    await expect(store.submitPaymentProof("customer-1", codOrder.id, {
-      gcashReferenceNumber: "1234567890",
-    })).rejects.toThrow("can only be submitted for a GCash, Maya or bank transfer Order");
-
-    await cart.addSize("customer-1", await firstSizeId(), 1);
-    const gcashOrder = await store.place("customer-1", {
-      fulfillmentMethod: "pickup",
-      paymentMethod: "gcash",
-    });
-    await expect(store.submitPaymentProof("someone-else", gcashOrder.id, {
-      gcashReferenceNumber: "1234567890",
-    })).rejects.toThrow("was not found");
-
-    await store.submitPaymentProof("customer-1", gcashOrder.id, { gcashReferenceNumber: "1234567890" });
-    await expect(store.submitPaymentProof("customer-1", gcashOrder.id, {
-      gcashReferenceNumber: "0987654321",
-    })).rejects.toThrow("is being checked");
   });
 });
 

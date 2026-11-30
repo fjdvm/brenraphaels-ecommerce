@@ -73,9 +73,12 @@ describe("orderBadges", () => {
     ]);
   });
 
-  test("a proof waiting for Staff shows Pending Verification", () => {
-    expect(orderBadges(order({ status: "awaiting payment", paymentMethod: "gcash", paymentProof: { gcashReferenceNumber: "1", screenshotPathname: null, screenshotFileId: null, submittedAt: new Date() } }))[0].text).toBe("Pending Verification");
+  test("an Order waiting for payment never shows a proof badge: manual proofs are retired", () => {
+    const badges = orderBadges(order({ status: "awaiting payment", paymentMethod: "gcash", paymentProof: { gcashReferenceNumber: "1", screenshotPathname: null, screenshotFileId: null, submittedAt: new Date() } }));
+    expect(badges.map((b) => b.text)).not.toContain("Pending Verification");
+    expect(badges.map((b) => b.text).join(" ")).not.toMatch(/proof|Manager review/i);
   });
+
 });
 
 describe("formatPlacedAt", () => {

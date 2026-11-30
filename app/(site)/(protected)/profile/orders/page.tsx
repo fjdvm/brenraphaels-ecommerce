@@ -16,7 +16,6 @@ import { listCustomerCancellations } from "@/lib/orders/cancellation-status";
 import { listCustomerCancelRequests } from "@/lib/orders/cancel-requests";
 import { createOrderFeedbackStore } from "@/lib/orders/feedback";
 import { createOrderReceiptStore } from "@/lib/orders/receipt";
-import { loadPaymentAccounts } from "@/lib/orders/payment-accounts";
 import { createOrderStore } from "@/lib/orders/orders";
 import { listCustomerReturns } from "@/lib/returns/customer-reads";
 import { createReturnOfferStore } from "@/lib/returns/return-offers";
@@ -65,7 +64,7 @@ async function OrdersPageContent({ searchParams }: { searchParams: PageProps<"/p
     <>
       <LiveOrders />
       <OrderAssistant pageOrderId={focusOrderId} />
-      <OrdersBrowser onlinePayments={onlinePaymentsFlag()} paymentAccounts={await loadPaymentAccounts()} focusOrderId={focusOrderId} cancelFocus={actionParam === "cancel"} orders={withFeedback} returns={returns} />
+      <OrdersBrowser onlinePayments={onlinePaymentsFlag()} focusOrderId={focusOrderId} cancelFocus={actionParam === "cancel"} orders={withFeedback} returns={returns} />
     </>
   );
 }

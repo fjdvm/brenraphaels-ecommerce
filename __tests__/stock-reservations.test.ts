@@ -356,9 +356,3 @@ test("a proof waiting for Staff pauses expiry; a rejected proof does not, and ex
   await maintenance.drain();
   expect(stock.remaining(stock.productForSize(first.id))).toBe(50);
 });
-
-test("a first proof after the deadline is refused; one in time is accepted", async () => {
-  const { db, store, order } = await confirmed();
-  await db.update(orders).set({ status: "confirmed", confirmedAt: new Date("2026-01-01T00:00:00Z"), paymentDeadlineAt: new Date("2026-01-02T00:00:00Z") }).where(eq(orders.id, order.id));
-  await expect(store.submitPaymentProof("jane", order.id, { gcashReferenceNumber: "1234567890123" } as never)).rejects.toThrow("deadline");
-});

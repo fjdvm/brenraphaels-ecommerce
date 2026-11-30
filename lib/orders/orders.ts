@@ -1,23 +1,18 @@
-import { paymentRecipient } from "./payment-details";
 import { CUSTOMER_CANCELLABLE } from "./customer-cancellable";
 import { CANCEL_REQUEST_FROZEN, CancelRequestError } from "./cancel-requests";
-import { confirmedProofInput } from "./payment-proof";
 import { after } from "next/server";
 import { createStockReservations } from "./stock-reservations";
 import { qualifiesForFreeDelivery } from "./free-delivery";
 import { loadFreeDeliveryThreshold } from "./free-delivery-threshold";
 import { loadPaymentWindowHours } from "./payment-window";
-import { paymentDeadlinePassed } from "./payment-deadline";
 import { PAY_FIRST_NEEDS_QUOTE } from "./pay-first";
-import { formatPlacedAt } from "./order-view";
 import { gatewayShopStock, type ShopStock } from "./stock";
 import { gatewayProductImages, productThumbnail, type ProductImageFiles, type ProductImageReference } from "../catalog/product-images";
 import { and, asc, desc, eq, gte, inArray, isNull, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { seniorPwdVerifications, orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, managerReviews, productImages, products, stockOutbox } from "../db/schema";
+import { seniorPwdVerifications, orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products, stockOutbox } from "../db/schema";
 import { courierBooking, type CourierBooking } from "../validators/courier";
-import { referenceProblem } from "./payment-proof";
 import { fileIdField } from "../validators/file-id";
 import { staffAttribution } from "../validators/staff";
 import { createCartStore } from "./cart";
@@ -161,37 +156,6 @@ export type PlaceOrderInput = {
   payFirst?: boolean;
 };
 
-export type SubmitPaymentProofInput = {
-  confirmedAmountInCentavos?: number;
-  confirmedPaidAt?: Date;
-  confirmedRecipient?: string;
-  gcashReferenceNumber: string;
-  screenshotFileId?: string;
-  /** The account the Customer paid, saved whole with the proof. */
-  account?: { id: string; method: string; bankName: string | null; label: string; accountName: string; accountNumber: string };
-  /** One per form load; a retry with the same key returns the saved proof instead of making a second. */
-  submissionKey?: string;
-  /** Removes an uploaded screenshot that ended up unused (a replayed submit); best effort. */
-  discardFile?: (fileId: string) => Promise<void>;
-};
-
-/** Where an Order's payment-proof screenshot lives: file-storage, or legacy Vercel Blob. */
-/** One proof as its owning Customer may see it: Staff identity is never part of it, and the account number is masked. */
-export type CustomerPaymentProof = {
-  id: number;
-  reference: string | null;
-  submittedAt: Date;
-  confirmedAmountInCentavos: number | null;
-  confirmedPaidAt: Date | null;
-  confirmedRecipient: string | null;
-  expectedRecipient: string | null;
-  account: { method: string | null; bankName: string | null; label: string | null; name: string | null; numberEnding: string | null } | null;
-  hasScreenshot: boolean;
-  rejection: { reason: string; at: Date } | null;
-};
-
-export type StoredPaymentScreenshot = { fileId: string } | { pathname: string };
-
 /** What Staff saw when they pressed Confirm Order: the storefront checks each figure against its own. */
 export type OrderConfirmation = {
   subtotalInCentavos: number;
@@ -245,18 +209,6 @@ export type OrderStore = {
   /** One Order with its lines, for work that runs without a Customer session (email retries). */
   getById(orderId: number): Promise<Order | undefined>;
   customerIdForOrder(orderId: number): Promise<string | undefined>;
-  submitPaymentProof(
-    customerId: string,
-    orderId: number,
-    input: SubmitPaymentProofInput,
-  ): Promise<Order>;
-  getPaymentProofScreenshot(customerId: string, orderId: number): Promise<StoredPaymentScreenshot | undefined>;
-  /** Every proof of the Customer's own Order, oldest first; an Order that is not theirs gives an empty list. */
-  listPaymentProofs(customerId: string, orderId: number): Promise<CustomerPaymentProof[]>;
-  /** The screenshot of one proof of the Customer's own Order. */
-  getPaymentProofScreenshotById(customerId: string, orderId: number, proofId: number): Promise<StoredPaymentScreenshot | undefined>;
-  /** Staff turn down the latest proof: it is kept with the reason, and the Customer is told to upload again. */
-  rejectPaymentProof(orderId: number, input: { reason: string; staffId: string; staffName: string }): Promise<{ order: Order; rejections: number; managerReview: boolean }>;
 };
 
 export type OrderMailer = {
@@ -283,11 +235,11 @@ export async function placeOrderAndNotify(
   return order;
 }
 
-function paymentNeededNotification(order: typeof orders.$inferSelect, online = false) {
+function paymentNeededNotification(order: typeof orders.$inferSelect) {
   return {
     idempotencyKey: `order.payment-needed:${order.id}`, orderId: order.id, customerId: order.customerId,
     type: "order.payment-needed", title: `Payment needed for Order #${order.id}`,
-    body: online ? "Pay for your Order through Xendit to send it to the shop." : "Please submit your payment reference number to continue your Order.",
+    body: "Pay for your Order through Xendit to send it to the shop.",
     link: `/profile/orders?order=${order.id}`,
   };
 }
@@ -905,193 +857,6 @@ export function createOrderStore<
     });
   }
 
-  /**
-   * Records the Customer's GCash reference number (and optional screenshot)
-   * and moves the Order from `confirmed` to `awaiting payment`. Staff verify
-   * it and mark the Order `paid` later, via the internal endpoint.
-   */
-  async function submitPaymentProof(
-    customerId: string,
-    orderId: number,
-    input: SubmitPaymentProofInput,
-  ): Promise<Order> {
-    const [persistedOrder] = await db
-      .select()
-      .from(orders)
-      .where(and(eq(orders.id, orderId), eq(orders.customerId, customerId)));
-    if (!persistedOrder) throw new Error("Order was not found.");
-    await assertNotFrozen(db, orderId).catch(() => { throw new Error("Your cancellation request is waiting for a decision, so no payment proof can be sent. Withdraw it first if you still want to pay."); });
-    if (!isPrepaid(persistedOrder.paymentMethod)) {
-      throw new Error("Payment proof can only be submitted for a GCash, Maya or bank transfer Order.");
-    }
-    if (persistedOrder.deliveryFeeQuoteRequired) {
-      throw new Error("Quote a Delivery fee before submitting Payment proof.");
-    }
-    if (input.submissionKey) {
-      const [saved] = await db.select({ id: orderPaymentProofs.id }).from(orderPaymentProofs)
-        .where(and(eq(orderPaymentProofs.orderId, orderId), eq(orderPaymentProofs.submissionKey, input.submissionKey)));
-      if (saved) {
-        if (input.screenshotFileId && input.discardFile) await input.discardFile(input.screenshotFileId).catch(() => undefined);
-        return toOrder(persistedOrder, await linesForOrder(persistedOrder.id));
-      }
-    }
-    const confirmed = confirmedProofInput.parse(input);
-    const problem = referenceProblem(persistedOrder.paymentMethod, input.gcashReferenceNumber);
-    if (problem) throw new Error(problem);
-    if (confirmed.confirmedAmountInCentavos !== undefined && persistedOrder.totalInCentavos != null && confirmed.confirmedAmountInCentavos !== persistedOrder.totalInCentavos) {
-      throw new Error("The amount paid must equal your order total.");
-    }
-    if (isLockedForManager(persistedOrder.paymentProofRejections) && persistedOrder.paymentProofRejectedAt !== null) {
-      throw new Error("Your payment is under Manager review, so no new proof can be sent.");
-    }
-    const resubmission = persistedOrder.status === "awaiting payment" && persistedOrder.paymentProofRejectedAt !== null;
-    if (persistedOrder.status !== "confirmed" && !resubmission) {
-      throw new Error(persistedOrder.status === "awaiting payment"
-        ? "Your payment proof is being checked. You can upload again if it is not accepted."
-        : "Payment proof can only be submitted for a confirmed Order.");
-    }
-
-    const submittedAt = new Date();
-    // A proof only counts in time, first or replacement; once the deadline has passed the Order is waiting to be cancelled.
-    if (paymentDeadlinePassed(persistedOrder, submittedAt)) {
-      throw new Error("The payment deadline for this Order has passed, so it can no longer take a proof.");
-    }
-    const expectedRecipient = await paymentRecipient(persistedOrder.paymentMethod);
-    const updatedOrder = await db.transaction(async (transaction) => {
-      const [updated] = await transaction
-        .update(orders)
-        .set({
-          status: "awaiting payment",
-          gcashReferenceNumber: input.gcashReferenceNumber,
-          paymentProofFileId: input.screenshotFileId ?? null,
-          paymentProofScreenshotPathname: null,
-          paymentProofSubmittedAt: submittedAt,
-          paymentProofRejectedAt: null,
-        })
-        // Keep a concurrent submission from overwriting one that just landed.
-        .where(and(
-          eq(orders.id, orderId), eq(orders.status, persistedOrder.status),
-          resubmission ? isNotNull(orders.paymentProofRejectedAt) : isNull(orders.paymentProofRejectedAt),
-          eq(orders.subtotalInCentavos, persistedOrder.subtotalInCentavos),
-          persistedOrder.deliveryFeeInCentavos === null ? isNull(orders.deliveryFeeInCentavos) : eq(orders.deliveryFeeInCentavos, persistedOrder.deliveryFeeInCentavos),
-        ))
-        .returning();
-      if (!updated) return undefined;
-      await transaction.insert(orderPaymentProofs).values({
-        orderId, reference: input.gcashReferenceNumber, screenshotFileId: input.screenshotFileId ?? null, submittedAt,
-        confirmedAmountInCentavos: confirmed.confirmedAmountInCentavos ?? null,
-        confirmedPaidAt: confirmed.confirmedPaidAt ?? null,
-        confirmedRecipient: confirmed.confirmedRecipient ?? null,
-        expectedRecipient: expectedRecipient ?? null,
-        accountId: input.account?.id ?? null, accountMethod: input.account?.method ?? null, accountBankName: input.account?.bankName ?? null,
-        accountLabel: input.account?.label ?? null, accountName: input.account?.accountName ?? null, accountNumber: input.account?.accountNumber ?? null,
-        submissionKey: input.submissionKey ?? null,
-      });
-      return updated;
-    });
-    if (!updatedOrder) throw new Error("Order status changed before payment proof could be submitted.");
-
-    return toOrder(updatedOrder, await linesForOrder(updatedOrder.id));
-  }
-
-  async function rejectPaymentProof(orderId: number, input: { reason: string; staffId: string; staffName: string }): Promise<{ order: Order; rejections: number; managerReview: boolean }> {
-    const actor = staffAttribution.parse(input);
-    const reason = input.reason.trim();
-    if (!reason) throw new OrderStatusUpdateError("Enter a reason for rejecting the proof.");
-    // The fresh window is the Admin's payment window, read before the transaction so an unreadable setting cannot abort it.
-    const windowHours = await readPaymentWindowHours();
-    const updatedOrder = await db.transaction(async (transaction) => {
-      const [order] = await transaction.select().from(orders).where(eq(orders.id, orderId)).for("update");
-      if (!order) throw new OrderStatusUpdateError("Order was not found.");
-      await assertNotFrozen(transaction, orderId);
-      if (order.status !== "awaiting payment" || !isPrepaid(order.paymentMethod) || !order.paymentProofSubmittedAt || order.paymentProofRejectedAt) {
-        throw new OrderStatusUpdateError("Order already changed; refresh it before trying again.");
-      }
-      const rejectedAt = new Date();
-      const [latest] = await transaction.select({ id: orderPaymentProofs.id }).from(orderPaymentProofs)
-        .where(and(eq(orderPaymentProofs.orderId, orderId), isNull(orderPaymentProofs.rejectedAt))).orderBy(desc(orderPaymentProofs.id)).limit(1);
-      if (!latest) throw new OrderStatusUpdateError("Order already changed; refresh it before trying again.");
-      await transaction.update(orderPaymentProofs).set({
-        rejectedAt, rejectedById: actor.staffId, rejectedByName: actor.staffName, rejectionReason: reason,
-      }).where(eq(orderPaymentProofs.id, latest.id));
-      const [updated] = await transaction.update(orders).set({
-        paymentProofRejectedAt: rejectedAt, paymentProofRejections: order.paymentProofRejections + 1,
-        // Each rejection starts a fresh payment window; the old deadline no longer applies.
-        paymentDeadlineAt: new Date(rejectedAt.getTime() + windowHours * 3_600_000),
-      }).where(eq(orders.id, orderId)).returning();
-      const locked = isLockedForManager(updated.paymentProofRejections);
-      if (locked) {
-        // The third rejection locks submissions and leaves one record for CREOMS; a repeat never adds a second.
-        await transaction.insert(managerReviews).values({ orderId, reason, rejections: updated.paymentProofRejections }).onConflictDoNothing();
-      }
-      await transaction.insert(customerNotifications).values(locked ? {
-        idempotencyKey: `order.payment-under-review:${orderId}`, orderId, customerId: order.customerId,
-        type: "order.payment-under-review", title: `Your payment for Order #${orderId} is under Manager review`,
-        body: `Your payment proof was not accepted: ${reason} Your payment is under Manager review, so you cannot send another proof. We will contact you once it is decided.`,
-        link: `/profile/orders?order=${orderId}`,
-      } : {
-        idempotencyKey: `order.payment-rejected:${orderId}:${updated.paymentProofRejections}`, orderId, customerId: order.customerId,
-        type: "order.payment-rejected", title: `Payment proof not accepted for Order #${orderId}`,
-        body: `Your payment proof was not accepted: ${reason} Please upload it again by ${formatPlacedAt(updated.paymentDeadlineAt ?? rejectedAt)}.`,
-        link: `/profile/orders?order=${orderId}`,
-      }).onConflictDoNothing();
-      return updated;
-    });
-    return {
-      order: await toOrder(updatedOrder, await linesForOrder(updatedOrder.id)),
-      rejections: updatedOrder.paymentProofRejections,
-      managerReview: isLockedForManager(updatedOrder.paymentProofRejections),
-    };
-  }
-
-  /** The Customer's own payment-proof screenshot: its File id, else a legacy Blob pathname. */
-  async function getPaymentProofScreenshot(customerId: string, orderId: number): Promise<StoredPaymentScreenshot | undefined> {
-    const [row] = await db
-      .select({ fileId: orders.paymentProofFileId, pathname: orders.paymentProofScreenshotPathname })
-      .from(orders)
-      .where(and(eq(orders.id, orderId), eq(orders.customerId, customerId)));
-    if (row?.fileId) return { fileId: row.fileId };
-    if (row?.pathname) return { pathname: row.pathname };
-    return undefined;
-  }
-
-  async function listPaymentProofs(customerId: string, orderId: number): Promise<CustomerPaymentProof[]> {
-    const rows = await db
-      .select({ proof: orderPaymentProofs })
-      .from(orderPaymentProofs)
-      .innerJoin(orders, eq(orders.id, orderPaymentProofs.orderId))
-      .where(and(eq(orderPaymentProofs.orderId, orderId), eq(orders.customerId, customerId)))
-      .orderBy(asc(orderPaymentProofs.submittedAt), asc(orderPaymentProofs.id));
-    return rows.map(({ proof }) => {
-      const digits = proof.accountNumber?.replace(/\D/g, "") ?? "";
-      return {
-        id: proof.id,
-        reference: proof.reference,
-        submittedAt: proof.submittedAt,
-        confirmedAmountInCentavos: proof.confirmedAmountInCentavos,
-        confirmedPaidAt: proof.confirmedPaidAt,
-        confirmedRecipient: proof.confirmedRecipient,
-        expectedRecipient: proof.expectedRecipient,
-        account: proof.accountId || proof.accountLabel
-          ? { method: proof.accountMethod, bankName: proof.accountBankName, label: proof.accountLabel, name: proof.accountName, numberEnding: digits ? digits.slice(-4) : null }
-          : null,
-        hasScreenshot: Boolean(proof.screenshotFileId || proof.screenshotPathname),
-        rejection: proof.rejectedAt ? { reason: proof.rejectionReason ?? "", at: proof.rejectedAt } : null,
-      };
-    });
-  }
-
-  async function getPaymentProofScreenshotById(customerId: string, orderId: number, proofId: number): Promise<StoredPaymentScreenshot | undefined> {
-    const [row] = await db
-      .select({ fileId: orderPaymentProofs.screenshotFileId, pathname: orderPaymentProofs.screenshotPathname })
-      .from(orderPaymentProofs)
-      .innerJoin(orders, eq(orders.id, orderPaymentProofs.orderId))
-      .where(and(eq(orderPaymentProofs.id, proofId), eq(orderPaymentProofs.orderId, orderId), eq(orders.customerId, customerId)));
-    if (row?.fileId) return { fileId: row.fileId };
-    if (row?.pathname) return { pathname: row.pathname };
-    return undefined;
-  }
-
   async function customerEmailForOrder(orderId: number): Promise<string | undefined> {
     const [customer] = await db
       .select({ email: customers.email })
@@ -1236,7 +1001,7 @@ export function createOrderStore<
       // Only submitted lines are consumed; additions in another tab remain in the Cart.
       await transaction.delete(cartLines).where(inArray(cartLines.id, cart.lines.map(line => line.id)));
       if (order.status === "confirmed" && isPrepaid(order.paymentMethod)) {
-        await transaction.insert(customerNotifications).values(paymentNeededNotification(order, payFirst));
+        await transaction.insert(customerNotifications).values(paymentNeededNotification(order));
       }
 
       // Built from the Cart lines already in hand, not re-queried: `linesForOrder`
@@ -1281,5 +1046,5 @@ export function createOrderStore<
     }
   }
 
-  return { place, listForCustomer, advance, updateCourier, confirm, requestCancel, withdrawCancel, declineCancel, cancelItems, customerEmailForOrder, getById, customerIdForOrder, submitPaymentProof, getPaymentProofScreenshot, listPaymentProofs, getPaymentProofScreenshotById, rejectPaymentProof };
+  return { place, listForCustomer, advance, updateCourier, confirm, requestCancel, withdrawCancel, declineCancel, cancelItems, customerEmailForOrder, getById, customerIdForOrder };
 }

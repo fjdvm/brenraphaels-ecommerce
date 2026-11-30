@@ -2,9 +2,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("@/app/(site)/(protected)/profile/orders/actions", () => ({ cancelOrder: vi.fn(), markOrderReceived: vi.fn(), submitOrderFeedback: vi.fn(), submitPaymentProof: vi.fn() }));
+vi.mock("@/app/(site)/(protected)/profile/orders/actions", () => ({ cancelOrder: vi.fn(), markOrderReceived: vi.fn(), submitOrderFeedback: vi.fn() }));
 
-import { PaymentAccountsCard } from "@/components/features/orders/payment-accounts-card";
 import { OrderPlacedView } from "@/components/features/orders/order-placed";
 import { loadPaymentAccounts, loadPaymentAccountSnapshot, signedQrUrl } from "@/lib/orders/payment-accounts";
 import { paymentOffer, type PaymentAccountOption } from "@/lib/orders/payment-offer";
@@ -34,37 +33,15 @@ describe("paymentOffer", () => {
   });
 });
 
-describe("Payment accounts card", () => {
-  test("shows the amount, the deadline, each account's number and its QR", () => {
-    render(<PaymentAccountsCard accounts={[account({ qrUrl: "https://files.example/qr" })]} amountInCentavos={55_000} deadline="Oct 11, 2026 · 3:00 PM" method="gcash" />);
-    expect(screen.getByText(/Send ₱\s?550 by Oct 11, 2026/)).toBeTruthy();
-    expect(screen.getByText("0917 000 0000")).toBeTruthy();
-    expect(screen.getByAltText("QR for Main").getAttribute("src")).toBe("https://files.example/qr");
-  });
-  test("a missing QR never hides the account", () => {
-    render(<PaymentAccountsCard accounts={[account({})]} amountInCentavos={1} deadline="x" method="gcash" />);
-    expect(screen.getByText("0917 000 0000")).toBeTruthy();
-    expect(screen.queryByRole("img")).toBeNull();
-  });
-  test("a switched-off method says so and keeps the deadline and total", () => {
-    render(<PaymentAccountsCard accounts={[account({ method: "maya", label: "Shop Maya" })]} amountInCentavos={55_000} deadline="Oct 11" method="gcash" />);
-    expect(screen.getByTestId("method-switched").textContent).toMatch(/GCash is no longer available/);
-    expect(screen.getByText(/Send ₱\s?550 by Oct 11/)).toBeTruthy();
-  });
-  test("with no online method it shows a notice and the shop contact", () => {
-    render(<PaymentAccountsCard accounts={[]} amountInCentavos={1} deadline="x" method="gcash" />);
-    expect(screen.getByTestId("no-online-method").textContent).toMatch(/hello@brenraphaels\.com/);
-  });
-});
-
 describe("Order page", () => {
-  test("a confirmed Order shows the accounts; a Pending Confirmation Order shows none", () => {
-    const { unmount } = render(<OrderPlacedView accounts={[account({})]} order={order({})} />);
-    expect(screen.getByTestId("payment-accounts")).toBeTruthy();
-    unmount();
-    render(<OrderPlacedView accounts={[account({})]} order={order({ status: "placed" })} />);
+  test("a confirmed online Order never shows the shop's accounts: without Xendit it says online payment is unavailable", () => {
+    const { unmount } = render(<OrderPlacedView order={order({})} />);
     expect(screen.queryByTestId("payment-accounts")).toBeNull();
     expect(screen.queryByText("0917 000 0000")).toBeNull();
+    expect(screen.getByTestId("online-payment-unavailable").textContent).toMatch(/Online payment is unavailable right now/);
+    unmount();
+    render(<OrderPlacedView order={order({ status: "placed" })} />);
+    expect(screen.queryByTestId("online-payment-unavailable")).toBeNull();
   });
 });
 

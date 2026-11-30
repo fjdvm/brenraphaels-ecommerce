@@ -55,7 +55,7 @@ Where an Order is in its lifecycle: `placed`, `confirmed` (Delivery fee quoted, 
 _Avoid_: Order state, fulfillment status
 
 **Cancellation request**:
-A Customer's ask to cancel their own Order, with a reason, while it is `placed`, `confirmed` or `awaiting payment` (and before packing starts). It never cancels the Order by itself: a person, Staff or a CREOMS Manager, approves or declines it from the Order page or the Orders page's Cancel requests filter, and a decline needs a reason the Customer sees. While it waits the Order is frozen: Staff cannot confirm, quote, mark paid, pack or reject it, and the Customer cannot send a payment proof; the Customer may withdraw the request, and after a decline may ask again. Approving cancels the Order, releases its stock and emails the Customer; declining emails the reason. The payment window keeps running, so an unpaid Order can still expire, which closes the request. Admin and CEO only view. This is separate from the cancellation after dispatch, which is a Manager decision with stock and refund steps.
+A Customer's ask to cancel their own Order, with a reason, while it is `placed`, `confirmed` or `awaiting payment` (and before packing starts). It never cancels the Order by itself: a person, Staff or a CREOMS Manager, approves or declines it from the Order page or the Orders page's Cancel requests filter, and a decline needs a reason the Customer sees. While it waits the Order is frozen: Staff cannot confirm, quote, mark paid, pack or reject it, and the Customer cannot pay; the Customer may withdraw the request, and after a decline may ask again. Approving cancels the Order, releases its stock and emails the Customer; declining emails the reason. The payment window keeps running, so an unpaid Order can still expire, which closes the request. Admin and CEO only view. This is separate from the cancellation after dispatch, which is a Manager decision with stock and refund steps.
 _Avoid_: Cancel order (the Customer's button only sends a request)
 
 **Return**:
@@ -79,11 +79,11 @@ The courier cost of a Delivery Order. When Lalamove is set up it is the live quo
 _Avoid_: Shipping fee, quote
 
 **Payment method**:
-How a Customer will pay for an Order: Cash on Delivery, settled in cash when the Order arrives and confirmed by the shop first; or GCash, Maya or bank transfer, paid online through Xendit at checkout with no Staff confirmation (pay first, ADR-0011). Without Xendit the prepaid methods fall back to a Payment proof.
+How a Customer will pay for an Order: Cash on Delivery, settled in cash when the Order arrives and confirmed by the shop first; or GCash, Maya or bank transfer, paid online through Xendit at checkout with no Staff confirmation (pay first, ADR-0011). Without Xendit only Cash on Delivery is offered: there is no manual way to pay.
 _Avoid_: Payment type
 
 **Payment proof**:
-A GCash reference number, and optionally a screenshot, a Customer submits against their Order as evidence of payment. The screenshot is a Private File in file-storage (`orders.payment_proof_file_id`); proofs from before file-storage keep a legacy Vercel Blob pathname, still shown. Staff verify it in CREOMS; this app neither verifies it nor decides whether the Order is `paid`.
+Retired (owner's decision, 2026-11-30, epic-crms#826). A GCash reference number, and optionally a screenshot, a Customer used to submit as evidence of a manual transfer. Customers can no longer send one, and CREOMS no longer checks them; online Orders are paid only through Xendit. The `payment_proof_*` columns and `order_payment_proofs` stay as history.
 _Avoid_: Payment confirmation, receipt
 
 **Catalog**:

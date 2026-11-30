@@ -31,8 +31,6 @@ const columns = {
   extendedAt: orders.refundWindowExtendedAt,
   courier: orders.courier,
   courierTrackingUrl: orders.courierTrackingUrl,
-  proofSubmittedAt: orders.paymentProofSubmittedAt,
-  proofRejectedAt: orders.paymentProofRejectedAt,
   quoteRequired: orders.deliveryFeeQuoteRequired,
   fee: orders.deliveryFeeInCentavos,
 };
@@ -40,7 +38,7 @@ const columns = {
 function toAssistantOrder(row: {
   id: number; status: string; fulfillmentMethod: string; paymentMethod: string; createdAt: Date; paidAt: Date | null;
   deliveredAt: Date | null; collectedAt: Date | null; receivedAt: Date | null; extendedAt: Date | null; courier: string | null; courierTrackingUrl: string | null;
-  proofSubmittedAt: Date | null; proofRejectedAt: Date | null; quoteRequired: boolean; fee: number | null;
+  quoteRequired: boolean; fee: number | null;
 }): AssistantOrder {
   const live = row.status !== "cancelled" && !["delivered", "collected", "received"].includes(row.status);
   return {
@@ -55,8 +53,6 @@ function toAssistantOrder(row: {
     refundWindowExtended: row.extendedAt !== null,
     courierName: row.courier,
     courierTrackingUrl: row.courier ? row.courierTrackingUrl : null,
-    proofSubmitted: row.proofSubmittedAt !== null,
-    proofRejected: row.proofRejectedAt !== null,
     feePending: row.fulfillmentMethod === "delivery" && row.fee === null && live,
   };
 }
