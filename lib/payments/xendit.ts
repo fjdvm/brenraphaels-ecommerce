@@ -56,6 +56,88 @@ function toTransaction(raw: RawTransaction): XenditTransaction {
   };
 }
 
+/** One Xendit transaction in full, for CREOMS's transaction page. Amounts in centavos. */
+export type XenditTransactionDetail = XenditTransaction & {
+  productId: string | null;
+  accountIdentifier: string | null;
+  netAmountInCentavos: number | null;
+  /** PENDING, EARLY_SETTLED or SETTLED; null for money out. */
+  settlementStatus: string | null;
+  estimatedSettlementAt: Date | null;
+  updatedAt: Date | null;
+  fee: { xenditFeeInCentavos: number; vatInCentavos: number; withholdingTaxInCentavos: number; thirdPartyWithholdingTaxInCentavos: number; status: string | null } | null;
+  /** Payments API ids; each is null when Xendit leaves it out. */
+  paymentRequestId: string | null;
+  captureId: string | null;
+  paymentLinkId: string | null;
+  reusablePaymentLinkId: string | null;
+};
+
+type RawTransactionDetail = RawTransaction & {
+  product_id?: string | null; account_identifier?: string | null; net_amount?: number | null; settlement_status?: string | null;
+  estimated_settlement_time?: string | null; updated?: string | null;
+  fee?: { xendit_fee?: number; value_added_tax?: number; xendit_withholding_tax?: number; third_party_withholding_tax?: number; status?: string } | null;
+  product_data?: { capture_id?: string | null; payment_request_id?: string | null; payment_link_id?: string | null; reusable_payment_link_id?: string | null } | null;
+};
+
+const money = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? toCentavos(value) : 0);
+const date = (value: unknown) => (typeof value === "string" && !Number.isNaN(new Date(value).getTime()) ? new Date(value) : null);
+
+function toTransactionDetail(raw: RawTransactionDetail): XenditTransactionDetail {
+  return {
+    ...toTransaction(raw),
+    productId: raw.product_id || null,
+    accountIdentifier: raw.account_identifier || null,
+    netAmountInCentavos: typeof raw.net_amount === "number" ? toCentavos(raw.net_amount) : null,
+    settlementStatus: raw.settlement_status || null,
+    estimatedSettlementAt: date(raw.estimated_settlement_time),
+    updatedAt: date(raw.updated),
+    fee: raw.fee ? {
+      xenditFeeInCentavos: money(raw.fee.xendit_fee),
+      vatInCentavos: money(raw.fee.value_added_tax),
+      withholdingTaxInCentavos: money(raw.fee.xendit_withholding_tax),
+      thirdPartyWithholdingTaxInCentavos: money(raw.fee.third_party_withholding_tax),
+      status: raw.fee.status || null,
+    } : null,
+    paymentRequestId: raw.product_data?.payment_request_id || null,
+    captureId: raw.product_data?.capture_id || null,
+    paymentLinkId: raw.product_data?.payment_link_id || null,
+    reusablePaymentLinkId: raw.product_data?.reusable_payment_link_id || null,
+  };
+}
+
+/**
+ * What the payment provider reported for a v3 payment request. Only what Staff need to match it with the provider:
+ * the payer's account is masked to its last four digits and the payer's name is never read.
+ */
+export type XenditPaymentDetail = {
+  paymentId: string | null;
+  status: string | null;
+  description: string | null;
+  /** The receipt number the provider (GCash, Maya…) gave the payer. */
+  receiptId: string | null;
+  issuerName: string | null;
+  payerAccountLast4: string | null;
+};
+
+type RawPaymentRequest = {
+  description?: string | null; status?: string | null; latest_payment_id?: string | null;
+  latest_payment?: { payment_id?: string | null; status?: string | null; payment_details?: { receipt_id?: string | null; issuer_name?: string | null; payer_account_number?: string | null } | null } | null;
+};
+
+function toPaymentDetail(raw: RawPaymentRequest): XenditPaymentDetail {
+  const details = raw.latest_payment?.payment_details;
+  const account = details?.payer_account_number?.replace(/\s/g, "");
+  return {
+    paymentId: raw.latest_payment?.payment_id || raw.latest_payment_id || null,
+    status: raw.latest_payment?.status || raw.status || null,
+    description: raw.description || null,
+    receiptId: details?.receipt_id || null,
+    issuerName: details?.issuer_name || null,
+    payerAccountLast4: account ? account.slice(-4) : null,
+  };
+}
+
 export class XenditError extends Error {
   constructor(message: string, readonly status?: number) {
     super(message);
@@ -120,10 +202,10 @@ function toInvoice(raw: RawInvoice): XenditInvoice {
 export function createXenditClient(config: XenditConfig, fetcher: typeof fetch = fetch) {
   const authorization = `Basic ${Buffer.from(`${config.secretKey}:`).toString("base64")}`;
 
-  async function call<T>(method: "GET" | "POST", path: string, payload?: unknown): Promise<T> {
+  async function call<T>(method: "GET" | "POST", path: string, payload?: unknown, extraHeaders: Record<string, string> = {}): Promise<T> {
     const response = await fetcher(`${config.baseUrl}${path}`, {
       method,
-      headers: { Authorization: authorization, ...(payload ? { "Content-Type": "application/json" } : {}) },
+      headers: { Authorization: authorization, ...(payload ? { "Content-Type": "application/json" } : {}), ...extraHeaders },
       body: payload ? JSON.stringify(payload) : undefined,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -186,6 +268,16 @@ export function createXenditClient(config: XenditConfig, fetcher: typeof fetch =
         if (transactions.length >= MAX_TRANSACTIONS) return { transactions: transactions.slice(0, MAX_TRANSACTIONS), truncated: true };
         afterId = data[data.length - 1].id;
       }
+    },
+
+    /** One transaction in full: fee, net amount, settlement and the Payments API ids. */
+    async getTransaction(id: string): Promise<XenditTransactionDetail> {
+      return toTransactionDetail(await call<RawTransactionDetail>("GET", `/transactions/${encodeURIComponent(id)}`));
+    },
+
+    /** The v3 payment request behind a transaction: the provider's receipt number and the payer's masked account. */
+    async getPaymentRequest(id: string): Promise<XenditPaymentDetail> {
+      return toPaymentDetail(await call<RawPaymentRequest>("GET", `/v3/payment_requests/${encodeURIComponent(id)}`, undefined, { "api-version": "2024-11-11" }));
     },
 
     /** The cash balance Xendit holds for the shop, in centavos. */
