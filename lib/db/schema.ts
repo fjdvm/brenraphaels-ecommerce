@@ -758,6 +758,53 @@ export const orderCancelRequests = pgTable("order_cancel_requests", {
   check("order_cancel_requests_status", sql`${table.status} in ('waiting', 'approved', 'declined', 'withdrawn')`),
 ]);
 
+export const refundSources = ["cancellation", "dispatched-cancellation", "return"] as const;
+export type RefundSource = (typeof refundSources)[number];
+export const refundRails = ["xendit-refund", "xendit-payout", "manual"] as const;
+export type RefundRail = (typeof refundRails)[number];
+export const refundStatuses = ["waiting-destination", "pending", "succeeded", "failed", "manual-done"] as const;
+export type RefundStatus = (typeof refundStatuses)[number];
+
+/**
+ * One refund of a Customer's money, whatever caused it (a cancellation, a cancellation after dispatch, or a Return).
+ * Xendit sends it: a refund against the paid e-wallet invoice, or a payout to the Customer's account. Its webhook
+ * settles it. Only the masked account number is kept here. At most one refund per source.
+ */
+export const orderRefunds = pgTable("order_refunds", {
+  id: text("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => orders.id),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  source: text("source", { enum: refundSources }).notNull(),
+  sourceId: text("source_id").notNull(),
+  amountInCentavos: integer("amount_in_centavos").notNull(),
+  rail: text("rail", { enum: refundRails }).notNull(),
+  status: text("status", { enum: refundStatuses }).notNull(),
+  xenditInvoiceId: text("xendit_invoice_id"),
+  /** Xendit's refund id (rfd_…) or payout id (disb-…). */
+  xenditId: text("xendit_id"),
+  destinationMethod: text("destination_method", { enum: ["gcash", "maya", "bank-transfer"] }),
+  destinationMasked: text("destination_masked"),
+  payoutChannel: text("payout_channel"),
+  failureReason: text("failure_reason"),
+  retryCount: integer("retry_count").default(0).notNull(),
+  approvedByName: text("approved_by_name").notNull(),
+  proofFileId: text("proof_file_id"),
+  manualReference: text("manual_reference"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+}, (table) => [
+  uniqueIndex("order_refunds_source").on(table.source, table.sourceId),
+  uniqueIndex("order_refunds_xendit").on(table.xenditId).where(sql`${table.xenditId} is not null`),
+  index("order_refunds_order").on(table.orderId),
+  index("order_refunds_customer_status").on(table.customerId, table.status),
+  check("order_refunds_source_check", sql`${table.source} in ('cancellation','dispatched-cancellation','return')`),
+  check("order_refunds_rail_check", sql`${table.rail} in ('xendit-refund','xendit-payout','manual')`),
+  check("order_refunds_status_check", sql`${table.status} in ('waiting-destination','pending','succeeded','failed','manual-done')`),
+  check("order_refunds_destination_check", sql`${table.destinationMethod} in ('gcash','maya','bank-transfer')`),
+  check("order_refunds_amount", sql`${table.amountInCentavos} > 0`),
+]);
+
 /** One Order assistant conversation of a Customer. A chat attached to a Ticket follows the Ticket; others are deleted after the retention. */
 export const assistantChats = pgTable("assistant_chats", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
