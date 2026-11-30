@@ -2,7 +2,10 @@ import { and, desc, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import type { LalamoveClient } from "@/lib/couriers/lalamove";
-import { customers, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orders } from "@/lib/db/schema";
+import {
+  customerNotifications, customers, failedDeliveries, orderCancellations, orderCancelRequests, orderDeliveryAddresses,
+  orderLalamoveBookings, orderLines, orders,
+} from "@/lib/db/schema";
 import { phones } from "@/lib/site/store-info";
 import { courierBooking } from "@/lib/validators/courier";
 
@@ -83,12 +86,33 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
   });
 }
 
-export type LalamoveEventOutcome = { kind: "ignored"; reason: string } | { kind: "updated"; orderId: number; riderChanged: boolean };
+export type LalamoveEventOutcome =
+  | { kind: "ignored"; reason: string }
+  | { kind: "updated"; orderId: number; riderChanged: boolean; delivered: boolean };
+
+/** Why a COMPLETED booking may still leave the Order for Staff to mark delivered. */
+async function blocksCourierDelivery(transaction: Pick<Db, "select">, orderId: number, bookingId: string): Promise<boolean> {
+  const [latest] = await transaction.select({ id: orderLalamoveBookings.id }).from(orderLalamoveBookings)
+    .where(eq(orderLalamoveBookings.orderId, orderId)).orderBy(desc(orderLalamoveBookings.createdAt)).limit(1);
+  if (latest?.id !== bookingId) return true;
+  const [waiting] = await transaction.select({ id: orderCancelRequests.id }).from(orderCancelRequests)
+    .where(and(eq(orderCancelRequests.orderId, orderId), eq(orderCancelRequests.status, "waiting")));
+  if (waiting) return true;
+  const cancellations = await transaction.select({ status: orderCancellations.status, approval: orderCancellations.approvalStatus })
+    .from(orderCancellations).where(eq(orderCancellations.orderId, orderId));
+  if (cancellations.some((row) => row.status !== "cancelled" && row.approval === "waiting-manager" || row.status === "settling")) return true;
+  const failed = await transaction.select().from(failedDeliveries).where(eq(failedDeliveries.orderId, orderId));
+  return failed.some((attempt) => attempt.disposition || !attempt.rebookedAt);
+}
 
 /**
  * Applies a Lalamove webhook by reading the booking back from Lalamove, never trusting the body. The rider's name, plate and
- * phone fill the Order's courier details (Staff-only) while it is dispatched with Lalamove. A COMPLETED booking is only
- * recorded: Staff still mark the Order delivered with the proof photo.
+ * phone fill the Order's courier details (Staff-only) while it is dispatched with Lalamove.
+ *
+ * A COMPLETED booking marks the dispatched Order delivered by Lalamove (owner's decision, 2026-11-30), with Lalamove's
+ * proof-of-delivery photo in place of a Staff photo. It is applied once: replayed webhooks find the Order delivered already.
+ * A Cash on Delivery Order's cash stays for Staff to record. An Order with an open failed delivery, a cancellation, or a
+ * newer booking is left for Staff.
  */
 export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamoveOrderId: string): Promise<LalamoveEventOutcome> {
   const [saved] = await db.select().from(orderLalamoveBookings).where(eq(orderLalamoveBookings.id, lalamoveOrderId));
@@ -96,6 +120,9 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
 
   const booking = await client.getOrder(lalamoveOrderId);
   const driver = booking.driverId ? await client.getDriver(lalamoveOrderId, booking.driverId).catch(() => null) : null;
+  const completed = booking.status === "COMPLETED";
+  const dropOff = booking.stops?.at(-1)?.pod ?? null;
+  const completedAt = completed ? (saved.completedAt ?? dropOff?.deliveredAt ?? new Date()) : saved.completedAt;
 
   return db.transaction(async (transaction) => {
     await transaction.update(orderLalamoveBookings).set({
@@ -103,31 +130,120 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
       shareLink: booking.shareLink ?? saved.shareLink,
       driverId: booking.driverId,
       ...(driver ? { driverName: driver.name, driverPlate: driver.plate, driverPhone: driver.phone } : {}),
+      ...(dropOff?.image ? { podImageUrl: dropOff.image } : {}),
+      completedAt,
       updatedAt: new Date(),
     }).where(eq(orderLalamoveBookings.id, lalamoveOrderId));
 
     const [order] = await transaction.select().from(orders)
       .where(and(eq(orders.id, saved.orderId), eq(orders.status, "dispatched"), eq(orders.courier, "Lalamove"))).for("update");
-    if (!order || !driver) return { kind: "updated", orderId: saved.orderId, riderChanged: false } as const;
+    if (!order) return { kind: "updated", orderId: saved.orderId, riderChanged: false, delivered: false } as const;
 
-    // Each rider field is kept only if it passes the same rules as one Staff type in.
-    const valid = (field: "riderName" | "riderPlate" | "riderPhone", value: string | null) => {
-      if (!value) return null;
-      const parsed = courierBooking.safeParse({ name: "Lalamove", [field]: value });
-      return parsed.success ? (parsed.data[field] ?? null) : null;
-    };
-    const rider = {
-      riderName: valid("riderName", driver.name),
-      riderPlate: valid("riderPlate", driver.plate),
-      riderPhone: valid("riderPhone", driver.phone?.replace(/^\+63/, "0") ?? null),
-    };
-    const changed = rider.riderName !== order.riderName || rider.riderPlate !== order.riderPlate || rider.riderPhone !== order.riderPhone;
-    if (changed || (!order.courierTrackingUrl && booking.shareLink)) {
-      await transaction.update(orders).set({
-        ...rider,
-        ...(!order.courierTrackingUrl && booking.shareLink ? { courierTrackingUrl: booking.shareLink } : {}),
-      }).where(eq(orders.id, order.id));
+    let changed = false;
+    if (driver) {
+      // Each rider field is kept only if it passes the same rules as one Staff type in.
+      const valid = (field: "riderName" | "riderPlate" | "riderPhone", value: string | null) => {
+        if (!value) return null;
+        const parsed = courierBooking.safeParse({ name: "Lalamove", [field]: value });
+        return parsed.success ? (parsed.data[field] ?? null) : null;
+      };
+      const rider = {
+        riderName: valid("riderName", driver.name),
+        riderPlate: valid("riderPlate", driver.plate),
+        riderPhone: valid("riderPhone", driver.phone?.replace(/^\+63/, "0") ?? null),
+      };
+      changed = rider.riderName !== order.riderName || rider.riderPlate !== order.riderPlate || rider.riderPhone !== order.riderPhone;
+      if (changed || (!order.courierTrackingUrl && booking.shareLink)) {
+        await transaction.update(orders).set({
+          ...rider,
+          ...(!order.courierTrackingUrl && booking.shareLink ? { courierTrackingUrl: booking.shareLink } : {}),
+        }).where(eq(orders.id, order.id));
+      }
     }
-    return { kind: "updated", orderId: order.id, riderChanged: changed } as const;
+
+    if (!completed || await blocksCourierDelivery(transaction, order.id, lalamoveOrderId)) {
+      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false } as const;
+    }
+    const [delivered] = await transaction.update(orders).set({ status: "delivered", deliveredAt: completedAt ?? new Date() })
+      .where(and(eq(orders.id, order.id), eq(orders.status, "dispatched"))).returning({ id: orders.id, customerId: orders.customerId });
+    if (delivered) {
+      await transaction.insert(customerNotifications).values({
+        idempotencyKey: `order.delivered:${delivered.id}`,
+        orderId: delivered.id,
+        customerId: delivered.customerId,
+        type: "order.delivered",
+        title: `Your Order #${delivered.id} was delivered`,
+        body: "Your Order was delivered. Your Refund window is 24 hours from delivery to request a Return. Marking the Order received closes the window early.",
+        link: `/profile/orders?order=${delivered.id}`,
+      }).onConflictDoNothing();
+    }
+    return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: Boolean(delivered) } as const;
   });
+}
+
+export type LalamoveDetails = {
+  lalamoveOrderId: string;
+  status: string;
+  shareLink: string | null;
+  priceInCentavos: number;
+  checkoutQuoteInCentavos: number | null;
+  price: { base: number | null; extraMileage: number | null; surcharge: number | null; total: number } | null;
+  distanceMeters: number | null;
+  stops: { lat: number | null; lng: number | null; address: string | null; pod: { status: string; image: string | null; deliveredAt: string | null } | null }[];
+  rider: {
+    name: string | null; phone: string | null; plate: string | null; photo: string | null;
+    location: { lat: number; lng: number; updatedAt: string | null } | null;
+  } | null;
+  podImageUrl: string | null;
+  bookedByName: string;
+  bookedAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  /** False when Lalamove could not be reached: only what the shop saved is shown. */
+  live: boolean;
+};
+
+/**
+ * Read-only: the Order's latest Lalamove booking with what Lalamove reports now (stops, price, proof of delivery, the
+ * rider and their last position). Lalamove sends no location events, so CREOMS asks for this when a person opens or
+ * refreshes the Delivery page. Null when the Order was never booked through the app.
+ */
+export async function lalamoveDetails(db: Db, client: LalamoveClient | null, orderId: number): Promise<LalamoveDetails | null> {
+  const [saved] = await db.select().from(orderLalamoveBookings)
+    .where(eq(orderLalamoveBookings.orderId, orderId)).orderBy(desc(orderLalamoveBookings.createdAt)).limit(1);
+  if (!saved) return null;
+  const [order] = await db.select({ quote: orders.lalamoveQuoteInCentavos }).from(orders).where(eq(orders.id, orderId));
+  const stored: LalamoveDetails = {
+    lalamoveOrderId: saved.id, status: saved.status, shareLink: saved.shareLink, priceInCentavos: saved.priceInCentavos,
+    checkoutQuoteInCentavos: order?.quote ?? null, price: null, distanceMeters: null, stops: [],
+    rider: saved.driverName || saved.driverPlate || saved.driverPhone
+      ? { name: saved.driverName, phone: saved.driverPhone, plate: saved.driverPlate, photo: null, location: null } : null,
+    podImageUrl: saved.podImageUrl, bookedByName: saved.bookedByName, bookedAt: saved.createdAt.toISOString(),
+    updatedAt: saved.updatedAt.toISOString(), completedAt: saved.completedAt?.toISOString() ?? null, live: false,
+  };
+  if (!client) return stored;
+  try {
+    const booking = await client.getOrder(saved.id);
+    const driver = booking.driverId ? await client.getDriver(saved.id, booking.driverId).catch(() => null) : null;
+    return {
+      ...stored,
+      status: booking.status,
+      shareLink: booking.shareLink ?? saved.shareLink,
+      priceInCentavos: booking.priceInCentavos,
+      price: booking.price ?? null,
+      distanceMeters: booking.distanceMeters ?? null,
+      stops: (booking.stops ?? []).map((stop) => ({
+        ...stop, pod: stop.pod ? { ...stop.pod, deliveredAt: stop.pod.deliveredAt?.toISOString() ?? null } : null,
+      })),
+      rider: driver ? {
+        name: driver.name, phone: driver.phone, plate: driver.plate, photo: driver.photo ?? null,
+        location: driver.location ? { ...driver.location, updatedAt: driver.location.updatedAt?.toISOString() ?? null } : null,
+      } : stored.rider,
+      podImageUrl: booking.stops?.at(-1)?.pod?.image ?? saved.podImageUrl,
+      live: true,
+    };
+  } catch (error) {
+    console.error("Lalamove details could not be read; showing the saved booking", error);
+    return stored;
+  }
 }

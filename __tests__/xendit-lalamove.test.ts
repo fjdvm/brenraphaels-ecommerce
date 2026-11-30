@@ -5,9 +5,10 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { createLalamoveClient, lalamoveConfig, lalamoveSignature, pesosToCentavos, toE164, type LalamoveClient } from "../lib/couriers/lalamove";
-import { customers, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orders, orderXenditInvoices } from "../lib/db/schema";
+import { customerNotifications, customers, failedDeliveries, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orders, orderXenditInvoices } from "../lib/db/schema";
 import { deliveryPin, quoteDelivery } from "../lib/orders/delivery-quote";
-import { applyLalamoveEvent, bookLalamove } from "../lib/orders/lalamove-booking";
+import { applyLalamoveEvent, bookLalamove, lalamoveDetails } from "../lib/orders/lalamove-booking";
+import { recordCodCollection } from "../lib/orders/cod-collection";
 import { applyXenditInvoice, startOnlinePayment } from "../lib/orders/online-payment";
 import { createXenditClient, isTestMode, orderIdFromExternalId, verifyCallbackToken, xenditConfig, type XenditClient, type XenditInvoice } from "../lib/payments/xendit";
 import { createTestDatabase } from "./helpers/test-database";
@@ -201,9 +202,83 @@ describe("Booking Lalamove", () => {
     const lalamove = fakeLalamove();
     await bookLalamove(db, lalamove, order.id, staff);
     await db.update(orders).set({ status: "dispatched", courier: "Lalamove", courierTrackingUrl: null }).where(eq(orders.id, order.id));
-    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: true });
+    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: true, delivered: false });
     const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
     expect(row).toMatchObject({ riderName: "Juan Dela Cruz", riderPlate: "ABC 1234", riderPhone: "09181234567", courierTrackingUrl: "https://share.sandbox.lalamove.com/x" });
     expect(await applyLalamoveEvent(db, lalamove, "unknown")).toMatchObject({ kind: "ignored" });
+  });
+
+  const completedAt = new Date("2026-11-30T06:00:00Z");
+  function completedLalamove() {
+    const lalamove = fakeLalamove();
+    (lalamove.getOrder as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
+      orderId: "LL1", status: "COMPLETED", shareLink: "https://share.sandbox.lalamove.com/x", priceInCentavos: 10500, driverId: "d1",
+      price: { base: 9000, extraMileage: 1500, surcharge: null, total: 10500 }, distanceMeters: 5200,
+      stops: [
+        { lat: 14.6, lng: 121.1, address: "Store", pod: null },
+        { lat: 14.57, lng: 121.08, address: "1 Rizal St", pod: { status: "DELIVERED", image: "https://pod.lalamove.com/1.jpg", deliveredAt: completedAt } },
+      ],
+    }));
+    return lalamove;
+  }
+  async function dispatchedWithLalamove(patch: Partial<typeof orders.$inferInsert> = {}) {
+    const fx = await packed(patch);
+    await bookLalamove(fx.db, fakeLalamove(), fx.order.id, staff);
+    await fx.db.update(orders).set({ status: "dispatched", courier: "Lalamove", courierTrackingUrl: "https://share.sandbox.lalamove.com/x" }).where(eq(orders.id, fx.order.id));
+    return fx;
+  }
+
+  test("a COMPLETED booking marks the dispatched Order delivered by Lalamove, once, with the proof photo", async () => {
+    const { db, order } = await dispatchedWithLalamove();
+    const lalamove = completedLalamove();
+    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ delivered: true });
+    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ delivered: false });
+    const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row).toMatchObject({ status: "delivered", deliveredAt: completedAt, deliveryPhotoFileId: null, codCollectedAt: null });
+    const [booking] = await db.select().from(orderLalamoveBookings);
+    expect(booking).toMatchObject({ status: "COMPLETED", podImageUrl: "https://pod.lalamove.com/1.jpg", completedAt });
+    expect(await db.select().from(customerNotifications)).toHaveLength(1);
+  });
+
+  test("Cash on Delivery: Lalamove delivers, the cash stays for Staff, who record it once and only for the total", async () => {
+    const { db, order } = await dispatchedWithLalamove({ paymentMethod: "cash-on-delivery" });
+    await applyLalamoveEvent(db, completedLalamove(), "LL1");
+    const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row).toMatchObject({ status: "delivered", codCollectedAt: null });
+    await expect(recordCodCollection(db, order.id, { amountInCentavos: 1, ...staff })).rejects.toThrow("must equal the Order total");
+    expect(await recordCodCollection(db, order.id, { amountInCentavos: 59300, ...staff })).toEqual({ replayed: false });
+    expect(await recordCodCollection(db, order.id, { amountInCentavos: 59300, ...staff })).toEqual({ replayed: true });
+    const [after] = await db.select().from(orders).where(eq(orders.id, order.id));
+    expect(after).toMatchObject({ codCollectedAmountInCentavos: 59300, codCollectedByName: "Ana Reyes" });
+  });
+
+  test("an open failed delivery, or an Order not dispatched, is left for Staff", async () => {
+    const failed = await dispatchedWithLalamove();
+    await failed.db.insert(failedDeliveries).values({ id: "f1", orderId: failed.order.id, reason: "No one home", nextStep: "rebook", customerMessage: "We will try again.", staffId: "s1", staffName: "Ana" });
+    expect(await applyLalamoveEvent(failed.db, completedLalamove(), "LL1")).toMatchObject({ delivered: false });
+    const early = await packed();
+    await bookLalamove(early.db, fakeLalamove(), early.order.id, staff);
+    expect(await applyLalamoveEvent(early.db, completedLalamove(), "LL1")).toMatchObject({ delivered: false });
+    const [row] = await early.db.select().from(orders).where(eq(orders.id, early.order.id));
+    expect(row.status).toBe("preparing");
+  });
+
+  test("details: live from Lalamove, the saved booking when Lalamove is down, null when never booked", async () => {
+    const { db, order } = await dispatchedWithLalamove();
+    const lalamove = completedLalamove();
+    (lalamove.getDriver as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
+      name: "Juan Dela Cruz", phone: "+639181234567", plate: "ABC 1234", photo: null, location: { lat: 14.58, lng: 121.09, updatedAt: completedAt },
+    }));
+    expect(await lalamoveDetails(db, lalamove, order.id)).toMatchObject({
+      live: true, status: "COMPLETED", distanceMeters: 5200, checkoutQuoteInCentavos: 9300,
+      rider: { name: "Juan Dela Cruz", location: { lat: 14.58, lng: 121.09, updatedAt: completedAt.toISOString() } },
+      podImageUrl: "https://pod.lalamove.com/1.jpg",
+    });
+    const down = fakeLalamove();
+    (down.getOrder as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("down"));
+    expect(await lalamoveDetails(db, down, order.id)).toMatchObject({ live: false, lalamoveOrderId: "LL1", stops: [] });
+    expect(await lalamoveDetails(db, null, order.id)).toMatchObject({ live: false });
+    const never = await fixture();
+    expect(await lalamoveDetails(never.db, lalamove, never.order.id)).toBeNull();
   });
 });

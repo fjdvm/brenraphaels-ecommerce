@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import { createLalamoveClient, LalamoveError, lalamoveConfig } from "@/lib/couriers/lalamove";
 import { getDatabase } from "@/lib/db";
 import { verifyCreomsCredential } from "@/lib/orders/creoms-credential";
-import { bookLalamove, LalamoveBookingError } from "@/lib/orders/lalamove-booking";
+import { bookLalamove, LalamoveBookingError, lalamoveDetails } from "@/lib/orders/lalamove-booking";
 import { staffAttribution } from "@/lib/validators/staff";
 
 export const runtime = "nodejs";
@@ -36,5 +36,24 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
     }
     console.error("Lalamove booking failed", error);
     return Response.json({ error: "Lalamove could not be reached. Try again, or book in the Lalamove app and paste the link." }, { status: 503 });
+  }
+}
+
+/**
+ * Read-only: the Order's latest Lalamove booking with Lalamove's live details, for CREOMS's Delivery page. When Lalamove
+ * is down or not set up, the saved booking comes back with `live: false`. 404 when the Order was never booked in the app.
+ */
+export async function GET(request: Request, context: RouteContext<"/api/internal/orders/[id]/lalamove">) {
+  if (!verifyCreomsCredential(request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const orderId = Number((await context.params).id);
+  if (!Number.isSafeInteger(orderId) || orderId < 1) return Response.json({ error: "Invalid Order id." }, { status: 400 });
+  const config = lalamoveConfig();
+  try {
+    const details = await lalamoveDetails(getDatabase(), config ? createLalamoveClient(config) : null, orderId);
+    if (!details) return Response.json({ error: "This Order has no Lalamove booking." }, { status: 404 });
+    return Response.json(details, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("Lalamove details failed", error);
+    return Response.json({ error: "The booking could not be read. Try again." }, { status: 503 });
   }
 }

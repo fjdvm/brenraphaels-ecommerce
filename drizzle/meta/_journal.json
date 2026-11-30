@@ -505,6 +505,13 @@
       "when": 1798387200000,
       "tag": "0071_xendit_lalamove",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798387260000,
+      "tag": "0072_lalamove_pod",
+      "breakpoints": true
     }
   ]
 }
