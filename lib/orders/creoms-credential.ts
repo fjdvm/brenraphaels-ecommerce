@@ -15,6 +15,8 @@ export const creomsSeniorPwdCredential = { audience: "brenraphaels-senior-pwd", 
 export const creomsStockCredential = { audience: "brenraphaels-stock", scope: "stock:read" } as const;
 /** Read-only: the shop's Xendit transactions and balance for CREOMS's Transactions page. */
 export const creomsXenditCredential = { audience: "brenraphaels-xendit", scope: "xendit:read" } as const;
+/** CREOMS issues, retries and records refunds after a Manager approved them, and lists them for Transactions. */
+export const creomsRefundCredential = { audience: "brenraphaels-refunds", scope: "refunds:write" } as const;
 export const creomsPriceSyncCredential = { audience: "brenraphaels-price-sync", scope: "price-sync:approve" } as const;
 const orderCredential = { audience: creomsAudience, scope: creomsOrderStatusScope };
 const minKeyLength = 32;
