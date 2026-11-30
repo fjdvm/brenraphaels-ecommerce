@@ -40,7 +40,8 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
       const [record] = await tx.select().from(orderCancellations).where(and(eq(orderCancellations.id, input.requestId), eq(orderCancellations.orderId, orderId))).for("update");
       if (!record || !order || !["dispatched", "cancelled"].includes(order.status)) throw new CancellationError("Order or cancellation already changed. Refresh first.");
       const prepaid = ["gcash", "maya", "bank-transfer"].includes(order.paymentMethod);
-      if (prepaid ? input.refundMethod !== order.paymentMethod || !input.refundProofFileId : input.refundMethod !== null || input.refundProofFileId !== null) throw new CancellationError("Refund must use the original prepaid method and proof. Cash on Delivery has no refund.");
+      // Xendit refunds a prepaid Order after settling; a proof is only kept when the money was already sent by hand.
+      if (prepaid ? input.refundMethod !== order.paymentMethod : input.refundMethod !== null || input.refundProofFileId !== null) throw new CancellationError("Refund must use the original prepaid method. Cash on Delivery has no refund.");
       if (record.approvalStatus !== "approved") throw new CancellationError("A Manager must approve this cancellation first.");
       if (record.status !== "waiting-manager") {
         if (record.stockOutcome !== input.stockOutcome || record.refundMethod !== input.refundMethod || record.refundProofFileId !== input.refundProofFileId) throw new CancellationError("The cancellation settlement already started with different details.");
@@ -68,7 +69,7 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
         const event: AuditEvent = { source: "Ecommerce", action: "order.cancelled_after_dispatch", outcome: "success", actor: { type: "staff", id: input.staffId, display_name: input.staffName }, target: { type: "order", id: String(orderId), display_name: `Order #${orderId}` }, description: `${input.staffName} cancelled after dispatch; stock: ${input.stockOutcome}; refund: ${input.refundMethod ?? "none (COD)"}.`, occurred_at: at.toISOString(), idempotency_key: `cancellation:${record.id}:cancelled` };
         await tx.insert(stockOutbox).values({ key: event.idempotency_key!, kind: "audit", payload: event }).onConflictDoNothing();
         const [customer] = await tx.select().from(customers).where(eq(customers.id, order.customerId));
-        await tx.insert(stockOutbox).values({ key: `cancellation:${record.id}:email`, kind: "email", payload: { to: customer.email, title: `Order #${orderId} cancelled`, body: `Your Order was cancelled after dispatch. ${input.refundMethod ? `Your payment was refunded by ${input.refundMethod}.` : "Cash on Delivery: no payment was collected and no refund is due."}` } }).onConflictDoNothing();
+        await tx.insert(stockOutbox).values({ key: `cancellation:${record.id}:email`, kind: "email", payload: { to: customer.email, title: `Order #${orderId} cancelled`, body: `Your Order was cancelled after dispatch. ${input.refundMethod ? `Your payment is being refunded to your ${({ gcash: "GCash", maya: "Maya", "bank-transfer": "bank account" } as Record<string, string>)[input.refundMethod] ?? input.refundMethod}; we'll email you when it has been sent.` : "Cash on Delivery: no payment was collected and no refund is due."}` } }).onConflictDoNothing();
       }
       return { id: orderId, requestId: record.id, status: "cancelled", stockOutcome: record.stockOutcome, refundMethod: record.refundMethod, refundProofFileId: record.refundProofFileId };
     });

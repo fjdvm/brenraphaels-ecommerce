@@ -28,6 +28,10 @@ export function createRefundStore(db: Db) {
   return {
     byId,
 
+    async bySource(source: Refund["source"], sourceId: string) {
+      return (await db.select().from(orderRefunds).where(and(eq(orderRefunds.source, source), eq(orderRefunds.sourceId, sourceId))))[0] ?? null;
+    },
+
     async byXenditId(xenditId: string) {
       return (await db.select().from(orderRefunds).where(eq(orderRefunds.xenditId, xenditId)))[0] ?? null;
     },

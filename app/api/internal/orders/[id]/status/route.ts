@@ -20,6 +20,9 @@ import { parseInternalOrderStatusUpdate } from "@/lib/orders/internal-status";
 import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
 import { isPrepaid } from "@/lib/orders/payment-methods";
 import { createOrderStore, OrderStatusUpdateError, type Order, type OrderStore } from "@/lib/orders/orders";
+import { refundCancelledOrder } from "@/lib/refunds/cancellation-refund";
+import { liveRefundDeps } from "@/lib/refunds/internal-http";
+import { toRefundView, type RefundView } from "@/lib/refunds/store";
 
 export const runtime = "nodejs";
 
@@ -79,6 +82,19 @@ export async function POST(
       order = await orderStore.advance(orderId, update);
     }
     scheduleOrdersChanged();
+    // A paid Order that a person cancelled gets its money back at once. CREOMS asked a Manager first; the refund is
+    // named after them. A refund that cannot start never undoes the cancellation: CREOMS is told, and can start it again.
+    let refund: RefundView | null = null;
+    let refundError: string | null = null;
+    if (update.status === "cancelled" && order.paidAt) {
+      try {
+        const issued = await refundCancelledOrder(liveRefundDeps(), { orderId: order.id, approvedByName: ("staffName" in update && update.staffName) || "CREOMS" });
+        refund = issued ? toRefundView(issued) : null;
+      } catch (error) {
+        console.error(`The refund for cancelled Order #${order.id} could not be started`, error);
+        refundError = "The Order was cancelled, but its refund could not be started. Start it again from the Order.";
+      }
+    }
     // Confirm the committed change before email or gateway latency can exhaust CREOMS's timeout.
     after(async () => {
       await publishAfterCommit(
@@ -159,7 +175,7 @@ export async function POST(
         console.error("Customer Notification delivery will be retried by the cron job", error);
       }
     });
-    return Response.json(order);
+    return Response.json(refund || refundError ? { ...order, ...(refund ? { refund } : {}), ...(refundError ? { refundError } : {}) } : order);
   } catch (error) {
     if (error instanceof ZodError) return Response.json({ error: error.issues[0].message }, { status: 400 });
     if (error instanceof SyntaxError) return Response.json({ error: "Invalid JSON body." }, { status: 400 });

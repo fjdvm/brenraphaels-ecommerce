@@ -66,6 +66,10 @@ _Avoid_: Refund request (when replacement is also possible), RMA (alone)
 Refund or replacement for a Return. The Customer states a preference; Staff choose the final Resolution on approval, which may differ. A refund includes proof visible to the Customer and reduces Total spent; a replacement ends when Staff have sent it and does not reduce Total spent or create another Order.
 _Avoid_: Outcome, store credit
 
+**Refund**:
+Money going back to a Customer, recorded once in `order_refunds` whatever caused it: a cancellation, a cancellation after dispatch, or a Return. A person approves it in CREOMS first; then Xendit sends it. A payment made with GCash or Maya is refunded against its Xendit invoice. Anything else (a bank payment, or Cash on Delivery) is paid out to the GCash, Maya or bank account the Customer gives; if they have none saved, they are emailed a link to give one. Its statuses are Waiting for account, Pending, Succeeded, Failed and Sent by hand. Xendit's webhook settles it, and the Customer is emailed when it starts and when it is sent. A failed refund can be sent again, or sent by hand with proof. Only the masked account number is kept on the refund.
+_Avoid_: Reimbursement, store credit
+
 **Refund window**:
 The 24 hours after an Order is delivered during which the Customer may request a Return for damaged, defective or wrong items. Marking the Order received closes it early. The window binds only the request; an in-time Return remains valid however long Staff take, and Staff cannot override the window.
 _Avoid_: Grace period, return deadline

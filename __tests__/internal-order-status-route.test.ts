@@ -54,6 +54,9 @@ vi.mock("@/lib/email/outcomes", () => ({ sendOnceAndRecord }));
 vi.mock("@/lib/email/order-pickup-confirmed-email", () => ({ sendOrderPickupConfirmedEmail }));
 vi.mock("@/lib/email/payment-emails", () => ({ sendPaymentEmail }));
 vi.mock("@/lib/email/order-rejected-email", () => ({ ORDER_CANCELLED_BY_SHOP_EMAIL_KIND: "cancelled-by-shop", sendOrderCancelledByShopEmail }));
+const { refundCancelledOrder } = vi.hoisted(() => ({ refundCancelledOrder: vi.fn() }));
+vi.mock("@/lib/refunds/cancellation-refund", () => ({ refundCancelledOrder }));
+vi.mock("@/lib/refunds/internal-http", () => ({ liveRefundDeps: () => ({}) }));
 vi.mock("@/lib/orders/live-events", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/orders/live-events")>()),
   publishCustomerOrderEvent,
@@ -468,6 +471,34 @@ describe("POST /api/internal/orders/[id]/status", () => {
 
     expect((await postAndNotify(cancel, context)).status).toBe(200);
     expect(advance).toHaveBeenCalledWith(12, { status: "cancelled" });
+  });
+
+  test("cancelling a paid Order refunds it under the approver's name and returns the refund", async () => {
+    advance.mockResolvedValueOnce({ id: 12, status: "cancelled", fulfillmentMethod: "pickup", deliveryFeeInCentavos: null, subtotalInCentavos: 21900, paidAt: new Date() });
+    refundCancelledOrder.mockResolvedValueOnce({ id: "ref_1", orderId: 12, source: "cancellation", sourceId: "order-12", amountInCentavos: 21900, rail: "xendit-refund", status: "pending",
+      xenditId: "rfd_1", destinationMethod: "gcash", destinationMasked: null, failureReason: null, approvedByName: "Ana Reyes", createdAt: new Date("2026-11-30T00:00:00Z"), settledAt: null });
+    const cancel = new Request("https://shop.example.test/api/internal/orders/12/status", {
+      body: JSON.stringify({ status: "cancelled", staffId: "ana", staffName: "Ana Reyes" }),
+      headers: { "Authorization": `Bearer ${mintCreomsCredential()}`, "Content-Type": "application/json" },
+      method: "POST",
+    });
+    const response = await postAndNotify(cancel, context);
+    expect(response.status).toBe(200);
+    expect(refundCancelledOrder).toHaveBeenCalledWith(expect.anything(), { orderId: 12, approvedByName: "Ana Reyes" });
+    expect((await response.json()).refund).toMatchObject({ id: "ref_1", status: "pending", amountInCentavos: 21900 });
+  });
+
+  test("a refund that cannot be issued never fails the cancellation", async () => {
+    advance.mockResolvedValueOnce({ id: 12, status: "cancelled", fulfillmentMethod: "pickup", deliveryFeeInCentavos: null, subtotalInCentavos: 21900, paidAt: new Date() });
+    refundCancelledOrder.mockRejectedValueOnce(new Error("database down"));
+    const cancel = new Request("https://shop.example.test/api/internal/orders/12/status", {
+      body: JSON.stringify({ status: "cancelled" }),
+      headers: { "Authorization": `Bearer ${mintCreomsCredential()}`, "Content-Type": "application/json" },
+      method: "POST",
+    });
+    const response = await postAndNotify(cancel, context);
+    expect(response.status).toBe(200);
+    expect((await response.json()).refundError).toBe("The Order was cancelled, but its refund could not be started. Start it again from the Order.");
   });
 
   test("a Staff rejection emails the Customer once, with the saved Order and its reason", async () => {

@@ -11,6 +11,9 @@ import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
 import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
 import { createOrderStore } from "@/lib/orders/orders";
+import { refundCancelledOrder } from "@/lib/refunds/cancellation-refund";
+import { liveRefundDeps } from "@/lib/refunds/internal-http";
+import { toRefundView, type RefundView } from "@/lib/refunds/store";
 
 export async function POST(request: Request, context: RouteContext<"/api/internal/orders/[id]/cancellation">) {
   if (!verifyCreomsCredential(request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -31,6 +34,18 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
       const input = cancellationSettlementInput.parse(raw);
       if (input.refundProofFileId) await verifyRefundProof(input.refundProofFileId, id, fetch, { entityType: "order", role: "cancellation-refund-proof" });
       result = await service.settle(id, input);
+      // The money goes back through Xendit unless a Manager already sent it by hand (an older settlement with proof).
+      if (input.refundMethod && !input.refundProofFileId) {
+        let refund: RefundView | null = null;
+        try {
+          const issued = await refundCancelledOrder(liveRefundDeps(), { orderId: id, approvedByName: input.staffName, source: "dispatched-cancellation", sourceId: result.requestId });
+          refund = issued ? toRefundView(issued) : null;
+          result = { ...result, refund };
+        } catch (error) {
+          console.error(`The refund for Order #${id} cancelled after dispatch could not be started`, error);
+          result = { ...result, refundError: "The Order was cancelled, but its refund could not be started. Start it again from the Order." };
+        }
+      }
     }
     scheduleOrdersChanged();
     after(async () => {

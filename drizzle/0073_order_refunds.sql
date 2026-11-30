@@ -32,4 +32,18 @@ ALTER TABLE "order_refunds" ADD CONSTRAINT "order_refunds_customer_id_customers_
 CREATE UNIQUE INDEX "order_refunds_source" ON "order_refunds" USING btree ("source","source_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "order_refunds_xendit" ON "order_refunds" USING btree ("xendit_id") WHERE "order_refunds"."xendit_id" is not null;--> statement-breakpoint
 CREATE INDEX "order_refunds_order" ON "order_refunds" USING btree ("order_id");--> statement-breakpoint
-CREATE INDEX "order_refunds_customer_status" ON "order_refunds" USING btree ("customer_id","status");
+CREATE INDEX "order_refunds_customer_status" ON "order_refunds" USING btree ("customer_id","status");--> statement-breakpoint
+-- Refunds sent by hand before order_refunds existed, so Transactions lists every refund. Safe to run twice.
+INSERT INTO "order_refunds" ("id", "order_id", "customer_id", "source", "source_id", "amount_in_centavos", "rail", "status", "destination_method", "approved_by_name", "proof_file_id", "manual_reference", "created_at", "updated_at", "settled_at")
+SELECT 'ref_return_' || r."id", r."order_id", o."customer_id", 'return', r."id"::text, r."refund_amount_in_centavos", 'manual', 'manual-done', r."refund_paid_method", 'Recorded before Xendit refunds', r."refund_proof_file_id", r."refund_reference", coalesce(r."refunded_at", r."requested_at"), now(), coalesce(r."refunded_at", r."requested_at")
+FROM "order_returns" r JOIN "orders" o ON o."id" = r."order_id"
+WHERE r."status" = 'refunded' AND coalesce(r."refund_amount_in_centavos", 0) > 0
+ON CONFLICT DO NOTHING;
+--> statement-breakpoint
+INSERT INTO "order_refunds" ("id", "order_id", "customer_id", "source", "source_id", "amount_in_centavos", "rail", "status", "destination_method", "approved_by_name", "proof_file_id", "created_at", "updated_at", "settled_at")
+SELECT 'ref_cancel_' || c."id", c."order_id", o."customer_id", 'dispatched-cancellation', c."id", coalesce(o."total_in_centavos", o."subtotal_in_centavos" - coalesce(o."approved_discount_in_centavos", 0) + coalesce(o."delivery_fee_in_centavos", 0)), 'manual', 'manual-done',
+  CASE WHEN c."refund_method" IN ('gcash','maya','bank-transfer') THEN c."refund_method" END, coalesce(c."settled_by_name", 'Recorded before Xendit refunds'), c."refund_proof_file_id", coalesce(c."settled_at", c."created_at"), now(), coalesce(c."settled_at", c."created_at")
+FROM "order_cancellations" c JOIN "orders" o ON o."id" = c."order_id"
+WHERE c."status" = 'cancelled' AND c."refund_proof_file_id" IS NOT NULL
+  AND coalesce(o."total_in_centavos", o."subtotal_in_centavos" - coalesce(o."approved_discount_in_centavos", 0) + coalesce(o."delivery_fee_in_centavos", 0)) > 0
+ON CONFLICT DO NOTHING;
