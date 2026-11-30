@@ -10,6 +10,7 @@ import { XenditError, type XenditClient, type XenditRefund } from "@/lib/payment
 import { maskAccountNumber } from "@/lib/returns/refund-destination";
 
 import { chooseRail, payoutChannelFor } from "./rail";
+import { completeReturnRefund } from "./return-complete";
 import { createRefundStore, type Db, type Refund } from "./store";
 
 export type RefundMailKind = RefundEmailKind;
@@ -204,6 +205,7 @@ export async function recordManualRefund(deps: RefundDeps, refundId: string, inp
     return store.apply(refundId, "manual", { rail: "manual", proofFileId: input.proofFileId, manualReference: input.reference });
   });
   if (!moved.changed) throw new RefundRefused("Only a refund Xendit could not send can be recorded as sent by hand.");
+  await completeReturnRefund(deps.db, moved.refund);
   await deps.mail("refund-sent", moved.refund);
   return moved.refund;
 }
@@ -212,7 +214,10 @@ async function settle(deps: RefundDeps, refund: Refund, answer: XenditRefund) {
   const store = createRefundStore(deps.db);
   if (answer.status === "SUCCEEDED") {
     const { changed, refund: settled } = await store.apply(refund.id, "xendit-succeeded", { xenditId: answer.id, failureReason: null });
-    if (changed) await deps.mail("refund-sent", settled);
+    if (changed) {
+      await completeReturnRefund(deps.db, settled);
+      await deps.mail("refund-sent", settled);
+    }
     return { outcome: changed ? "succeeded" : "ignored", refund: settled } as const;
   }
   if (["FAILED", "CANCELLED", "REVERSED"].includes(answer.status)) {
