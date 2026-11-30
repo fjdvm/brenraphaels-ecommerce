@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { customers, seniorPwdVerifications } from "../db/schema";
-import { hashIdNumber, philippineToday, PHOTO_REVIEW_DAYS, type IdType } from "./id-number";
+import { customers, orders, seniorPwdVerifications } from "../db/schema";
+import { hashIdNumber, philippinePeriod, philippineToday, PHOTO_REVIEW_DAYS, type IdType } from "./id-number";
+import type { LimitPeriod } from "./discount-rule";
 
 export type VerificationStatus = "pending" | "approved" | "declined" | "revoked" | "expired";
 export type VerificationAction = "approve" | "decline" | "revoke";
@@ -49,6 +50,23 @@ export async function latestVerification(db: Db, customerId: string, now = new D
 export async function activeVerification(db: Db, customerId: string, now = new Date()): Promise<Verification | null> {
   const latest = await latestVerification(db, customerId, now);
   return latest?.status === "approved" ? latest : null;
+}
+
+/**
+ * How much discount this ID has already had in the Philippine-Time day, week or month of `now`, counting every account
+ * that used the same ID and leaving cancelled Orders out. Checkout uses it to preview the capped discount; placement and
+ * confirmation check it again under the ID's lock.
+ */
+export async function discountUsedThisPeriod(db: Db, verificationId: number, per: LimitPeriod, now = new Date()): Promise<number> {
+  const [verification] = await db.select({ idHash: seniorPwdVerifications.idHash }).from(seniorPwdVerifications)
+    .where(eq(seniorPwdVerifications.id, verificationId));
+  if (!verification) return 0;
+  const { start, end } = philippinePeriod(now, per);
+  const [used] = await db.select({ total: sql<number>`coalesce(sum(${orders.approvedDiscountInCentavos}), 0)::int` })
+    .from(orders).innerJoin(seniorPwdVerifications, eq(orders.seniorPwdVerificationId, seniorPwdVerifications.id))
+    .where(and(eq(seniorPwdVerifications.idHash, verification.idHash), ne(orders.status, "cancelled"),
+      isNotNull(orders.confirmedAt), gte(orders.confirmedAt, start), lt(orders.confirmedAt, end)));
+  return used?.total ?? 0;
 }
 
 /** Whether the number may be sent for review: pending or approved on another account means it is in use. */

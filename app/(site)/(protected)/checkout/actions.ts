@@ -17,6 +17,9 @@ import { isPrepaid } from "@/lib/orders/payment-methods";
 import { createCartStore } from "@/lib/orders/cart";
 import { deliveryPin, quoteDelivery, type DeliveryPin } from "@/lib/orders/delivery-quote";
 import { formatAddressLine } from "@/lib/address/format";
+import { OnlinePaymentError, startOnlinePayment } from "@/lib/orders/online-payment";
+import { createXenditClient, xenditConfig } from "@/lib/payments/xendit";
+import { siteUrl } from "@/lib/site/site-url";
 import {
   paymentMethods,
   createOrderStore,
@@ -97,7 +100,17 @@ export async function addCheckoutAddress(
   return { addressId };
 }
 
-export async function placeOrder(input: unknown) {
+export type PlacedOrder = {
+  orderId: number;
+  /** Pay first: Xendit's secure page for this Order. Absent for Cash on Delivery, or when the page could not be opened yet. */
+  invoiceUrl?: string;
+};
+
+/**
+ * Cash on Delivery places the Order for the shop to confirm. An online method (Xendit) is pay first: the fee, discount and
+ * total are fixed now and the Customer goes straight to Xendit's page, with no wait for Staff.
+ */
+export async function placeOrder(input: unknown): Promise<PlacedOrder> {
   const customer = await requireCustomer();
   // The shop delivers only: a stale page or a hand-made request asking for Pickup is refused with a plain reason.
   if (typeof input === "object" && input !== null && (input as { fulfillmentMethod?: unknown }).fulfillmentMethod === "pickup") {
@@ -111,13 +124,15 @@ export async function placeOrder(input: unknown) {
   if (isPrepaid(parsed.paymentMethod) && !(await fetchPaymentAvailability())[parsed.paymentMethod]) {
     throw new Error(`${PAYMENT_LABELS[parsed.paymentMethod]} can't be used right now. Choose another payment method, or try again shortly.`);
   }
+  const xendit = isPrepaid(parsed.paymentMethod) ? xenditConfig() : null;
+  const payFirst = xendit !== null;
   // The fee is quoted again here, on the server, so a Customer can never set their own.
   let lalamoveQuoteInCentavos: number | undefined;
   if (parsed.pin) {
     const quoted = await liveQuote(customer, parsed.addressId, parsed.pin);
     if (quoted.ok) lalamoveQuoteInCentavos = quoted.quote.priceInCentavos;
   }
-  const order = await placeOrderAndNotify(customer.userId, customer.email, { ...parsed, lalamoveQuoteInCentavos }, {
+  const order = await placeOrderAndNotify(customer.userId, customer.email, { ...parsed, lalamoveQuoteInCentavos, payFirst }, {
     orderStore: createOrderStore(getDatabase()),
     mailer: { send: sendOrderPlacedEmail },
   });
@@ -132,5 +147,23 @@ export async function placeOrder(input: unknown) {
   });
   revalidatePath("/cart");
   revalidatePath("/profile/orders");
-  return { orderId: order.id };
+  if (!xendit) return { orderId: order.id };
+  // The Order is kept even when Xendit cannot open a page now: the placed page offers Pay now to try again.
+  try {
+    const { invoiceUrl } = await startOnlinePayment(getDatabase(), createXenditClient(xendit), {
+      customerId: customer.userId,
+      orderId: order.id,
+      customerEmail: customer.email,
+      returnUrl: placedOrderUrl(order.id),
+    });
+    return { orderId: order.id, invoiceUrl };
+  } catch (error) {
+    if (!(error instanceof OnlinePaymentError)) console.error("Xendit invoice could not be opened at checkout", error);
+    return { orderId: order.id };
+  }
+}
+
+/** Where Xendit sends the Customer back: the receipt once paid, or Pay now to try again. */
+function placedOrderUrl(orderId: number) {
+  return `${siteUrl()}/checkout/placed/${orderId}`;
 }

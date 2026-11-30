@@ -53,9 +53,9 @@ export async function POST(request: Request) {
       await publishAfterCommit(orderStore.customerIdForOrder(outcome.orderId), { type: "order.updated", orderId: String(outcome.orderId) }, publishCustomerOrderEvent);
       try {
         const [order, recipient] = await Promise.all([orderStore.getById(outcome.orderId), orderStore.customerEmailForOrder(outcome.orderId)]);
-        if (order && recipient) await sendOnceAndRecord(order.id, "payment-verified", (email) => sendPaymentEmail("payment-verified", recipient, order, email));
+        if (order && recipient) await sendOnceAndRecord(order.id, "payment-receipt", (email) => sendPaymentEmail("payment-receipt", recipient, order, email));
       } catch (error) {
-        console.error("Payment-verified email outcome could not be recorded", error);
+        console.error("Payment receipt email outcome could not be recorded", error);
       }
       try {
         await sendPendingCustomerNotifications(db, outcome.orderId);
