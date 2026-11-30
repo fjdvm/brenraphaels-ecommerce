@@ -25,6 +25,9 @@ import { liveOrdersUrl } from "@/lib/orders/live";
 import { gatewayTicketFiles } from "@/lib/support/ticket-files";
 import { processPaymentProof } from "@/lib/orders/process-payment-proof";
 import { positiveIntegerField } from "@/lib/validators/fields";
+import { OnlinePaymentError, startOnlinePayment } from "@/lib/orders/online-payment";
+import { createXenditClient, xenditConfig } from "@/lib/payments/xendit";
+import { siteUrl } from "@/lib/site/site-url";
 
 export type PaymentProofState = {
   message?: string;
@@ -163,5 +166,30 @@ export async function ordersLiveUrl(): Promise<string | null> {
   } catch (error) {
     console.error("Live Orders pass could not be issued", error);
     return null;
+  }
+}
+
+/**
+ * Sends the Customer to Xendit's secure page to pay a confirmed Order. The amount is the total the shop confirmed; Xendit then
+ * tells us by webhook, and the Order turns Paid by itself. Nothing is charged here.
+ */
+export async function payOrderOnline(orderId: number): Promise<{ ok: true; invoiceUrl: string } | { ok: false; message: string }> {
+  const customer = await requireCustomer();
+  const id = positiveIntegerField("Order ID").safeParse(orderId);
+  if (!id.success) return { ok: false, message: "Order was not found." };
+  const config = xenditConfig();
+  if (!config) return { ok: false, message: "Online payment is unavailable right now. Please try again later." };
+  try {
+    const { invoiceUrl } = await startOnlinePayment(getDatabase(), createXenditClient(config), {
+      customerId: customer.userId,
+      orderId: id.data,
+      customerEmail: customer.email,
+      returnUrl: `${siteUrl()}/profile/orders?order=${id.data}`,
+    });
+    return { ok: true, invoiceUrl };
+  } catch (error) {
+    if (error instanceof OnlinePaymentError) return { ok: false, message: error.message };
+    console.error("Xendit invoice could not be opened", error);
+    return { ok: false, message: "We couldn't open the payment page. Please try again in a moment." };
   }
 }

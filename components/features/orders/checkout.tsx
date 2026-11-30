@@ -6,13 +6,15 @@ import { ArrowRight, Check, MapPin, Package, Plus, Truck, Wallet } from "lucide-
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   addCheckoutAddress,
   placeOrder,
+  quoteCheckoutDelivery,
   type CheckoutAddressState,
 } from "@/app/(site)/(protected)/checkout/actions";
+import { DeliveryPinMap, type Pin } from "@/components/features/orders/delivery-pin-map";
 import { PsgcAddressFields } from "@/components/features/address/psgc-address-fields";
 import {
   sanitizePostalCodeInput,
@@ -40,6 +42,14 @@ import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "@/lib/orders/payment-methods";
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
+const ONLINE_PREPAID = [
+  { method: "gcash", icon: Wallet, description: "Pay online with GCash through Xendit once the shop confirms your Order." },
+  { method: "maya", icon: Wallet, description: "Pay online with Maya through Xendit once the shop confirms your Order." },
+  { method: "bank-transfer", icon: Wallet, description: "Pay online by bank or card through Xendit once the shop confirms your Order." },
+] as const;
+
+type QuoteState = { state: "idle" } | { state: "loading" } | { state: "ok"; priceInCentavos: number } | { state: "failed"; message: string };
+
 const PREPAID = [
   { method: "gcash", icon: Wallet, description: "After placing your order, submit your GCash reference number in My orders." },
   { method: "maya", icon: Wallet, description: "After placing your order, submit your Maya reference number in My orders." },
@@ -54,6 +64,8 @@ export function CheckoutView({
   seniorPwdDiscount = null,
   freeDeliveryThresholdInCentavos = null,
   availability = ALL_PAYMENT_METHODS_AVAILABLE,
+  liveQuotes = false,
+  onlinePayments = false,
 }: {
   cart: Cart;
   addresses: CustomerAddress[];
@@ -67,6 +79,10 @@ export function CheckoutView({
   freeDeliveryThresholdInCentavos?: number | null;
   /** Which payment methods the shop has on right now; an off method cannot be chosen. */
   availability?: PaymentAvailability;
+  /** Lalamove is set up: the Customer drops a pin and sees the live delivery fee. */
+  liveQuotes?: boolean;
+  /** Xendit is set up: prepaid Orders are paid online instead of by uploading a proof. */
+  onlinePayments?: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTrackedTransition();
@@ -81,11 +97,31 @@ export function CheckoutView({
     addresses.find((address) => address.isDefault)?.id ?? addresses[0]?.id,
   );
 
+  const [pin, setPin] = useState<Pin | null>(null);
+  const [quote, setQuote] = useState<QuoteState>({ state: "idle" });
+  const quoteRequest = useRef(0);
+
   const discount = seniorPwdDiscount?.discountInCentavos ?? 0;
-  const total = cart.subtotalInCentavos - discount;
   // Judged on the subtotal after discounts, exactly as on the server.
   const freeDelivery = fulfillmentMethod === "delivery"
     && qualifiesForFreeDelivery(cart.subtotalInCentavos - discount, freeDeliveryThresholdInCentavos);
+  const quotedFee = !freeDelivery && quote.state === "ok" ? quote.priceInCentavos : null;
+  const feeUnknown = fulfillmentMethod === "delivery" && !freeDelivery && quotedFee === null;
+  const total = cart.subtotalInCentavos - discount + (quotedFee ?? 0);
+
+  // Each pin move or Address change is a user action that asks for one new quote; a slower older answer is ignored.
+  const requestQuote = useCallback((nextPin: Pin, nextAddressId: number | undefined) => {
+    if (!liveQuotes || !nextAddressId) return;
+    const request = ++quoteRequest.current;
+    setQuote({ state: "loading" });
+    quoteCheckoutDelivery({ addressId: nextAddressId, pin: nextPin })
+      .then((result) => {
+        if (request !== quoteRequest.current) return;
+        setQuote(result.ok ? { state: "ok", priceInCentavos: result.priceInCentavos } : { state: "failed", message: result.message });
+      })
+      .catch(() => { if (request === quoteRequest.current) setQuote({ state: "failed", message: "We couldn't get a delivery quote. The shop will confirm your delivery fee." }); });
+  }, [liveQuotes]);
+  const onPinChange = useCallback((next: Pin) => { setPin(next); requestQuote(next, addressId); }, [addressId, requestQuote]);
 
   function submitOrder() {
     setMessage(undefined);
@@ -95,6 +131,7 @@ export function CheckoutView({
           fulfillmentMethod,
           paymentMethod,
           addressId,
+          ...(liveQuotes && pin ? { pin } : {}),
         });
         router.push(`/checkout/placed/${orderId}`);
       } catch (error) {
@@ -105,7 +142,14 @@ export function CheckoutView({
   }
 
   const selectedAddress = addresses.find((address) => address.id === addressId);
-  const deliveryBlocked = fulfillmentMethod === "delivery" && !addressId;
+  const deliveryBlocked = fulfillmentMethod === "delivery" && (!addressId || (liveQuotes && (!pin || quote.state === "loading")));
+  const feeNotice = quotedFee !== null
+    ? "Live Lalamove fee for your pin. The shop confirms your Order before anything is charged."
+    : freeDelivery ? FREE_DELIVERY_CONFIRMATION_NOTICE : quote.state === "failed" ? quote.message : FEE_TO_FOLLOW_COPY;
+  const feeText = freeDelivery ? "Delivery: Free"
+    : quotedFee !== null ? formatPeso(quotedFee)
+    : quote.state === "loading" ? "Getting a quote…"
+    : liveQuotes && !pin ? "Drop your pin" : "To be confirmed";
 
   if (cart.lines.length === 0) {
     return (
@@ -131,12 +175,20 @@ export function CheckoutView({
       <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           {fulfillmentMethod === "delivery" ? (
-            <DeliveryAddressChoice addresses={addresses} addressId={addressId} onAddressIdChange={setAddressId} />
+            <DeliveryAddressChoice addresses={addresses} addressId={addressId} onAddressIdChange={(id) => { setAddressId(id); if (pin) requestQuote(pin, id); }}>
+              {liveQuotes && selectedAddress ? (
+                <DeliveryPinMap
+                  pin={pin}
+                  onPinChange={onPinChange}
+                  searchText={`${selectedAddress.barangay}, ${selectedAddress.city}, ${selectedAddress.province}, Philippines`}
+                />
+              ) : null}
+            </DeliveryAddressChoice>
           ) : null}
           <Panel title={"2. Payment method"}>
             <fieldset className="grid gap-4 sm:grid-cols-2">
               <legend className="sr-only">Payment method</legend>
-              {PREPAID.map(({ method, icon, description }) => (
+              {(onlinePayments ? ONLINE_PREPAID : PREPAID).map(({ method, icon, description }) => (
                 <Choice
                   checked={paymentMethod === method}
                   description={description}
@@ -159,7 +211,7 @@ export function CheckoutView({
                 value="cash-on-delivery"
               />
             </fieldset>
-            {paymentMethod !== "cash-on-delivery" ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pending-confirmation-note">Your Order will show Pending Confirmation. Once the shop confirms it, we show where to pay.</p> : null}
+            {paymentMethod !== "cash-on-delivery" ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pending-confirmation-note">{onlinePayments ? "Your Order will show Pending Confirmation. Once the shop confirms it, a Pay now button takes you to Xendit's secure page." : "Your Order will show Pending Confirmation. Once the shop confirms it, we show where to pay."}</p> : null}
           </Panel>
         </div>
         <aside
@@ -192,18 +244,18 @@ export function CheckoutView({
           ) : null}
           <div className="flex items-center justify-between text-sm tracking-wide text-body">
             <span>{fulfillmentMethod === "delivery" ? "Delivery" : "Pickup"}</span>
-            {fulfillmentMethod === "delivery" && !freeDelivery ? <span className="text-warning">To be confirmed</span> : <span className={freeDelivery ? "text-success" : undefined}>{freeDelivery ? "Delivery: Free" : "Free"}</span>}
+            {fulfillmentMethod === "delivery" ? <span className={freeDelivery ? "text-success" : quotedFee === null ? "text-warning" : undefined}>{feeText}</span> : <span>Free</span>}
           </div>
           <div className="flex items-center justify-between border-t border-line pt-[22px]">
             <span className="text-sm font-medium tracking-wide text-ink">Total</span>
             <span className="font-serif text-[22px] leading-[1.3] text-primary">
-              {formatPeso(total)}{fulfillmentMethod === "delivery" && !freeDelivery ? " + delivery" : ""}
+              {formatPeso(total)}{feeUnknown ? " + delivery" : ""}
             </span>
           </div>
           {fulfillmentMethod === "delivery" ? (
             <p className="flex items-start gap-2.5 bg-warning-soft p-4 text-xs leading-normal tracking-wide text-ink">
               <Truck aria-hidden className="size-[18px] shrink-0 text-warning" />
-              {freeDelivery ? FREE_DELIVERY_CONFIRMATION_NOTICE : FEE_TO_FOLLOW_COPY}
+              {feeNotice}
             </p>
           ) : null}
           {message && <p role="alert" className="text-sm font-medium text-warning">{message}</p>}
@@ -257,13 +309,19 @@ export function CheckoutView({
                 <dd className="text-right text-success">−{formatPeso(discount)}</dd>
               </>
             ) : null}
+            {fulfillmentMethod === "delivery" ? (
+              <>
+                <dt className="text-muted">Delivery</dt>
+                <dd className={freeDelivery ? "text-right text-success" : "text-right text-ink"}>{feeText}</dd>
+              </>
+            ) : null}
             <dt className="font-medium text-ink">Total</dt>
             <dd className="text-right font-serif text-[22px] leading-[1.3] text-primary">
-              {formatPeso(total)}{fulfillmentMethod === "delivery" && !freeDelivery ? " + delivery" : ""}
+              {formatPeso(total)}{feeUnknown ? " + delivery" : ""}
             </dd>
           </dl>
           {fulfillmentMethod === "delivery" ? (
-            <p className="mt-4 text-xs leading-normal tracking-wide text-body">{freeDelivery ? FREE_DELIVERY_CONFIRMATION_NOTICE : FEE_TO_FOLLOW_COPY}</p>
+            <p className="mt-4 text-xs leading-normal tracking-wide text-body">{feeNotice}</p>
           ) : null}
           <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button type="button" variant="pill-outline" size="pill-sm" disabled={isPending} onClick={() => setConfirming(false)}>
@@ -342,7 +400,7 @@ function Choice({ checked, description, disabled = false, icon: Icon, label, nam
   );
 }
 
-function DeliveryAddressChoice({ addresses, addressId, onAddressIdChange }: { addresses: CustomerAddress[]; addressId?: number; onAddressIdChange: (id: number) => void; }) {
+function DeliveryAddressChoice({ addresses, addressId, onAddressIdChange, children }: { addresses: CustomerAddress[]; addressId?: number; onAddressIdChange: (id: number) => void; children?: ReactNode }) {
   return <Panel title="1. Delivery details" action={<AddAddressDialog onAddressAdded={onAddressIdChange} />}>
     {addresses.length === 0 ? <p className="text-sm text-warning">Add an Address before placing a Delivery Order.</p> : <fieldset className="flex flex-col gap-4">
       <legend className="sr-only">Delivery Address</legend>
@@ -353,6 +411,7 @@ function DeliveryAddressChoice({ addresses, addressId, onAddressIdChange }: { ad
         <span className="flex min-w-0 flex-1 flex-col gap-1 leading-normal tracking-wide"><span className="text-sm font-medium text-ink">{address.label}{address.isDefault ? " · Default" : ""}</span><span className="text-xs text-body">{formatAddressLine(address)}</span></span>
       </label>)}
     </fieldset>}
+    {children}
   </Panel>;
 }
 

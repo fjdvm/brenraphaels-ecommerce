@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isTestMode, xenditConfig } from "@/lib/payments/xendit";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
@@ -22,7 +23,7 @@ async function OrderPlacedContent({ params }: { params: PageProps<"/checkout/pla
   if (!order) notFound();
 
   const pickup = order.fulfillmentMethod === "pickup" ? await loadPickupInstructions() : null;
-  return <OrderPlacedView order={order} accounts={await loadPaymentAccounts()} firstName={customer.firstName} pickup={pickup} />;
+  return <OrderPlacedView onlinePayments={xenditConfig() ? { testMode: isTestMode(xenditConfig()) } : null} order={order} accounts={await loadPaymentAccounts()} firstName={customer.firstName} pickup={pickup} />;
 }
 
 export default function OrderPlacedPage({ params }: PageProps<"/checkout/placed/[id]">) {

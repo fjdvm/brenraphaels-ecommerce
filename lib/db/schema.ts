@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  doublePrecision,
   date,
   index,
   primaryKey,
@@ -242,6 +243,9 @@ export const orders = pgTable("orders", {
   // Pickup Orders never have a Delivery fee; delivery fees are added by CREOMS.
   deliveryFeeInCentavos: integer("delivery_fee_in_centavos"),
   deliveryFeeQuoteRequired: boolean("delivery_fee_quote_required").default(false).notNull(),
+  /** The Lalamove fee the Customer saw at checkout, before free delivery; CREOMS confirms with it. Null when no live quote was made. */
+  lalamoveQuoteInCentavos: integer("lalamove_quote_in_centavos"),
+  lalamoveQuotedAt: timestamp("lalamove_quoted_at", { withTimezone: true }),
   /** Free delivery judged once for a Delivery Order (#579), with the threshold in force; both stay as saved. Null threshold = not judged yet. */
   freeDelivery: boolean("free_delivery").default(false).notNull(),
   freeDeliveryThresholdInCentavos: integer("free_delivery_threshold_in_centavos"),
@@ -399,7 +403,47 @@ export const orderDeliveryAddresses = pgTable("order_delivery_addresses", {
   region: text("region"),
   postalCode: text("postal_code").notNull(),
   country: text("country").notNull(),
+  /** The pin the Customer dropped at checkout, for the Lalamove quote and booking. Null on Orders placed without one. */
+  latitude: doublePrecision("latitude"),
+  longitude: doublePrecision("longitude"),
 });
+
+/** One Xendit invoice per payment attempt. The webhook updates it; the Order is marked paid from it exactly once. */
+export const orderXenditInvoices = pgTable("order_xendit_invoices", {
+  /** Xendit's invoice id. */
+  id: text("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  amountInCentavos: integer("amount_in_centavos").notNull(),
+  /** PENDING, PAID, SETTLED or EXPIRED, as Xendit reports it. */
+  status: text("status").notNull(),
+  invoiceUrl: text("invoice_url").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  paidAmountInCentavos: integer("paid_amount_in_centavos"),
+  paymentChannel: text("payment_channel"),
+  /** Set when money arrived but could not mark the Order paid (it was cancelled, or the amount differs): a Manager must refund or settle it. */
+  needsManagerReview: boolean("needs_manager_review").default(false).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [index("order_xendit_invoices_order").on(table.orderId)]);
+
+/** A Lalamove booking Staff made from CREOMS. Rider details arrive by webhook. */
+export const orderLalamoveBookings = pgTable("order_lalamove_bookings", {
+  /** Lalamove's order id. */
+  id: text("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  status: text("status").notNull(),
+  shareLink: text("share_link"),
+  priceInCentavos: integer("price_in_centavos").notNull(),
+  driverId: text("driver_id"),
+  driverName: text("driver_name"),
+  driverPlate: text("driver_plate"),
+  driverPhone: text("driver_phone"),
+  bookedById: text("booked_by_id").notNull(),
+  bookedByName: text("booked_by_name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [index("order_lalamove_bookings_order").on(table.orderId)]);
 
 /** A Customer's one-time, private response to a delivered Order. */
 export const orderFeedback = pgTable("order_feedback", {
