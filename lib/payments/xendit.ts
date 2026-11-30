@@ -18,6 +18,44 @@ export type XenditInvoice = {
   paymentChannel: string | null;
 };
 
+/** One line of the shop's Xendit ledger (payments, top-ups, refunds, payouts), amounts in centavos. */
+export type XenditTransaction = {
+  id: string;
+  type: string;
+  status: string;
+  amountInCentavos: number;
+  currency: string;
+  cashflow: "MONEY_IN" | "MONEY_OUT" | null;
+  channelCode: string | null;
+  channelCategory: string | null;
+  referenceId: string | null;
+  createdAt: Date;
+};
+
+/** At most this many ledger lines per read (Xendit pages 50 at a time). */
+export const MAX_TRANSACTIONS = 500;
+const TRANSACTIONS_PAGE = 50;
+
+type RawTransaction = {
+  id: string; type: string; status: string; amount: number; currency: string; cashflow?: string;
+  channel_code?: string | null; channel_category?: string | null; reference_id?: string | null; created: string;
+};
+
+function toTransaction(raw: RawTransaction): XenditTransaction {
+  return {
+    id: raw.id,
+    type: raw.type,
+    status: raw.status,
+    amountInCentavos: toCentavos(raw.amount),
+    currency: raw.currency,
+    cashflow: raw.cashflow === "MONEY_IN" || raw.cashflow === "MONEY_OUT" ? raw.cashflow : null,
+    channelCode: raw.channel_code || null,
+    channelCategory: raw.channel_category || null,
+    referenceId: raw.reference_id || null,
+    createdAt: new Date(raw.created),
+  };
+}
+
 export class XenditError extends Error {
   constructor(message: string, readonly status?: number) {
     super(message);
@@ -130,6 +168,31 @@ export function createXenditClient(config: XenditConfig, fetcher: typeof fetch =
 
     async getInvoice(id: string): Promise<XenditInvoice> {
       return toInvoice(await call<RawInvoice>("GET", `/v2/invoices/${encodeURIComponent(id)}`));
+    },
+
+    /** Newest first, created in [from, to); stops at MAX_TRANSACTIONS and says whether more were left. */
+    async listTransactions(range: { from?: Date; to?: Date } = {}): Promise<{ transactions: XenditTransaction[]; truncated: boolean }> {
+      const transactions: XenditTransaction[] = [];
+      let afterId: string | undefined;
+      for (;;) {
+        const query = new URLSearchParams({ limit: String(TRANSACTIONS_PAGE), sort_by: "created", sort_order: "desc" });
+        if (range.from) query.set("created[gte]", range.from.toISOString());
+        if (range.to) query.set("created[lt]", range.to.toISOString());
+        if (afterId) query.set("after_id", afterId);
+        const page = await call<{ data?: RawTransaction[]; has_more?: boolean }>("GET", `/transactions?${query}`);
+        const data = page.data ?? [];
+        transactions.push(...data.map(toTransaction));
+        if (!page.has_more || data.length === 0) return { transactions, truncated: false };
+        if (transactions.length >= MAX_TRANSACTIONS) return { transactions: transactions.slice(0, MAX_TRANSACTIONS), truncated: true };
+        afterId = data[data.length - 1].id;
+      }
+    },
+
+    /** The cash balance Xendit holds for the shop, in centavos. */
+    async getBalance(): Promise<number> {
+      const body = await call<{ balance?: number }>("GET", "/balance?account_type=CASH");
+      if (typeof body.balance !== "number" || !Number.isFinite(body.balance)) throw new XenditError("Xendit answered without a balance.");
+      return toCentavos(body.balance);
     },
   };
 }
