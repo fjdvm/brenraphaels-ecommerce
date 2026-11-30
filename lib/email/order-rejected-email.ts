@@ -19,7 +19,7 @@ export function renderOrderCancelledByShopEmail(order: Order, orderUrl: string, 
   const reason = order.cancelReason?.trim() || null;
   const paid = Boolean(order.paidAt);
   const money = paid
-    ? `You paid ${formatPeso(order.totalInCentavos ?? order.subtotalInCentavos)} for this Order. Our team will contact you about your refund.`
+    ? `You paid ${formatPeso(order.totalInCentavos ?? order.subtotalInCentavos)} for this Order. We're refunding it to you, and we'll email you when the refund is on its way.`
     : "You have not been charged for this Order.";
   const stock = "The items are back in stock for other orders.";
 
@@ -29,7 +29,7 @@ export function renderOrderCancelledByShopEmail(order: Order, orderUrl: string, 
     preheader: `${title}: Order #${order.id}.${reason ? ` ${reason}` : ""}`,
     eyebrow: `Order #${order.id}`,
     headline: title,
-    subtitle: paid ? "Our team will contact you about your refund." : "You have not been charged for this Order.",
+    subtitle: paid ? "We're refunding your payment." : "You have not been charged for this Order.",
     content: [
       emailParagraph(rejected
         ? "Thank you for ordering from Bren Raphael's. We're sorry, we couldn't accept this Order."

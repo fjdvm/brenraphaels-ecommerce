@@ -27,7 +27,7 @@ const context = (id: number | string) => ({ params: Promise.resolve({ id: String
 function json(body: unknown) {
   return new Request("https://store.test/api/returns", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://store.test" }, body: JSON.stringify(body) });
 }
-const input = () => ({ orderLineIds: [lineId], reason: "damaged", note: "Broken seal.", preferredResolution: "refund", photoUploadTokens: ["photo-1"],
+const input = () => ({ orderLineIds: [lineId], reason: "damaged", note: "Broken seal.", preferredResolution: "refund", photoUploadTokens: ["photo-1"], videoUploadToken: "video-1", batchCode: "BR-2611-A", expiryDate: "2026-12-20",
   refundDestination: { method: "gcash", accountName: "Maria Santos", accountNumber: "09171234567", confirmed: true } });
 
 beforeAll(async () => {
@@ -38,7 +38,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   getDatabase.mockReturnValue(db);
   currentVisitor.mockResolvedValue({ state: "customer", customer: { userId: "customer-1" } });
-  read.mockResolvedValue({ id: "file-1", bytes: png });
+  read.mockImplementation(async (_owner: unknown, role: string) => role === "video" ? { id: "video-1", bytes: Buffer.from("00000018667479706d703432000000006d70343269736f6d", "hex") } : { id: "file-1", bytes: png });
   prepare.mockResolvedValue({ id: "file-1", uploadUrl: "https://storage.test/upload", uploadToken: "photo-1" });
   await client.exec("TRUNCATE customers CASCADE");
   await db.insert(customers).values({ id: "customer-1", firstName: "Maria", lastName: "Santos", fullName: "Maria Santos",

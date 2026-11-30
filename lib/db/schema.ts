@@ -571,12 +571,15 @@ export const orderReturns = pgTable("order_returns", {
   orderId: integer("order_id").notNull().references(() => orders.id, { onDelete: "restrict" }),
   status: text("status", { enum: returnStatuses })
     .notNull().default("requested"),
-  reason: text("reason", { enum: ["damaged", "defective", "wrong item", "other"] }).notNull(),
+  reason: text("reason", { enum: ["damaged", "defective", "spoiled", "wrong item", "other"] }).notNull(),
   note: text("note").notNull().default(""),
   amountInCentavos: integer("amount_in_centavos").notNull(),
   preferredResolution: text("preferred_resolution", { enum: returnResolutions }).notNull().default("refund"),
   finalResolution: text("final_resolution", { enum: returnResolutions }),
   videoFileId: text("video_file_id"),
+  /** The batch code and expiry date the Customer read off the label (shop policy, 2026-11-30); null on older Returns. */
+  batchCode: text("batch_code"),
+  expiryDate: date("expiry_date", { mode: "string" }),
   refundProofFileId: text("refund_proof_file_id"),
   /** The Delivery fee a Manager included in the refund (epic-crms#611); null when only the items were refunded. Never counts toward the Approval limit. */
   refundDeliveryFeeInCentavos: integer("refund_delivery_fee_in_centavos"),
@@ -602,7 +605,7 @@ export const orderReturns = pgTable("order_returns", {
   check("order_returns_status", sql`${table.status} in ('requested','approved','goods received','refunded','replaced','declined','cancelled')`),
   check("order_returns_preferred_resolution", sql`${table.preferredResolution} in ('refund','replacement')`),
   check("order_returns_final_resolution", sql`${table.finalResolution} in ('refund','replacement')`),
-  check("order_returns_reason", sql`${table.reason} in ('damaged','defective','wrong item','other')`),
+  check("order_returns_reason", sql`${table.reason} in ('damaged','defective','spoiled','wrong item','other')`),
   check("order_returns_amount", sql`${table.amountInCentavos} >= 0`),
   check("order_returns_refund_delivery_fee", sql`${table.refundDeliveryFeeInCentavos} >= 0`),
   check("order_returns_refund_amount", sql`${table.refundAmountInCentavos} >= 0`),
@@ -756,6 +759,53 @@ export const orderCancelRequests = pgTable("order_cancel_requests", {
   uniqueIndex("order_cancel_requests_open").on(table.orderId).where(sql`${table.status} = 'waiting'`),
   index("order_cancel_requests_order").on(table.orderId),
   check("order_cancel_requests_status", sql`${table.status} in ('waiting', 'approved', 'declined', 'withdrawn')`),
+]);
+
+export const refundSources = ["cancellation", "dispatched-cancellation", "return"] as const;
+export type RefundSource = (typeof refundSources)[number];
+export const refundRails = ["xendit-refund", "xendit-payout", "manual"] as const;
+export type RefundRail = (typeof refundRails)[number];
+export const refundStatuses = ["waiting-destination", "pending", "succeeded", "failed", "manual-done"] as const;
+export type RefundStatus = (typeof refundStatuses)[number];
+
+/**
+ * One refund of a Customer's money, whatever caused it (a cancellation, a cancellation after dispatch, or a Return).
+ * Xendit sends it: a refund against the paid e-wallet invoice, or a payout to the Customer's account. Its webhook
+ * settles it. Only the masked account number is kept here. At most one refund per source.
+ */
+export const orderRefunds = pgTable("order_refunds", {
+  id: text("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => orders.id),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  source: text("source", { enum: refundSources }).notNull(),
+  sourceId: text("source_id").notNull(),
+  amountInCentavos: integer("amount_in_centavos").notNull(),
+  rail: text("rail", { enum: refundRails }).notNull(),
+  status: text("status", { enum: refundStatuses }).notNull(),
+  xenditInvoiceId: text("xendit_invoice_id"),
+  /** Xendit's refund id (rfd_…) or payout id (disb-…). */
+  xenditId: text("xendit_id"),
+  destinationMethod: text("destination_method", { enum: ["gcash", "maya", "bank-transfer"] }),
+  destinationMasked: text("destination_masked"),
+  payoutChannel: text("payout_channel"),
+  failureReason: text("failure_reason"),
+  retryCount: integer("retry_count").default(0).notNull(),
+  approvedByName: text("approved_by_name").notNull(),
+  proofFileId: text("proof_file_id"),
+  manualReference: text("manual_reference"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+}, (table) => [
+  uniqueIndex("order_refunds_source").on(table.source, table.sourceId),
+  uniqueIndex("order_refunds_xendit").on(table.xenditId).where(sql`${table.xenditId} is not null`),
+  index("order_refunds_order").on(table.orderId),
+  index("order_refunds_customer_status").on(table.customerId, table.status),
+  check("order_refunds_source_check", sql`${table.source} in ('cancellation','dispatched-cancellation','return')`),
+  check("order_refunds_rail_check", sql`${table.rail} in ('xendit-refund','xendit-payout','manual')`),
+  check("order_refunds_status_check", sql`${table.status} in ('waiting-destination','pending','succeeded','failed','manual-done')`),
+  check("order_refunds_destination_check", sql`${table.destinationMethod} in ('gcash','maya','bank-transfer')`),
+  check("order_refunds_amount", sql`${table.amountInCentavos} > 0`),
 ]);
 
 /** One Order assistant conversation of a Customer. A chat attached to a Ticket follows the Ticket; others are deleted after the retention. */

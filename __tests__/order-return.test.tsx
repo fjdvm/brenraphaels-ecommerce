@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -59,6 +59,13 @@ const renderOrder = (returnOffer: ReturnOffer | null, returnInProgress = false) 
 
 const photo = new File(["x"], "defect.png", { type: "image/png" });
 const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+
+/** The shop's policy: a video of the label, and the batch code and expiry date read off it. */
+async function addLabelInfo(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+  await user.upload(within(dialog).getByLabelText(/^Video/), new File(["v"], "v.mp4", { type: "video/mp4" }));
+  await user.type(within(dialog).getByLabelText("Batch code"), "BR-2611-A");
+  fireEvent.change(within(dialog).getByLabelText("Expiry date"), { target: { value: "2026-12-20" } });
+}
 
 describe("Return button", () => {
   test("shows with the time left on an eligible Order", async () => {
@@ -128,7 +135,7 @@ describe("Return form", () => {
   async function fillValid(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     await user.selectOptions(within(dialog).getByLabelText("Reason"), "damaged");
-    await user.upload(within(dialog).getByLabelText(/Photos/), photo);
+    await user.upload(within(dialog).getByLabelText(/Photos/), photo); await addLabelInfo(user, dialog);
     await user.click(within(dialog).getByRole("radio", { name: "Replacement" }));
   }
 
@@ -156,8 +163,8 @@ describe("Return form", () => {
 
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/RMA-15 requested/));
     const submit = fetchMock.mock.calls.find(([url]) => url === "/api/orders/7/returns")!;
-    expect(JSON.parse(submit[1].body)).toEqual({ orderLineIds: [1], reason: "damaged", note: "",
-      preferredResolution: "replacement", photoUploadTokens: ["tok"] });
+    expect(JSON.parse(submit[1].body)).toEqual({ orderLineIds: [1], reason: "damaged", note: "", batchCode: "BR-2611-A", expiryDate: "2026-12-20",
+      preferredResolution: "replacement", photoUploadTokens: ["tok"], videoUploadToken: "tok" });
     expect(refresh).toHaveBeenCalled();
   });
 
@@ -181,7 +188,7 @@ describe("Refund destination", () => {
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     await user.selectOptions(within(dialog).getByLabelText("Reason"), "damaged");
-    await user.upload(within(dialog).getByLabelText(/Photos/), photo);
+    await user.upload(within(dialog).getByLabelText(/Photos/), photo); await addLabelInfo(user, dialog);
     await user.click(within(dialog).getByRole("radio", { name: /^Refund/ }));
     return { user, dialog };
   }
@@ -257,7 +264,7 @@ describe("Optimistic request", () => {
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     await user.selectOptions(within(dialog).getByLabelText("Reason"), "damaged");
-    await user.upload(within(dialog).getByLabelText(/Photos/), photo);
+    await user.upload(within(dialog).getByLabelText(/Photos/), photo); await addLabelInfo(user, dialog);
     await user.click(within(dialog).getByRole("radio", { name: "Replacement" }));
     await user.click(within(dialog).getByRole("button", { name: "Review request" }));
     await user.click(await screen.findByRole("button", { name: "Yes, send request" }));

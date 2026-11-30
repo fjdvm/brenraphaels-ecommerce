@@ -15,8 +15,10 @@ let orderId: number;
 let lineIds: number[];
 const at = new Date("2026-10-24T08:00:00Z");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZWQAAAAASUVORK5CYII=", "base64");
-const files = { prepare: vi.fn(), read: vi.fn(async () => ({ id: "file-1", bytes: new Uint8Array(png) })) };
-const request = () => ({ orderLineIds: lineIds, reason: "damaged", note: "  Broken seal.  ", preferredResolution: "replacement", photoUploadTokens: ["photo-1"] });
+const mp4 = Buffer.from("00000018667479706d703432000000006d70343269736f6d", "hex");
+const evidence = async (_owner: unknown, role: string) => (role === "video" ? { id: "video-1", bytes: new Uint8Array(mp4) } : { id: "file-1", bytes: new Uint8Array(png) });
+const files = { prepare: vi.fn(), read: vi.fn(evidence) };
+const request = () => ({ orderLineIds: lineIds, reason: "damaged", note: "  Broken seal.  ", preferredResolution: "replacement", photoUploadTokens: ["photo-1"], videoUploadToken: "video-1", batchCode: "BR-2611-A", expiryDate: "2026-12-20" });
 const service = () => createCustomerReturns(db, { files, now: () => at });
 
 beforeAll(async () => {
@@ -26,7 +28,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await client.exec("TRUNCATE customers CASCADE");
   files.prepare.mockReset();
-  files.read.mockReset().mockResolvedValue({ id: "file-1", bytes: new Uint8Array(png) });
+  files.read.mockReset().mockImplementation(evidence);
   await db.insert(customers).values({ id: "customer-1", firstName: "Maria", lastName: "Santos", fullName: "Maria Santos",
     email: "maria@example.com", contactNumber: "09171234567", marketingOptIn: false });
   const [order] = await db.insert(orders).values({ customerId: "customer-1", status: "delivered", fulfillmentMethod: "delivery",

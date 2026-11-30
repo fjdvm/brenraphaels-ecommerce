@@ -58,6 +58,8 @@ export function ReturnRequestForm({
   const [lineIds, setLineIds] = useState<number[]>([]);
   const [reason, setReason] = useState<ReturnReason | "">("");
   const [note, setNote] = useState("");
+  const [batchCode, setBatchCode] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [video, setVideo] = useState<File | null>(null);
   const [resolution, setResolution] = useState<PreferredResolution | "">("");
@@ -70,7 +72,7 @@ export function ReturnRequestForm({
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string>();
 
-  const errors = validateReturnForm({ orderLineIds: lineIds, reason, note, photos, video, preferredResolution: resolution });
+  const errors = validateReturnForm({ orderLineIds: lineIds, reason, note, photos, video, preferredResolution: resolution, batchCode, expiryDate });
   // A wrong or oversized file is called out as soon as it is chosen; the rest waits for a submit attempt.
   const photoFileError = photos.map((photo) => evidenceFileError(photo, "photo")).find(Boolean)
     ?? (photos.length > maxPhotos ? errors.photos : undefined);
@@ -82,7 +84,9 @@ export function ReturnRequestForm({
     reason: showErrors ? errors.reason : undefined,
     note: errors.note,
     photos: photoFileError ?? (showErrors ? errors.photos : undefined),
-    video: errors.video,
+    video: video ? errors.video : showErrors ? errors.video : undefined,
+    batchCode: showErrors ? errors.batchCode : undefined,
+    expiryDate: showErrors ? errors.expiryDate : undefined,
     preferredResolution: showErrors ? errors.preferredResolution : undefined,
   };
 
@@ -109,7 +113,7 @@ export function ReturnRequestForm({
     // Cancelling a Return is easy, so the page shows it as requested straight away and rolls back if refused.
     onSending();
     const result = await submitReturn({
-      orderId, orderLineIds: lineIds, reason: reason as ReturnReason, note: note.trim(),
+      orderId, orderLineIds: lineIds, reason: reason as ReturnReason, note: note.trim(), batchCode, expiryDate,
       preferredResolution: resolution as PreferredResolution, photos, video,
       ...(asksForRefundDestination ? { refundDestination: { ...destination, confirmed: destinationConfirmed } } : {}),
     });
@@ -161,7 +165,9 @@ export function ReturnRequestForm({
             <div className="flex flex-col gap-1 border-b border-line p-6 pr-12 sm:px-10">
               <DialogTitle className="font-serif text-2xl leading-tight text-primary">Return items</DialogTitle>
               <DialogDescription className="text-sm text-on-surface-variant">
-                Tell us what went wrong. Returns are for damaged, defective or wrong items.
+                We accept replacement or refund requests for damaged, defective or spoiled products, subject to verification.
+                Send clear photos and a video of the product that show its batch code and expiry date, for our QA check.
+                Damage caused by Lalamove, Grab or J&amp;T after a proper handover is not covered, but we will help you raise it with them.
               </DialogDescription>
             </div>
 
@@ -230,7 +236,8 @@ export function ReturnRequestForm({
               </div>
 
               <div className="flex flex-col gap-2">
-                <label className={labelClass} htmlFor={`return-${orderId}-video`}>Video (optional, MP4 or MOV, up to 25 MB)</label>
+                <label className={labelClass} htmlFor={`return-${orderId}-video`}>Video (MP4 or MOV, up to 25 MB)</label>
+                <p className="text-xs text-muted">Show the product and the label with its batch code and expiry date.</p>
                 <input
                   accept="video/mp4,video/quicktime"
                   className="text-sm"
@@ -243,6 +250,19 @@ export function ReturnRequestForm({
                 />
                 <FileList files={video ? [video] : []} onRemove={() => setVideo(null)} />
                 {shown.video ? <p className={errorClass} role="alert">{shown.video}</p> : null}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <label className={labelClass} htmlFor={`return-${orderId}-batch`}>Batch code</label>
+                  <input className={fieldClass} id={`return-${orderId}-batch`} maxLength={60} onChange={(event) => setBatchCode(event.target.value)} value={batchCode} />
+                  {shown.batchCode ? <p className={errorClass} role="alert">{shown.batchCode}</p> : null}
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className={labelClass} htmlFor={`return-${orderId}-expiry`}>Expiry date</label>
+                  <input className={fieldClass} id={`return-${orderId}-expiry`} onChange={(event) => setExpiryDate(event.target.value)} type="date" value={expiryDate} />
+                  {shown.expiryDate ? <p className={errorClass} role="alert">{shown.expiryDate}</p> : null}
+                </div>
               </div>
 
               <fieldset className="flex flex-col gap-2">

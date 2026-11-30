@@ -138,6 +138,20 @@ function toPaymentDetail(raw: RawPaymentRequest): XenditPaymentDetail {
   };
 }
 
+/** A Refund API refund (money back to the e-wallet that paid an invoice), amounts in centavos. */
+export type XenditRefund = { id: string; referenceId: string; status: string; amountInCentavos: number; failureCode: string | null };
+/** A payout (money sent to an account), amounts in centavos. Status: ACCEPTED, REQUESTED, SUCCEEDED, FAILED, CANCELLED or REVERSED. */
+export type XenditPayout = XenditRefund;
+
+type RawMoneyBack = { id: string; reference_id?: string | null; status: string; amount: number; failure_code?: string | null };
+const toMoneyBack = (raw: RawMoneyBack): XenditRefund => ({
+  id: raw.id,
+  referenceId: raw.reference_id ?? "",
+  status: raw.status,
+  amountInCentavos: toCentavos(raw.amount),
+  failureCode: raw.failure_code || null,
+});
+
 export class XenditError extends Error {
   constructor(message: string, readonly status?: number) {
     super(message);
@@ -285,6 +299,33 @@ export function createXenditClient(config: XenditConfig, fetcher: typeof fetch =
       const body = await call<{ balance?: number }>("GET", "/balance?account_type=CASH");
       if (typeof body.balance !== "number" || !Number.isFinite(body.balance)) throw new XenditError("Xendit answered without a balance.");
       return toCentavos(body.balance);
+    },
+
+    /** Refunds a paid e-wallet invoice. The refund id is the idempotency key, so a resend never pays twice. */
+    async createRefund(input: { refundId: string; invoiceId: string; amountInCentavos: number; reason: "CANCELLATION" | "REQUESTED_BY_CUSTOMER"; idempotencyKey?: string }): Promise<XenditRefund> {
+      const body = { invoice_id: input.invoiceId, reference_id: input.refundId, amount: input.amountInCentavos / 100, currency: "PHP", reason: input.reason };
+      return toMoneyBack(await call<RawMoneyBack>("POST", "/refunds", body, { "Idempotency-key": input.idempotencyKey ?? input.refundId }));
+    },
+
+    async getRefund(id: string): Promise<XenditRefund> {
+      return toMoneyBack(await call<RawMoneyBack>("GET", `/refunds/${encodeURIComponent(id)}`));
+    },
+
+    /** Sends money to the Customer's GCash, Maya or bank account. The refund id is the idempotency key. */
+    async createPayout(input: { refundId: string; channelCode: string; accountName: string; accountNumber: string; amountInCentavos: number; description: string; idempotencyKey?: string }): Promise<XenditPayout> {
+      const body = {
+        reference_id: input.refundId,
+        channel_code: input.channelCode,
+        channel_properties: { account_holder_name: input.accountName, account_number: input.accountNumber },
+        amount: input.amountInCentavos / 100,
+        currency: "PHP",
+        description: input.description,
+      };
+      return toMoneyBack(await call<RawMoneyBack>("POST", "/v2/payouts", body, { "Idempotency-key": input.idempotencyKey ?? input.refundId }));
+    },
+
+    async getPayout(id: string): Promise<XenditPayout> {
+      return toMoneyBack(await call<RawMoneyBack>("GET", `/v2/payouts/${encodeURIComponent(id)}`));
     },
   };
 }

@@ -1,5 +1,5 @@
 /** Return reasons where the shop was at fault, so a Manager may include the Delivery fee in the refund. */
-export const DELIVERY_FEE_REASONS = ["wrong item", "defective"] as const;
+export const DELIVERY_FEE_REASONS = ["wrong item", "defective", "spoiled"] as const;
 
 export interface RefundOrder {
   paymentMethod: string;

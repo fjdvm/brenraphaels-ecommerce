@@ -104,7 +104,7 @@ export function createCustomerReturns<TQueryResult extends PgQueryResultHKT, TSc
           amountInCentavos += Number(cumulative * paid / total - previous * paid / total);
         }
       }
-      const [created] = await tx.insert(orderReturns).values({ orderId, reason: parsed.reason, note: parsed.note,
+      const [created] = await tx.insert(orderReturns).values({ orderId, reason: parsed.reason, note: parsed.note, batchCode: parsed.batchCode, expiryDate: parsed.expiryDate,
         preferredResolution: parsed.preferredResolution, amountInCentavos, videoFileId: video?.id, requestedAt: at,
         ...(destination ? { refundMethod: destination.method, refundAccountName: destination.accountName,
           refundAccountNumber: destination.accountNumber, refundBankName: destination.bankName, refundDestinationConfirmedAt: at } : {}) }).returning();
