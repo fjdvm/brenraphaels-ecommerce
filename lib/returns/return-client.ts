@@ -11,6 +11,8 @@ export type ReturnSubmission = {
   reason: ReturnReason;
   note: string;
   preferredResolution: PreferredResolution;
+  batchCode: string;
+  expiryDate: string;
   /** Sent only for a refund, and only once the Customer confirmed it. */
   refundDestination?: RefundDestinationValues & { confirmed: boolean };
   photos: Evidence[];
@@ -61,6 +63,7 @@ async function sendReturn(submission: ReturnSubmission, send: typeof fetch, put:
     const videoUploadToken = submission.video ? await tokens(submission.video, "video") : undefined;
     const response = await postJson(send, `/api/orders/${submission.orderId}/returns`, {
       orderLineIds: submission.orderLineIds, reason: submission.reason, note: submission.note,
+      batchCode: submission.batchCode.trim(), expiryDate: submission.expiryDate,
       preferredResolution: submission.preferredResolution, photoUploadTokens,
       ...(submission.refundDestination ? { refundDestination: submission.refundDestination } : {}), ...(videoUploadToken ? { videoUploadToken } : {}),
     });

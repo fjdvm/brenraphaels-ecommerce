@@ -519,6 +519,13 @@
       "when": 1798387320000,
       "tag": "0073_order_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798387380000,
+      "tag": "0074_return_batch_expiry",
+      "breakpoints": true
     }
   ]
 }

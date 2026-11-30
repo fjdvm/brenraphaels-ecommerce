@@ -571,12 +571,15 @@ export const orderReturns = pgTable("order_returns", {
   orderId: integer("order_id").notNull().references(() => orders.id, { onDelete: "restrict" }),
   status: text("status", { enum: returnStatuses })
     .notNull().default("requested"),
-  reason: text("reason", { enum: ["damaged", "defective", "wrong item", "other"] }).notNull(),
+  reason: text("reason", { enum: ["damaged", "defective", "spoiled", "wrong item", "other"] }).notNull(),
   note: text("note").notNull().default(""),
   amountInCentavos: integer("amount_in_centavos").notNull(),
   preferredResolution: text("preferred_resolution", { enum: returnResolutions }).notNull().default("refund"),
   finalResolution: text("final_resolution", { enum: returnResolutions }),
   videoFileId: text("video_file_id"),
+  /** The batch code and expiry date the Customer read off the label (shop policy, 2026-11-30); null on older Returns. */
+  batchCode: text("batch_code"),
+  expiryDate: date("expiry_date", { mode: "string" }),
   refundProofFileId: text("refund_proof_file_id"),
   /** The Delivery fee a Manager included in the refund (epic-crms#611); null when only the items were refunded. Never counts toward the Approval limit. */
   refundDeliveryFeeInCentavos: integer("refund_delivery_fee_in_centavos"),
@@ -602,7 +605,7 @@ export const orderReturns = pgTable("order_returns", {
   check("order_returns_status", sql`${table.status} in ('requested','approved','goods received','refunded','replaced','declined','cancelled')`),
   check("order_returns_preferred_resolution", sql`${table.preferredResolution} in ('refund','replacement')`),
   check("order_returns_final_resolution", sql`${table.finalResolution} in ('refund','replacement')`),
-  check("order_returns_reason", sql`${table.reason} in ('damaged','defective','wrong item','other')`),
+  check("order_returns_reason", sql`${table.reason} in ('damaged','defective','spoiled','wrong item','other')`),
   check("order_returns_amount", sql`${table.amountInCentavos} >= 0`),
   check("order_returns_refund_delivery_fee", sql`${table.refundDeliveryFeeInCentavos} >= 0`),
   check("order_returns_refund_amount", sql`${table.refundAmountInCentavos} >= 0`),

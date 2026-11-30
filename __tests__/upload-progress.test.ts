@@ -87,7 +87,7 @@ describe("a Return with several files", () => {
       : Response.json({ number: "R-1" }));
     const put = vi.fn(async () => ({ ok: true, status: 200 }));
     const result = await submitReturn({
-      orderId: 7, orderLineIds: [1], reason: "damaged", note: "", preferredResolution: "refund",
+      orderId: 7, orderLineIds: [1], reason: "damaged", note: "", preferredResolution: "refund", batchCode: "BR-1", expiryDate: "2026-12-20",
       photos: [photo(100), photo(300)], video: new File([new Uint8Array(600)], "v.mp4", { type: "video/mp4" }),
     } as Parameters<typeof submitReturn>[0], send as unknown as typeof fetch, put);
     expect(result).toEqual({ ok: true, number: "R-1" });
