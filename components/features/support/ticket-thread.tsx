@@ -338,12 +338,21 @@ export function TicketThread({
                     )}
                     <div
                       className={cn(
-                        "flex flex-col gap-1.5 px-[18px] py-3 text-base leading-[1.6] tracking-[0.35px]",
+                        "relative flex w-fit max-w-full flex-col gap-1.5 rounded-lg px-[18px] py-3 text-base leading-[1.6] tracking-[0.35px]",
                         mine
                           ? "bg-primary text-white"
                           : "bg-surface-soft text-ink",
                       )}
+                      data-bubble={mine ? "mine" : "theirs"}
                     >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "absolute bottom-3 size-2.5 rotate-45",
+                          mine ? "-right-1 bg-primary" : "-left-1 bg-surface-soft",
+                        )}
+                        data-bubble-tail
+                      />
                       {threadMessage.body ? (
                         <p className="whitespace-pre-wrap break-words">
                           {threadMessage.body}

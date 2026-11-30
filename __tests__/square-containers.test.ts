@@ -14,6 +14,7 @@ const allowed: Record<string, string> = {
   "components/shared/footer.tsx": "Shared shell logo/loader image: square in the Shell slice",
   "components/shared/header.tsx": "Shared shell logo/loader image: square in the Shell slice",
   "components/shared/page-transition.tsx": "Shared shell logo/loader image: square in the Shell slice",
+  "components/features/support/ticket-thread.tsx": "Chat bubbles: rounded with a tail on purpose (owner's choice), not a container",
 };
 
 function sources(dir: string): string[] {
