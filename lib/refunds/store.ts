@@ -7,7 +7,7 @@ import { nextStatus, type RefundEvent } from "./status";
 
 export type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 export type Refund = typeof orderRefunds.$inferSelect;
-export type RefundPatch = Partial<Pick<Refund, "xenditId" | "failureReason" | "proofFileId" | "manualReference" | "payoutChannel" | "destinationMethod" | "destinationMasked" | "retryCount">>;
+export type RefundPatch = Partial<Pick<Refund, "rail" | "xenditId" | "failureReason" | "proofFileId" | "manualReference" | "payoutChannel" | "destinationMethod" | "destinationMasked" | "retryCount">>;
 
 /** What CREOMS sees of a refund. CREOMS mirrors this type. */
 export type RefundView = {

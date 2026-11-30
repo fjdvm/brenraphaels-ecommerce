@@ -7,6 +7,7 @@ import { sendOrderPickupConfirmedEmail } from "./order-pickup-confirmed-email";
 import { ORDER_CANCELLED_BY_SHOP_EMAIL_KIND, sendOrderCancelledByShopEmail } from "./order-rejected-email";
 import { FULFILMENT_EMAIL_KINDS, sendFulfilmentEmail, type FulfilmentEmailKind } from "./fulfilment-emails";
 import { PAYMENT_EMAIL_KINDS, sendPaymentEmail, type PaymentEmailKind } from "./payment-emails";
+import { loadRefundEmail, REFUND_EMAIL_KINDS, sendRefundEmail, type RefundEmailKind } from "./refund-emails";
 import { loadRefundedReturn, RETURN_REFUNDED_EMAIL_KIND, sendReturnRefundedEmail } from "./return-refunded-email";
 import { resendFailedEmail, retryDueEmails, type ResendResult } from "./outcomes";
 
@@ -29,6 +30,14 @@ export async function resendOrderEmail(orderId: number, kind: string, db = getDa
     if (!refund || refund.orderId !== orderId) throw new Error("The refunded Return was not found.");
     if (!recipient) throw new Error("The Customer has no email address.");
     return sendReturnRefundedEmail(recipient, refund, email);
+  }
+  if ((REFUND_EMAIL_KINDS as readonly string[]).includes(kind)) {
+    // One email per refund per kind: the occurrence is the refund's id, and what it says is read from the saved refund.
+    const refund = await loadRefundEmail(db, occurrence);
+    const recipient = await createOrderStore(db).customerEmailForOrder(orderId);
+    if (!refund || refund.orderId !== orderId) throw new Error("The refund was not found.");
+    if (!recipient) throw new Error("The Customer has no email address.");
+    return sendRefundEmail(kind as RefundEmailKind, recipient, refund, email);
   }
   const send = senders[kind];
   if (!send) throw new Error(`Unknown email kind ${kind}`);
