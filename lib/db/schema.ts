@@ -439,6 +439,10 @@ export const orderLalamoveBookings = pgTable("order_lalamove_bookings", {
   driverName: text("driver_name"),
   driverPlate: text("driver_plate"),
   driverPhone: text("driver_phone"),
+  /** Lalamove's proof-of-delivery photo of the drop-off stop, once the rider completes it. */
+  podImageUrl: text("pod_image_url"),
+  /** When Lalamove reported the booking COMPLETED; the Order was then marked delivered by Lalamove. */
+  completedAt: timestamp("completed_at", { withTimezone: true }),
   bookedById: text("booked_by_id").notNull(),
   bookedByName: text("booked_by_name").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

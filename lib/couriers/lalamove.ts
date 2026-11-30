@@ -11,7 +11,23 @@ export type LalamoveConfig = { apiKey: string; apiSecret: string; baseUrl: strin
 export type Point = { lat: number; lng: number; address: string };
 export type Quote = { quotationId: string; priceInCentavos: number; expiresAt: Date; stopIds: [string, string] };
 export type Booking = { orderId: string; status: string; shareLink: string | null; priceInCentavos: number; driverId: string | null };
-export type Driver = { name: string | null; phone: string | null; plate: string | null };
+export type Driver = {
+  name: string | null; phone: string | null; plate: string | null;
+  photo?: string | null;
+  /** The rider's last reported position; Lalamove has no location webhook, so this is read on request. */
+  location?: { lat: number; lng: number; updatedAt: Date | null } | null;
+};
+/** A stop as Lalamove reports it, with its proof of delivery once the rider completes it. */
+export type Stop = {
+  lat: number | null; lng: number | null; address: string | null;
+  pod: { status: string; image: string | null; deliveredAt: Date | null } | null;
+};
+/** Everything Lalamove reports about one booking, for CREOMS's read-only Delivery page. */
+export type OrderDetails = Booking & {
+  stops: Stop[];
+  distanceMeters: number | null;
+  price: { base: number | null; extraMileage: number | null; surcharge: number | null; total: number };
+};
 
 export class LalamoveError extends Error {
   constructor(message: string, readonly status?: number) {
@@ -126,18 +142,23 @@ export function createLalamoveClient(config: LalamoveConfig, fetcher: Fetch = fe
       return toBooking(data);
     },
 
-    async getOrder(orderId: string): Promise<Booking> {
-      const data = await call<{ orderId: string; status: string; shareLink?: string; priceBreakdown: { total: string }; driverId?: string }>(
-        "GET", `/v3/orders/${encodeURIComponent(orderId)}`,
-      );
-      return toBooking(data);
+    async getOrder(orderId: string): Promise<OrderDetails> {
+      const data = await call<RawOrder>("GET", `/v3/orders/${encodeURIComponent(orderId)}`);
+      return toDetails(data);
     },
 
     async getDriver(orderId: string, driverId: string): Promise<Driver> {
-      const data = await call<{ name?: string; phone?: string; plateNumber?: string }>(
-        "GET", `/v3/orders/${encodeURIComponent(orderId)}/drivers/${encodeURIComponent(driverId)}`,
-      );
-      return { name: data.name ?? null, phone: data.phone ?? null, plate: data.plateNumber ?? null };
+      const data = await call<{
+        name?: string; phone?: string; plateNumber?: string; photo?: string;
+        coordinates?: { lat?: string | number; lng?: string | number; updatedAt?: string };
+      }>("GET", `/v3/orders/${encodeURIComponent(orderId)}/drivers/${encodeURIComponent(driverId)}`);
+      const lat = toNumber(data.coordinates?.lat);
+      const lng = toNumber(data.coordinates?.lng);
+      return {
+        name: data.name ?? null, phone: data.phone ?? null, plate: data.plateNumber ?? null,
+        photo: data.photo && /^https:\/\//.test(data.photo) ? data.photo : null,
+        location: lat !== null && lng !== null ? { lat, lng, updatedAt: toDate(data.coordinates?.updatedAt) } : null,
+      };
     },
 
     async cancelOrder(orderId: string): Promise<void> {
@@ -146,6 +167,57 @@ export function createLalamoveClient(config: LalamoveConfig, fetcher: Fetch = fe
 
     async setWebhook(url: string): Promise<void> {
       await call("PATCH", "/v3/webhook", { data: { url } });
+    },
+  };
+}
+
+type RawOrder = {
+  orderId: string; status: string; shareLink?: string; driverId?: string;
+  priceBreakdown: { total: string; base?: string; extraMileage?: string; surcharge?: string };
+  distance?: { value?: string | number; unit?: string };
+  stops?: {
+    coordinates?: { lat?: string | number; lng?: string | number }; address?: string;
+    POD?: { status?: string; image?: string; deliveredAt?: string };
+  }[];
+};
+
+function toNumber(value: string | number | undefined): number | null {
+  if (value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function toDate(value: string | undefined): Date | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function optionalCentavos(amount: string | undefined): number | null {
+  if (amount === undefined) return null;
+  try { return pesosToCentavos(amount); } catch { return null; }
+}
+
+function toDetails(data: RawOrder): OrderDetails {
+  const distance = toNumber(data.distance?.value);
+  return {
+    ...toBooking(data),
+    stops: (data.stops ?? []).map((stop) => ({
+      lat: toNumber(stop.coordinates?.lat),
+      lng: toNumber(stop.coordinates?.lng),
+      address: stop.address ?? null,
+      pod: stop.POD?.status ? {
+        status: stop.POD.status,
+        image: stop.POD.image && /^https:\/\//.test(stop.POD.image) ? stop.POD.image : null,
+        deliveredAt: toDate(stop.POD.deliveredAt),
+      } : null,
+    })),
+    distanceMeters: distance === null ? null : data.distance?.unit === "km" ? Math.round(distance * 1000) : Math.round(distance),
+    price: {
+      base: optionalCentavos(data.priceBreakdown.base),
+      extraMileage: optionalCentavos(data.priceBreakdown.extraMileage),
+      surcharge: optionalCentavos(data.priceBreakdown.surcharge),
+      total: pesosToCentavos(data.priceBreakdown.total),
     },
   };
 }

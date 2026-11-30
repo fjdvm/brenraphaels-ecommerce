@@ -2,12 +2,31 @@ import { after } from "next/server";
 
 import { createLalamoveClient, lalamoveConfig } from "@/lib/couriers/lalamove";
 import { getDatabase } from "@/lib/db";
+import { sendFulfilmentEmail } from "@/lib/email/fulfilment-emails";
+import { sendOnceAndRecord } from "@/lib/email/outcomes";
+import { sendPendingCustomerNotifications } from "@/lib/notifications/outbox";
 import { applyLalamoveEvent } from "@/lib/orders/lalamove-booking";
 import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
 import { createOrderStore } from "@/lib/orders/orders";
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
 
 export const runtime = "nodejs";
+
+/** The same Completed email and in-app notification a Staff-marked delivery sends, each at most once per Order. */
+async function notifyDelivered(db: ReturnType<typeof getDatabase>, orderId: number) {
+  const orderStore = createOrderStore(db);
+  try {
+    const [order, recipient] = await Promise.all([orderStore.getById(orderId), orderStore.customerEmailForOrder(orderId)]);
+    if (order && recipient) await sendOnceAndRecord(order.id, "completed", (email) => sendFulfilmentEmail("completed", recipient, order, email));
+  } catch (error) {
+    console.error("Order-completed email outcome could not be recorded", error);
+  }
+  try {
+    await sendPendingCustomerNotifications(db, orderId);
+  } catch (error) {
+    console.error("Customer Notification delivery will be retried by the cron job", error);
+  }
+}
 export const maxDuration = 15;
 
 /**
@@ -33,10 +52,11 @@ export async function POST(request: Request) {
     const outcome = await applyLalamoveEvent(db, createLalamoveClient(config), lalamoveOrderId);
     if (outcome.kind === "updated") {
       scheduleOrdersChanged();
-      if (outcome.riderChanged) {
+      if (outcome.riderChanged || outcome.delivered) {
         const orderStore = createOrderStore(db);
         after(() => publishAfterCommit(orderStore.customerIdForOrder(outcome.orderId), { type: "order.updated", orderId: String(outcome.orderId) }, publishCustomerOrderEvent));
       }
+      if (outcome.delivered) after(() => notifyDelivered(db, outcome.orderId));
     }
     return Response.json({ ok: true, outcome: outcome.kind });
   } catch (error) {
