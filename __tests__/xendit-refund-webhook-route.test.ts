@@ -75,3 +75,10 @@ test("handles a payout event by its payout id", async () => {
   expect(await status()).toBe("succeeded");
   expect(new URL(fetcher.mock.calls[0][0] as string).pathname).toBe("/v2/payouts/disb-123456");
 });
+
+test("finds a refund by our reference when Xendit's id was never saved", async () => {
+  await db.update(orderRefunds).set({ xenditId: null });
+  readBack.body = { id: "rfd_new_123", reference_id: "ref_1", status: "SUCCEEDED", amount: 355 };
+  await post({ event: "refund.succeeded", data: { id: "rfd_new_123", reference_id: "ref_1" } });
+  expect((await db.select().from(orderRefunds))[0]).toMatchObject({ status: "succeeded", xenditId: "rfd_new_123" });
+});

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { orders, orderXenditInvoices, type RefundSource } from "@/lib/db/schema";
 import { amountDue } from "@/lib/orders/online-payment";
@@ -28,7 +28,7 @@ export async function refundCancelledOrder(deps: RefundDeps, input: {
   if (amount === undefined) {
     const [invoice] = await deps.db.select().from(orderXenditInvoices)
       .where(and(eq(orderXenditInvoices.orderId, order.id), inArray(orderXenditInvoices.status, ["PAID", "SETTLED"])))
-      .orderBy(desc(orderXenditInvoices.paidAt));
+      .orderBy(sql`${orderXenditInvoices.paidAt} desc nulls last`).limit(1);
     const paid = invoice ? invoice.paidAmountInCentavos ?? invoice.amountInCentavos : amountDue(order);
     amount = paid - (await createRefundStore(deps.db).committedForOrder(order.id));
   }

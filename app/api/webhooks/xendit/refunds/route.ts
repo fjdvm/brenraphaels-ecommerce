@@ -35,15 +35,19 @@ export async function POST(request: Request) {
 
   const data = body.data ?? {};
   const id = [data.refund_id, data.payout_id, data.id].find((value): value is string => typeof value === "string" && ID.test(value));
+  const reference = typeof data.reference_id === "string" && /^ref_[A-Za-z0-9_-]{1,80}$/.test(data.reference_id) ? data.reference_id : undefined;
   const db = getDatabase();
-  // Xendit's "Test and save" sends a sample that is none of our refunds.
-  if (!id || !(await createRefundStore(db).byXenditId(id))) return Response.json({ ok: true, ignored: "unknown refund" });
+  const store = createRefundStore(db);
+  // Xendit's "Test and save" sends a sample that is none of our refunds; our own reference finds one whose id we never saved.
+  if (!id || !((await store.byXenditId(id)) ?? (reference?.startsWith("ref_") ? await store.byId(reference) : null))) {
+    return Response.json({ ok: true, ignored: "unknown refund" });
+  }
 
   const mailer = refundMailer(db);
   const mail: RefundMailer = async (mailKind, refund) => { after(() => mailer(mailKind, refund)); };
   let result;
   try {
-    result = await settleFromXendit({ db, xendit: createXenditClient(config), mail }, kind, id);
+    result = await settleFromXendit({ db, xendit: createXenditClient(config), mail }, kind, id, reference);
   } catch (error) {
     const status = (error as { status?: number }).status;
     if (status === 404) return Response.json({ ok: true, ignored: "unknown at Xendit" });

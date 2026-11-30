@@ -1,7 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { orderRefunds, orderXenditInvoices } from "../lib/db/schema";
+import { orderRefunds, orders, orderXenditInvoices } from "../lib/db/schema";
 import { creomsRefundCredential, mintCreomsCredential } from "../lib/orders/creoms-credential";
 import { seedPaidOrder, type TestDb } from "./helpers/refund-fixtures";
 import { createTestDatabase } from "./helpers/test-database";
@@ -87,4 +87,24 @@ test("retry needs a failed refund; manual records a failed one as sent", async (
     body: JSON.stringify({ proofFileId: "f1", reference: "GC-1", recordedByName: "Ben Cruz" }) }), ctx(pending.id));
   expect(done.status).toBe(200);
   expect((await done.json()).refund).toMatchObject({ status: "manual-done", rail: "manual" });
+});
+
+test("check asks Xendit about a pending refund; restart issues a cancelled Order's refund once", async () => {
+  const pending = (await (await issue(body())).json()).refund;
+  xendit = () => Response.json({ id: "rfd_1", reference_id: pending.id, status: "SUCCEEDED", amount: 355 });
+  const check = await import("../app/api/internal/refunds/[id]/check/route");
+  const checked = await check.POST(new Request("https://shop.test/x", { method: "POST", headers: auth() }), ctx(pending.id));
+  expect((await checked.json()).refund).toMatchObject({ status: "succeeded" });
+
+  await db.delete(orderRefunds);
+  await db.update(orders).set({ status: "cancelled", paidAt: new Date() });
+  xendit = () => Response.json({ id: "rfd_2", reference_id: "x", status: "PENDING", amount: 355 });
+  const restart = await import("../app/api/internal/orders/[id]/refund/route");
+  const call = () => restart.POST(new Request("https://shop.test/x", { method: "POST", headers: { ...auth(), "Content-Type": "application/json" }, body: JSON.stringify({ approvedByName: "Mario Cruz" }) }),
+    { params: Promise.resolve({ id: String(orderId) }) });
+  const first = await (await call()).json();
+  expect(first.refund).toMatchObject({ source: "cancellation", sourceId: `order-${orderId}`, amountInCentavos: 35500, approvedByName: "Mario Cruz" });
+  expect((await (await call()).json()).refund.id).toBe(first.refund.id);
+  await db.update(orders).set({ status: "paid" });
+  expect((await call()).status).toBe(409);
 });

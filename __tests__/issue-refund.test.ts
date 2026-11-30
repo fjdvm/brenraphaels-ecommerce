@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { customerRefundDestinations, orderRefunds, orderXenditInvoices } from "../lib/db/schema";
 import { XenditError, type XenditClient } from "../lib/payments/xendit";
-import { issueRefund, recordManualRefund, retryRefund, sendWaitingRefunds, settleFromXendit, type RefundMailKind } from "../lib/refunds/issue-refund";
+import { checkRefund, issueRefund, recordManualRefund, retryRefund, sendWaitingRefunds, settleFromXendit, type RefundMailKind } from "../lib/refunds/issue-refund";
 import { seedPaidOrder, type TestDb } from "./helpers/refund-fixtures";
 import { createTestDatabase } from "./helpers/test-database";
 
@@ -108,7 +108,7 @@ describe("issueRefund", () => {
     await paidWith("GCASH");
     let calls = 0;
     const xendit = fakeXendit({ createRefund: async (i: { refundId: string; amountInCentavos: number }) => {
-      if (calls++ === 0) throw new XenditError("TEMPORARY", 503);
+      if (calls++ === 0) throw new XenditError("TEMPORARY", 400);
       return { id: "rfd_2", referenceId: i.refundId, status: "PENDING", amountInCentavos: i.amountInCentavos, failureCode: null };
     } });
     const failed = await issueRefund(deps(xendit), input());
@@ -145,5 +145,59 @@ describe("settleFromXendit", () => {
     await issueRefund(deps(xendit), input());
     expect(await settleFromXendit(deps(xendit), "payout", "disb-1")).toMatchObject({ outcome: "failed", refund: { status: "failed", failureReason: "INVALID_DESTINATION" } });
     expect(await settleFromXendit(deps(xendit), "payout", "disb-unknown")).toEqual({ outcome: "ignored" });
+  });
+});
+
+describe("money is never sent twice when Xendit does not answer clearly", () => {
+  test("a timeout leaves the refund pending; Check sends again with the same key, and Retry is refused", async () => {
+    await paidWith("GCASH");
+    let calls = 0;
+    const xendit = fakeXendit({ createRefund: async (i: { refundId: string; amountInCentavos: number }) => {
+      if (calls++ === 0) throw new XenditError("The operation was aborted due to timeout");
+      return { id: "rfd_9", referenceId: i.refundId, status: "PENDING", amountInCentavos: i.amountInCentavos, failureCode: null };
+    } });
+    const unconfirmed = await issueRefund(deps(xendit), input());
+    expect(unconfirmed).toMatchObject({ status: "pending", xenditId: null, failureReason: "Xendit did not confirm this refund yet. Check with Xendit before doing anything else." });
+    await expect(retryRefund(deps(xendit), unconfirmed.id)).rejects.toThrow("Only a failed refund can be sent again.");
+    const checked = await checkRefund(deps(xendit), unconfirmed.id);
+    expect(checked).toMatchObject({ status: "pending", xenditId: "rfd_9", failureReason: null });
+    expect((xendit.createRefund as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([i]) => (i as { idempotencyKey: string }).idempotencyKey)).toEqual([unconfirmed.id, unconfirmed.id]);
+  });
+
+  test("a 5xx or a 409 is unconfirmed, not refused; a 400 is refused", async () => {
+    await paidWith("GCASH");
+    const five = await issueRefund(deps(fakeXendit({ createRefund: async () => { throw new XenditError("SERVER_ERROR", 503); } })), input({ amountInCentavos: 100 }));
+    expect(five.status).toBe("pending");
+    const conflict = await issueRefund(deps(fakeXendit({ createRefund: async () => { throw new XenditError("DUPLICATE", 409); } })), input({ sourceId: "c-2", amountInCentavos: 100 }));
+    expect(conflict.status).toBe("pending");
+    const refused = await issueRefund(deps(fakeXendit({ createRefund: async () => { throw new XenditError("INVALID", 400); } })), input({ sourceId: "c-3", amountInCentavos: 100 }));
+    expect(refused.status).toBe("failed");
+  });
+
+  test("Xendit answering FAILED keeps its id on the failed refund", async () => {
+    await paidWith("GCASH");
+    const refund = await issueRefund(deps(fakeXendit({ createRefund: async (i: { refundId: string }) => ({ id: "rfd_bad", referenceId: i.refundId, status: "FAILED", amountInCentavos: 35500, failureCode: "REFUND_NOT_SUPPORTED" }) })), input());
+    expect(refund).toMatchObject({ status: "failed", xenditId: "rfd_bad", failureReason: "REFUND_NOT_SUPPORTED" });
+  });
+
+  test("Retry and record-by-hand refuse an amount another refund already covers", async () => {
+    await paidWith("GCASH");
+    const items = await issueRefund(deps(fakeXendit({ createRefund: async () => { throw new XenditError("INVALID", 400); } })), input({ sourceId: "items", amountInCentavos: 20000 }));
+    expect(items.status).toBe("failed");
+    await issueRefund(deps(fakeXendit()), input({ sourceId: "order", amountInCentavos: 35500 }));
+    await expect(retryRefund(deps(fakeXendit()), items.id)).rejects.toThrow("The refund is more than what is left to refund on this Order.");
+    await expect(recordManualRefund(deps(fakeXendit()), items.id, { proofFileId: "f", reference: "R", recordedByName: "Ben" })).rejects.toThrow("The refund is more than what is left to refund on this Order.");
+  });
+
+  test("a webhook for a refund whose id was never saved is matched by our reference", async () => {
+    await paidWith("GCASH");
+    const xendit = fakeXendit({
+      createRefund: async () => { throw new XenditError("timeout"); },
+      getRefund: async (id: string) => ({ id, referenceId: refundIdHolder.id, status: "SUCCEEDED", amountInCentavos: 35500, failureCode: null }),
+    });
+    const refundIdHolder = await issueRefund(deps(xendit), input());
+    expect(await settleFromXendit(deps(xendit), "refund", "rfd_late", refundIdHolder.id)).toMatchObject({ outcome: "succeeded", refund: { xenditId: "rfd_late" } });
+    const other = fakeXendit({ getRefund: async (id: string) => ({ id, referenceId: "ref_someone_else", status: "SUCCEEDED", amountInCentavos: 1, failureCode: null }) });
+    expect(await settleFromXendit(deps(other), "refund", "rfd_x", "ref_unknown")).toEqual({ outcome: "ignored" });
   });
 });
