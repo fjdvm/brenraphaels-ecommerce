@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vi
 
 import { customers, orderEmailOutcomes, orders, products, sizes } from "../lib/db/schema";
 import { stableEmailId } from "../lib/email/outcomes";
-import { renderPaymentEmail, rejectionReasonFor } from "../lib/email/payment-emails";
+import { PAYMENT_EMAIL_KINDS, renderPaymentEmail } from "../lib/email/payment-emails";
 import { sendExpiredOrderEmails } from "../lib/email/payment-expired";
 import { createCartStore } from "../lib/orders/cart";
 import { createOrderStore, type Order } from "../lib/orders/orders";
@@ -34,23 +34,13 @@ const order = (extra: Partial<Order> = {}) => ({
   ...extra,
 }) as unknown as Order;
 
-describe("the four payment emails", () => {
+describe("the payment emails", () => {
   test("Payment verified says the Order is being prepared and shows the total paid", () => {
     const { subject, html, text } = renderPaymentEmail("payment-verified", order());
     expect(subject).toBe("Order #8 payment verified");
     expect(text).toContain("We verified your payment for Order #8. We're preparing it now.");
     expect(text).toContain("Total paid: ₱1,166");
     expect(html).toContain("Payment verified");
-  });
-
-  test("Payment rejected carries the reason of its own occurrence, the new deadline and a resubmit link", () => {
-    const second = renderPaymentEmail("payment-rejected", order(), "2");
-    expect(second.text).toContain("Reason: Wrong amount");
-    expect(second.text).not.toContain("Blurry");
-    expect(second.text).toContain("Submit a new proof by Nov 3, 2026 · 12:00 PM");
-    expect(second.text).toContain("Submit your payment proof: https://shop.example.test/profile/orders?order=8");
-    expect(second.html).toContain("Submit your payment proof");
-    expect(renderPaymentEmail("payment-rejected", order(), "1").text).toContain("Reason: Blurry screenshot");
   });
 
   test("Payment expired says the window expired and offers no resubmission", () => {
@@ -60,26 +50,17 @@ describe("the four payment emails", () => {
     expect(html).not.toContain("Submit your payment proof");
   });
 
-  test("Manager review started has the reason, no resubmit and no new deadline", () => {
-    const { text, html } = renderPaymentEmail("manager-review-started", order());
-    expect(text).toContain("Reason: Not our account");
-    expect(text).toContain("Your payment is under Manager review");
-    for (const body of [text, html]) {
-      expect(body).not.toContain("Submit");
-      expect(body).not.toMatch(/by Nov/);
+  test("manual proofs are retired: no payment email asks for a proof or a reference", () => {
+    expect([...PAYMENT_EMAIL_KINDS]).toEqual(["payment-verified", "payment-receipt", "payment-expired"]);
+    for (const kind of PAYMENT_EMAIL_KINDS) {
+      const { text, html } = renderPaymentEmail(kind, order({ lines: [] }));
+      for (const body of [text, html]) expect(body).not.toMatch(/payment proof|reference number/i);
     }
   });
 
-  test("the reason is read from the saved history, so a Resend says the same thing", () => {
-    expect(rejectionReasonFor(order(), "3")).toBe("Not our account");
-    expect(rejectionReasonFor(order())).toBe("Not our account");
-    expect(rejectionReasonFor(order({ paymentProofHistory: [] }), "1")).toBe("Not our account");
-  });
-
-  test("each email has a stable id per occurrence: the same on a retry, different for two rejections", () => {
-    expect(stableEmailId(8, "payment-rejected", "1")).toBe(stableEmailId(8, "payment-rejected", "1"));
-    expect(stableEmailId(8, "payment-rejected", "1")).not.toBe(stableEmailId(8, "payment-rejected", "2"));
-    expect(new Set(["payment-verified", "payment-rejected", "payment-expired", "manager-review-started"].map((k) => stableEmailId(8, k))).size).toBe(4);
+  test("each email has one stable id per Order and kind: the same on a retry", () => {
+    expect(stableEmailId(8, "payment-verified")).toBe(stableEmailId(8, "payment-verified"));
+    expect(new Set(PAYMENT_EMAIL_KINDS.map((k) => stableEmailId(8, k))).size).toBe(3);
   });
 });
 

@@ -41,9 +41,10 @@ test("quotes the fee and asks for GCash payment once, then Preparing sends nothi
   expect(await sendPendingCustomerNotifications(db, row.id, send)).toBe(2);
   expect(send.mock.calls.map(([n]) => n)).toEqual(expect.arrayContaining([
     expect.objectContaining({ userId: "c1", type: "order.delivery-fee", body: expect.stringContaining("₱50.00"), link: `https://shop.test/profile/orders?order=${row.id}` }),
-    expect.objectContaining({ type: "order.payment-needed", body: expect.stringContaining("payment") }),
+    expect.objectContaining({ type: "order.payment-needed", body: expect.stringContaining("through Xendit") }),
   ]));
-  await store.submitPaymentProof("c1", row.id, { gcashReferenceNumber: "1234567890123" });
+  // Paid the way Xendit marks it: from awaiting payment.
+  await db.update(orders).set({ status: "awaiting payment" }).where(eq(orders.id, row.id));
   await store.advance(row.id, { status: "paid", staffId: "ana", staffName: "Ana" });
   await store.advance(row.id, { status: "preparing", staffId: "ana", staffName: "Ana" });
   expect(await sendPendingCustomerNotifications(db, row.id, send)).toBe(0);

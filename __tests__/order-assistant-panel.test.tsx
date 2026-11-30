@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { OrderAssistant } from "@/components/features/assistant/order-assistant";
-import { cardOrderId, chipsFor, needsPaymentProof, ticketHref } from "@/lib/assistant/panel";
+import { cardOrderId, chipsFor, needsOnlinePayment, ticketHref } from "@/lib/assistant/panel";
 
 afterEach(() => {
   cleanup();
@@ -30,16 +30,18 @@ async function openPanel(pageOrderId?: number) {
 }
 
 describe("chips", () => {
-  test("Submit payment only offers when a payment proof is due, and opens the normal Orders screen", () => {
-    expect(needsPaymentProof(card("waiting for your payment proof"))).toBe(true);
-    expect(needsPaymentProof(card("paid"))).toBe(false);
-    const due = chipsFor(7, card("waiting for your payment proof"));
-    expect(due[0]).toEqual({ kind: "link", label: "Submit payment", href: "/profile/orders?order=7" });
-    expect(chipsFor(7, card("paid")).some((chip) => chip.kind === "link" && chip.label === "Submit payment")).toBe(false);
+  test("Pay now only offers when an online payment is due, and opens the normal Orders screen", () => {
+    expect(needsOnlinePayment(card("waiting for your online payment, use Pay now on the order"))).toBe(true);
+    expect(needsOnlinePayment(card("paid"))).toBe(false);
+    const due = chipsFor(7, card("waiting for your online payment, use Pay now on the order"));
+    expect(due[0]).toEqual({ kind: "link", label: "Pay now", href: "/profile/orders?order=7" });
+    expect(chipsFor(7, card("paid")).some((chip) => chip.kind === "link" && chip.label === "Pay now")).toBe(false);
+    // Manual payment proofs are retired: no chip asks for a reference number.
+    expect(JSON.stringify(due)).not.toMatch(/reference|proof/i);
   });
 
   test("never offers a change-to-pickup chip, and every chip only navigates or asks", () => {
-    const chips = chipsFor(7, card("waiting for your payment proof"));
+    const chips = chipsFor(7, card("waiting for your online payment, use Pay now on the order"));
     expect(JSON.stringify(chips)).not.toMatch(/pickup/i);
     expect(chips.map((chip) => chip.kind).every((kind) => ["link", "ask", "local", "pick"].includes(kind))).toBe(true);
     expect(ticketHref(7)).toBe("/support/new?order=7");
@@ -107,12 +109,11 @@ describe("the panel", () => {
     expect(screen.queryByText("sending...")).toBeNull();
   });
 
-  test("chips: Talk to a person links to a Ticket; 'How do I find the reference?' answers without a request", async () => {
+  test("chips: Talk to a person links to a Ticket, without a request", async () => {
     const fetchMock = stubFetch();
     await openPanel(9);
     expect(screen.getByRole("link", { name: "Talk to a person" }).getAttribute("href")).toBe("/support/new?order=9");
-    fireEvent.click(screen.getByRole("button", { name: "How do I find the reference?" }));
-    expect(await screen.findByText(/Ref No\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "How do I find the reference?" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

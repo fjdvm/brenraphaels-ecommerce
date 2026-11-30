@@ -6,32 +6,11 @@ import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "./payme
 export const COD_ONLY: PaymentAvailability = { "cash-on-delivery": true, gcash: false, maya: false, "bank-transfer": false };
 
 /**
- * Which prepaid methods the shop has on, asked of CREOMS at checkout (GET /api/payment-methods). CREOMS says a method is on only when
- * a Manager or the CEO has it enabled and an account is active. If CREOMS is not set up, slow or refuses, the answer is Cash on Delivery
- * only. Nothing here polls: it runs when checkout renders and when an Order is placed.
+ * Which methods checkout offers. GCash, Maya and bank Orders are paid only on Xendit's page (owner's decision, 2026-11-30:
+ * manual payment proofs are retired), so without Xendit only Cash on Delivery is offered. Nothing here calls out or polls.
  */
 export async function fetchPaymentAvailability(): Promise<PaymentAvailability> {
-  // With Xendit set up, GCash, Maya and bank are paid on Xendit's page, so no shop account has to be active.
   if (xenditConfig()) return ALL_PAYMENT_METHODS_AVAILABLE;
-  const origin = process.env.CREOMS_URL?.trim();
-  const secret = process.env.CREOMS_SERVICE_SECRET;
-  if (!origin || !secret) {
-    console.error("Payment methods: CREOMS_URL or CREOMS_SERVICE_SECRET is not set, offering Cash on Delivery only.");
-    return COD_ONLY;
-  }
-  try {
-    const response = await fetch(new URL("/api/payment-methods", origin), {
-      headers: { Authorization: `Bearer ${secret}` }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3_000),
-    });
-    if (!response.ok) {
-      console.error(`Payment methods: CREOMS answered ${response.status}, offering Cash on Delivery only.`);
-      return COD_ONLY;
-    }
-    const body = (await response.json()) as { methods?: Record<string, unknown> };
-    const on = (key: string) => body.methods?.[key] === true;
-    return { "cash-on-delivery": true, gcash: on("gcash"), maya: on("maya"), "bank-transfer": on("bank_transfer") };
-  } catch (error) {
-    console.error("Payment methods: CREOMS could not be reached, offering Cash on Delivery only.", error);
-    return COD_ONLY;
-  }
+  console.error("Payment methods: Xendit is not set up, offering Cash on Delivery only.");
+  return COD_ONLY;
 }

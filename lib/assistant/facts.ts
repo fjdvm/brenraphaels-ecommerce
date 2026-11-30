@@ -15,8 +15,6 @@ export type AssistantOrder = {
   refundWindowExtended: boolean;
   courierName: string | null;
   courierTrackingUrl: string | null;
-  proofSubmitted: boolean;
-  proofRejected: boolean;
   feePending: boolean;
 };
 
@@ -37,10 +35,8 @@ export function paymentWords(order: AssistantOrder): string {
   if (order.status === "cancelled") return "not applicable, the order is cancelled";
   if (order.paidAt) return "paid";
   if (order.paymentMethod === "cash-on-delivery") return "cash on delivery, paid when it arrives";
-  if (order.proofSubmitted && order.proofRejected) return "last payment proof was turned down, a new proof is needed";
-  if (order.proofSubmitted) return "payment proof sent, waiting for the team to check it";
   if (order.status === "placed") return "not yet due, the team has not confirmed the order";
-  return "waiting for your payment proof";
+  return "waiting for your online payment, use Pay now on the order";
 }
 
 export function returnWindowEnds(order: AssistantOrder): Date | null {
@@ -76,7 +72,7 @@ export const deliveryFeeText = `Delivery fees usually fall between ₱${delivery
 export const shopInfoText = `Pickup is at our store: ${address}. Hours: ${storeSchedule.map((row) => `${row.days} ${row.hours}`).join("; ")}. ${closedDay}.`;
 
 export const shopRulesText =
-  "You can cancel an order before it is dispatched. A GCash order that is not paid within 24 hours is cancelled. You can request a Return within 24 hours of delivery. Delivery is free for orders over ₱2,500. We accept GCash and cash on delivery. For GCash, pay with the details shown at checkout, then send your payment proof with the reference number from your order page.";
+  "You can cancel an order before it is dispatched. A GCash order that is not paid within 24 hours is cancelled. You can request a Return within 24 hours of delivery. Delivery is free for orders over ₱2,500. We accept GCash, Maya, bank transfer and cash on delivery. GCash, Maya and bank orders are paid online with Pay now on your order page, on Xendit's secure page, once the shop confirms the order.";
 
 /** Fixed shop facts for the kinds that need no Order. */
 export function shopFact(kind: QuestionKind): string | undefined {

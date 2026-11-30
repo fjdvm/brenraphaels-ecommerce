@@ -9,7 +9,6 @@ import { OrderPlacedView } from "@/components/features/orders/order-placed";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { createOrderStore } from "@/lib/orders/orders";
-import { loadPaymentAccounts } from "@/lib/orders/payment-accounts";
 import { loadPickupInstructions } from "@/lib/pickup/instructions";
 
 export const metadata: Metadata = { title: "Your Order" };
@@ -28,7 +27,7 @@ async function OrderPlacedContent({ params }: { params: PageProps<"/checkout/pla
     <>
       {/* Xendit's webhook can land after the Customer is sent back: the receipt then appears without a reload. */}
       <LiveOrders />
-      <OrderPlacedView onlinePayments={xenditConfig() ? { testMode: isTestMode(xenditConfig()) } : null} order={order} accounts={await loadPaymentAccounts()} firstName={customer.firstName} pickup={pickup} />
+      <OrderPlacedView onlinePayments={xenditConfig() ? { testMode: isTestMode(xenditConfig()) } : null} order={order} firstName={customer.firstName} pickup={pickup} />
     </>
   );
 }

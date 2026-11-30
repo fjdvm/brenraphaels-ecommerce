@@ -1,8 +1,7 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 
-import { PaymentAccountsCard } from "@/components/features/orders/payment-accounts-card";
-import { PaymentProofForm } from "@/components/features/orders/payment-proof-form";
+import { OnlinePaymentUnavailable } from "@/components/features/orders/online-payment-unavailable";
 import { PayOnlineButton } from "@/components/features/orders/pay-online-button";
 import type { OnlinePayments } from "@/components/features/orders/orders-browser";
 import { Button } from "@/components/ui/button";
@@ -12,17 +11,10 @@ import { formatPlacedAt, needsPayment, orderAmountPaidInCentavos, paymentChannel
 import type { Order } from "@/lib/orders/orders";
 import { isPrepaid } from "@/lib/orders/payment-methods";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
-import type { PaymentAccountOption } from "@/lib/orders/payment-offer";
 import { pickupReminder, type PickupInstructions } from "@/lib/pickup/instructions";
 
-const STEPS = [
-  { title: "Send the exact amount", note: "To the shop's account shown above" },
-  { title: "Copy the reference number", note: "It's on your receipt" },
-  { title: "Submit it below", note: "We'll confirm within 1 hour, Mon–Sat" },
-] as const;
-
-/** The screen after checkout: where to pay, the proof form once the Order can take it, and the summary. */
-export function OrderPlacedView({ order, accounts, firstName, pickup = null, onlinePayments = null }: { order: Order; accounts: PaymentAccountOption[]; firstName?: string; pickup?: PickupInstructions | null; onlinePayments?: OnlinePayments }) {
+/** The screen after checkout: Pay now through Xendit once the Order can take it, the receipt once paid, and the summary. */
+export function OrderPlacedView({ order, firstName, pickup = null, onlinePayments = null }: { order: Order; firstName?: string; pickup?: PickupInstructions | null; onlinePayments?: OnlinePayments }) {
   const label = PAYMENT_LABELS[order.paymentMethod];
   const prepaid = isPrepaid(order.paymentMethod);
   const total = orderAmountPaidInCentavos(order);
@@ -66,33 +58,19 @@ export function OrderPlacedView({ order, accounts, firstName, pickup = null, onl
             <>
               {order.status === "placed" ? (
                 <p className="border border-line bg-surface-soft p-4 text-sm tracking-[0.35px] text-body" data-testid="pending-confirmation">
-                  <span className="font-medium text-ink">Pending Confirmation. </span>{onlinePayments ? "We'll confirm your Order first, then a Pay now button takes you to Xendit's secure page. Nothing to pay yet." : <>We&apos;ll confirm your Order first, then show where to pay and your payment deadline. Nothing to send yet.</>}
+                  <span className="font-medium text-ink">Pending Confirmation. </span>{onlinePayments ? "We'll confirm your Order first, then a Pay now button takes you to Xendit's secure page. Nothing to pay yet." : "We'll confirm your Order first. Nothing to pay yet."}
                 </p>
-              ) : (
-                <>
-                  {needsPayment(order) && !onlinePayments ? <PaymentAccountsCard accounts={accounts} amountInCentavos={total} deadline={formatPlacedAt(paymentDeadline(order))} method={order.paymentMethod} /> : null}
-                  {onlinePayments ? null : <ol className="flex flex-col gap-4">
-                    {STEPS.map((step, index) => (
-                      <li className="flex items-start gap-3.5" key={step.title}>
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-medium text-white">{index + 1}</span>
-                        <span className="flex flex-col gap-0.5 tracking-[0.35px]"><span className="text-sm font-medium text-ink">{step.title}</span><span className="text-xs text-body">{step.note}</span></span>
-                      </li>
-                    ))}
-                  </ol>}
-                </>
-              )}
+              ) : null}
               {needsPayment(order) && onlinePayments ? (
                 <PayOnlineButton amountInCentavos={order.totalInCentavos ?? total} deadline={formatPlacedAt(paymentDeadline(order))} method={label} orderId={order.id} testMode={onlinePayments.testMode} />
               ) : needsPayment(order) ? (
-                <PaymentProofForm accounts={accounts} showAccounts={false} amountInCentavos={total} deadline={formatPlacedAt(paymentDeadline(order))} method={order.paymentMethod} orderId={order.id} placedAt={order.createdAt} />
-              ) : (
-                <p className="text-sm text-body">
-                  {order.status === "awaiting payment" ? "Your reference number was sent. We'll email you once it's verified." : "We'll confirm your Order first."}
-                </p>
+                <OnlinePaymentUnavailable />
+              ) : order.status === "placed" ? null : (
+                <p className="text-sm text-body">We&apos;ll email you once your payment is confirmed.</p>
               )}
             </>
           ) : (
-            <p className="text-sm text-body">Pay cash when {order.fulfillmentMethod === "pickup" ? "you collect" : "we deliver"} your Order. No proof is needed.</p>
+            <p className="text-sm text-body">Pay cash when {order.fulfillmentMethod === "pickup" ? "you collect" : "we deliver"} your Order.</p>
           )}
           {order.fulfillmentMethod === "pickup" && (pickup || reminder) ? (
             <section aria-labelledby="pickup-heading" className="flex flex-col gap-2 border border-line bg-surface-soft p-4 text-sm tracking-[0.35px] text-body">

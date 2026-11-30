@@ -21,10 +21,6 @@ export type Chip =
   | { kind: "local"; label: string; question: string; answer: string }
   | { kind: "pick" };
 
-/** Fixed text for "How do I find the reference?"; no model call, so it can never be wrong because of one. */
-export const referenceHelp =
-  "In your GCash app, open Transactions and tap your payment. The reference number is the “Ref No.” near the top. Type it in when you submit your payment proof.";
-
 export const fallbackReplyText = "I can't answer that right now. A teammate can help; press “Talk to a teammate”.";
 
 /** The order number shown on a card titled "Order #12", if the reply carries an Order card. */
@@ -33,10 +29,10 @@ export function cardOrderId(card?: PanelCard): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-/** True when the card says the Customer still has to send a payment proof (or a new one). */
-export function needsPaymentProof(card?: PanelCard): boolean {
+/** True when the card says the Customer still has to pay online. */
+export function needsOnlinePayment(card?: PanelCard): boolean {
   const payment = card?.lines.find((line) => line.label === "Payment")?.value ?? "";
-  return /waiting for your payment proof|turned down/.test(payment);
+  return /waiting for your online payment/.test(payment);
 }
 
 export function ticketHref(orderId?: number): string {
@@ -46,9 +42,8 @@ export function ticketHref(orderId?: number): string {
 /** The chips under the composer. "Change to pickup" is left out: no such flow exists yet. */
 export function chipsFor(orderId: number | undefined, card: PanelCard | undefined): Chip[] {
   const chips: Chip[] = [];
-  if (orderId && needsPaymentProof(card)) chips.push({ kind: "link", label: "Submit payment", href: `/profile/orders?order=${orderId}` });
+  if (orderId && needsOnlinePayment(card)) chips.push({ kind: "link", label: "Pay now", href: `/profile/orders?order=${orderId}` });
   chips.push({ kind: "pick" });
-  chips.push({ kind: "local", label: "How do I find the reference?", question: "How do I find the reference?", answer: referenceHelp });
   chips.push({ kind: "link", label: "Talk to a person", href: ticketHref(orderId) });
   return chips;
 }

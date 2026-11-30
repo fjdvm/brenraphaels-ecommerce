@@ -4,7 +4,7 @@ import { paymentDeadlineOf } from "./payment-deadline";
 import type { Order, OrderStatus } from "./orders";
 
 /** The slice of an Order that decides how it is presented on the My orders page. */
-export type OrderView = Pick<Order, "fulfillmentMethod" | "paymentMethod" | "status" | "deliveryFeeInCentavos" | "paymentProof" | "paymentProofRejection" | "paymentUnderManagerReview">;
+export type OrderView = Pick<Order, "fulfillmentMethod" | "paymentMethod" | "status" | "deliveryFeeInCentavos" | "paymentProof">;
 
 export type TrackerStep = { label: string; state: "done" | "current" | "upcoming" };
 export type OrderFilter = "to-pay" | "processing" | "on-the-way" | "completed" | "cancelled";
@@ -40,19 +40,9 @@ export function orderTrackerSteps(order: OrderView): TrackerStep[] | null {
   }));
 }
 
-/** A GCash Order is waiting on the Customer once staff confirmed it and no proof has been sent. */
+/** A GCash, Maya or bank Order is waiting for the Customer to pay online once the shop confirmed it (older Orders may carry a proof sent before online payment). */
 export function needsPayment(order: OrderView) {
   return isPrepaid(order.paymentMethod) && order.status === "confirmed" && order.paymentProof === null && !awaitingDeliveryFee(order);
-}
-
-/** The Customer's proof was turned down and the Order is waiting for another. */
-export function needsNewProof(order: OrderView) {
-  return isPrepaid(order.paymentMethod) && order.status === "awaiting payment" && Boolean(order.paymentProofRejection) && !underManagerReview(order);
-}
-
-/** The third proof was rejected: no resubmit, a Manager decides. */
-export function underManagerReview(order: Pick<Order, "paymentUnderManagerReview" | "status">) {
-  return order.status === "awaiting payment" && order.paymentUnderManagerReview === true;
 }
 
 /** A Delivery Order whose fee staff have not quoted yet. */
@@ -67,7 +57,7 @@ export function orderFilterOf(order: OrderView): OrderFilter {
   if (order.status === "cancelled") return "cancelled";
   if (isCompletedOrReceived(order.status)) return "completed";
   if (order.status === "dispatched" || order.status === "ready for pickup") return "on-the-way";
-  return needsPayment(order) || needsNewProof(order) ? "to-pay" : "processing";
+  return needsPayment(order) ? "to-pay" : "processing";
 }
 
 function capitalise(text: string) {
@@ -78,10 +68,7 @@ export function orderBadges(order: OrderView): OrderBadge[] {
   const badges: OrderBadge[] = [
     { text: order.status === "placed" && isPrepaid(order.paymentMethod) ? "Pending Confirmation" : (order.status === "collected" ? "Picked up" : capitalise(order.status)), tone: order.status === "placed" || order.status === "cancelled" ? "neutral" : "lavender" },
   ];
-  if (order.status === "awaiting payment" && order.paymentProof && !order.paymentProofRejection) badges[0] = { text: "Pending Verification", tone: "lavender" };
   if (needsPayment(order)) badges.push({ text: "Payment needed", tone: "warning" });
-  if (underManagerReview(order)) badges.push({ text: "Under Manager review", tone: "warning" });
-  if (needsNewProof(order)) badges.push({ text: "New proof needed", tone: "warning" });
   if (awaitingDeliveryFee(order)) badges.push({ text: "Delivery fee pending", tone: "warning" });
   return badges;
 }

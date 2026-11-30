@@ -76,12 +76,12 @@ describe("Pickup email", () => {
 describe("Order page", () => {
   const pickup = { address: "12 Main St", hours: "Mon-Sat 9am-5pm", note: "Ring the bell." };
   test("shows the instructions without the reminder", () => {
-    render(<OrderPlacedView order={base} accounts={[]} pickup={pickup} />);
+    render(<OrderPlacedView order={base} pickup={pickup} />);
     expect(screen.getByText("12 Main St")).toBeTruthy();
     expect(screen.queryByText(ORIGINAL_ID_REMINDER)).toBeNull();
   });
   test("shows the reminder when a discount applies", () => {
-    render(<OrderPlacedView order={withDiscount} accounts={[]} pickup={pickup} />);
+    render(<OrderPlacedView order={withDiscount} pickup={pickup} />);
     expect(screen.getByText(ORIGINAL_ID_REMINDER)).toBeTruthy();
   });
 });

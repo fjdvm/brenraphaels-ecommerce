@@ -1,6 +1,5 @@
 "use server";
 
-import { confirmedProofFields, confirmedAmountField, confirmedPaidAtField } from "@/lib/orders/payment-proof";
 
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
 import { revalidatePath } from "next/cache";
@@ -19,21 +18,11 @@ import { queueFeedbackThankYou } from "@/lib/notifications/gateway";
 import { orderFeedbackInput } from "@/lib/orders/feedback-input";
 import { createOrderReceiptStore, OrderReceiptConflictError, OrderReceiptNotFoundError } from "@/lib/orders/receipt";
 import { createOrderStore, OrderTransitionError } from "@/lib/orders/orders";
-import { referenceNumberField, uploadPaymentProofScreenshot, validatePaymentProofScreenshot } from "@/lib/orders/payment-proof";
-import { loadPaymentAccountSnapshot } from "@/lib/orders/payment-accounts";
 import { liveOrdersUrl } from "@/lib/orders/live";
-import { gatewayTicketFiles } from "@/lib/support/ticket-files";
-import { processPaymentProof } from "@/lib/orders/process-payment-proof";
 import { positiveIntegerField } from "@/lib/validators/fields";
 import { OnlinePaymentError, startOnlinePayment } from "@/lib/orders/online-payment";
 import { createXenditClient, xenditConfig } from "@/lib/payments/xendit";
 import { siteUrl } from "@/lib/site/site-url";
-
-export type PaymentProofState = {
-  message?: string;
-  submitted?: boolean;
-  fieldErrors?: Record<string, string[] | undefined>;
-};
 
 export type OrderFeedbackState = {
   fieldErrors?: Record<string, string[] | undefined>;
@@ -93,15 +82,6 @@ export async function withdrawCancelRequest(orderId: number): Promise<{ ok: true
   scheduleOrdersChanged();
   revalidatePath("/profile/orders");
   return { ok: true };
-}
-
-/** Bound to an Order id (`submitPaymentProof.bind(null, order.id)`) before use as a Form Action. */
-export async function submitPaymentProof(
-  orderId: number,
-  _previousState: PaymentProofState,
-  formData: FormData,
-): Promise<PaymentProofState> {
-  return processPaymentProof(orderId, formData);
 }
 
 /** Accepts one Customer-owned feedback response for a delivered Order. */
