@@ -53,6 +53,13 @@ Required application secrets:
   `CUSTOMER_NOTIFICATION_CRON_SECRET`, `PRODUCT_IMAGE_ORIGIN`, `TURNSTILE_SECRET_KEY`.
 - Careers: `CAREERS_DATABASE_URL`, `CAREERS_NEON_AUTH_BASE_URL`,
   `CAREERS_NEON_AUTH_COOKIE_SECRET`.
+- Careers offers (needed for an Applicant to accept or decline an Offer and to upload the documents HR
+  requested; the deploy does not fail without them, the Application page just stops working):
+  `HRMS_URL` (HRMS's origin, `https://hrms.buildwrite.me`), `CAREERS_CALLER_KEY` (must equal HRMS's
+  `CAREERS_CALLER_KEY`, otherwise HRMS answers 401) and `CAREERS_OFFER_REPLIES_ENABLED` (`true`; any other
+  value leaves Accept offer and Decline disabled with "Coming soon"). Uploads also need `API_GATEWAY_URL` and
+  `API_GATEWAY_CALLER_KEY`, and refuse before storing a file when `HRMS_URL` or `CAREERS_CALLER_KEY` is unset.
+  Set them as GitHub secrets, then redeploy; changing HRMS's key needs an HRMS redeploy too.
 - Email: `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY`,
   `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`.
 - Order assistant (optional): `ASSISTANT_GROQ_API_KEY`, `ASSISTANT_GEMINI_API_KEY`, and optionally `ASSISTANT_GROQ_MODEL`, `ASSISTANT_GEMINI_MODEL`.
@@ -60,8 +67,8 @@ Required application secrets:
   `API_GATEWAY_URL`, `API_GATEWAY_CALLER_KEY`.
 
 Other inventory keys are optional and omitted when unset: direct migration URLs,
-previous CREOMS signing key, GitHub feedback settings, optional Blob settings,
-the Careers Caller key. Unconfigured integrations keep their
+previous CREOMS signing key, GitHub feedback settings, optional Blob settings.
+Unconfigured integrations keep their
 existing disabled behavior. Careers applications are saved in the shared database with no outbound delivery
 or Vercel Queue. No Vercel deployment configuration is needed.
 

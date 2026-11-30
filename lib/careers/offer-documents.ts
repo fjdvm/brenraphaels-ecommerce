@@ -62,6 +62,19 @@ export type OfferDocumentGateway = {
   submit(input: { offerId: number; applicantId: string; type: OfferDocumentType; fileId: string; fileName: string }): Promise<void>;
 };
 
+/** HRMS refused the document and said why in words an Applicant can read (offer declined or withdrawn, not found). */
+export class OfferDocumentRefusal extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "OfferDocumentRefusal";
+  }
+}
+
+/** Both settings the HRMS call needs. Without them every upload would fail after the file is stored, so uploads refuse up front. */
+export function hrmsOfferDocumentsConfigured(env: Record<string, string | undefined> = process.env) {
+  return Boolean(env.HRMS_URL?.trim() && env.CAREERS_CALLER_KEY?.trim());
+}
+
 export function hrmsOfferDocumentGateway({
   baseUrl = process.env.HRMS_URL,
   callerKey = process.env.CAREERS_CALLER_KEY,
@@ -74,8 +87,16 @@ export function hrmsOfferDocumentGateway({
         method: "POST",
         headers: { Authorization: `Bearer ${callerKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ applicantId, type, fileId, fileName }),
-      }).catch(() => { throw new Error(offerDocumentFailedMessage); });
-      if (!response.ok) throw new Error(offerDocumentFailedMessage);
+      }).catch((error) => {
+        console.error("HRMS could not be reached for an Offer document", error instanceof Error ? error.message : error);
+        throw new Error(offerDocumentFailedMessage);
+      });
+      if (response.ok) return;
+      // The status tells an unset or mismatched Caller key (401) from HRMS being down (503) in the logs.
+      console.error("HRMS did not accept an Offer document", response.status);
+      const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+      if ([400, 404, 409].includes(response.status) && typeof body?.message === "string") throw new OfferDocumentRefusal(body.message, response.status);
+      throw new Error(offerDocumentFailedMessage);
     },
   };
 }

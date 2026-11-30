@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { hrmsOfferDocumentGateway, prepareOfferDocument, submitOfferDocument, type RequestedDocuments } from "@/lib/careers/offer-documents";
+import { hrmsOfferDocumentGateway, hrmsOfferDocumentsConfigured, OfferDocumentRefusal, prepareOfferDocument, submitOfferDocument, type RequestedDocuments } from "@/lib/careers/offer-documents";
 import type { DocumentFiles } from "@/lib/careers/document-files";
 
 const requested = (status: "To upload" | "Submitted" = "To upload"): RequestedDocuments => ({
@@ -78,15 +78,48 @@ describe("HRMS gateway", () => {
     expect(JSON.parse(send.mock.calls[0][1]!.body as string)).toEqual({ applicantId: "app-1", type: "nbi", fileId: "file-1", fileName: "nbi.pdf" });
   });
 
-  test.each([[503], [409]])("a %s answer is a failure", async (status) => {
-    const send = vi.fn().mockResolvedValue(Response.json({ error: "x" }, { status }));
+  test.each([[503], [401]])("a %s answer is a retryable failure and its status is logged", async (status) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const send = vi.fn().mockResolvedValue(Response.json({ error: "x", message: "Something went wrong." }, { status }));
+    const failure = await hrmsOfferDocumentGateway({ baseUrl: "https://hrms.test", callerKey: "key", fetch: send }).submit(input).catch((error) => error);
+    expect(failure).not.toBeInstanceOf(OfferDocumentRefusal);
+    expect(failure.message).toContain("Try again");
+    expect(log).toHaveBeenCalledWith("HRMS did not accept an Offer document", status);
+    log.mockRestore();
+  });
+
+  test.each([[409, "This offer was declined, so documents can no longer be submitted."], [404, "No such offer for this applicant."]])("a %s refusal shows HRMS's own words", async (status, message) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const send = vi.fn().mockResolvedValue(Response.json({ error: "declined", message }, { status }));
+    const failure = await hrmsOfferDocumentGateway({ baseUrl: "https://hrms.test", callerKey: "key", fetch: send }).submit(input).catch((error) => error);
+    expect(failure).toBeInstanceOf(OfferDocumentRefusal);
+    expect(failure.message).toBe(message);
+    expect(failure.status).toBe(status);
+    log.mockRestore();
+  });
+
+  test("a refusal without a readable message falls back to the retry message", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const send = vi.fn().mockResolvedValue(new Response("not json", { status: 409 }));
     await expect(hrmsOfferDocumentGateway({ baseUrl: "https://hrms.test", callerKey: "key", fetch: send }).submit(input)).rejects.toThrow("Try again");
+    log.mockRestore();
   });
 
   test("an unreachable HRMS is a retryable failure, and missing configuration sends nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(hrmsOfferDocumentGateway({ baseUrl: "https://hrms.test", callerKey: "key", fetch: vi.fn().mockRejectedValue(new TypeError("fetch failed")) }).submit(input)).rejects.toThrow("Try again");
     const send = vi.fn();
     await expect(hrmsOfferDocumentGateway({ baseUrl: undefined, callerKey: "key", fetch: send }).submit(input)).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("HRMS configuration", () => {
+  test("uploads need both the HRMS address and the Careers Caller key", () => {
+    expect(hrmsOfferDocumentsConfigured({ HRMS_URL: "https://hrms.test", CAREERS_CALLER_KEY: "key" })).toBe(true);
+    expect(hrmsOfferDocumentsConfigured({ HRMS_URL: "https://hrms.test" })).toBe(false);
+    expect(hrmsOfferDocumentsConfigured({ CAREERS_CALLER_KEY: "key" })).toBe(false);
+    expect(hrmsOfferDocumentsConfigured({ HRMS_URL: "  ", CAREERS_CALLER_KEY: "key" })).toBe(false);
+    expect(hrmsOfferDocumentsConfigured({})).toBe(false);
   });
 });

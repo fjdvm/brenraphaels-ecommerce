@@ -10,7 +10,7 @@ import { createHrmsOfferReplyGateway, offerRepliesComingSoon, offerRepliesEnable
 import { applicationReferenceNumberField, rescheduleDateField, rescheduleNoteField, rescheduleTimeField } from "@/lib/validators/application";
 import { createHrmsOfferDetailsGateway, saveOfferDetails, type SaveDetailsOutcome } from "@/lib/careers/offer-details";
 import { gatewayDocumentFiles } from "@/lib/careers/document-files";
-import { hrmsOfferDocumentGateway, offerDocumentFailedMessage, offerDocumentUploadedMessage, prepareOfferDocument, readRequestedDocuments, submitOfferDocument } from "@/lib/careers/offer-documents";
+import { hrmsOfferDocumentGateway, hrmsOfferDocumentsConfigured, OfferDocumentRefusal, offerDocumentFailedMessage, offerDocumentUploadedMessage, prepareOfferDocument, readRequestedDocuments, submitOfferDocument } from "@/lib/careers/offer-documents";
 
 export type WithdrawOutcome = { ok: true } | { ok: false; message: string };
 
@@ -119,7 +119,11 @@ export async function prepareOfferDocumentUpload(input: { referenceNumber: unkno
   if (!applicant) return { message: "Please sign in to upload a Document." };
   const referenceNumber = applicationReferenceNumberField.safeParse(input?.referenceNumber);
   if (!referenceNumber.success) return { message: "Choose a valid Application." };
-  if (!process.env.API_GATEWAY_URL || !process.env.API_GATEWAY_CALLER_KEY) return { message: "Document uploads are not configured yet." };
+  // HRMS is needed too: without it the file would be stored and then the submit would always fail.
+  if (!process.env.API_GATEWAY_URL || !process.env.API_GATEWAY_CALLER_KEY || !hrmsOfferDocumentsConfigured()) {
+    console.error("Offer document uploads are not configured: API_GATEWAY_URL, API_GATEWAY_CALLER_KEY, HRMS_URL and CAREERS_CALLER_KEY are all required");
+    return { message: "Document uploads are not configured yet." };
+  }
   try {
     return await prepareOfferDocument(
       { applicantId: applicant.userId, referenceNumber: referenceNumber.data, type: input.type, file: { name: input.name, contentType: input.contentType, size: input.size } },
@@ -142,8 +146,8 @@ export async function submitOfferDocumentUpload(input: { referenceNumber: unknow
       { files: gatewayDocumentFiles(), gateway: hrmsOfferDocumentGateway(), requested: requestedFor },
     );
   } catch (error) {
-    console.error("Offer document could not be submitted", error);
-    return { message: offerDocumentFailedMessage };
+    console.error("Offer document could not be submitted", error instanceof Error ? error.message : error);
+    return { message: error instanceof OfferDocumentRefusal ? error.message : offerDocumentFailedMessage };
   }
   revalidatePath("/careers/applications");
   return { message: offerDocumentUploadedMessage };
