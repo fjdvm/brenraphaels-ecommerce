@@ -48,7 +48,7 @@ Navigating to a page must feel instant, even while its data is still loading. A 
 
 ## Square containers
 
-Containers are square: cards, tiles, panels, modals, sheets, dropdowns, toasts, inputs, photos and skeletons use no rounded corners (the container radius token is `--radius-container: 0` in `app/globals.css`). Only pills, buttons, badges, avatars and circular icon buttons stay round, with `rounded-full`. Never add `rounded`, `rounded-lg`, `rounded-[24px]` or similar to a container. Any entrance animation or overlay transition must be disabled under `prefers-reduced-motion`. Figma's Foundations labels (card "40", input "3") are stale; the rendered screens are the source of truth. Guard: `__tests__/square-containers.test.ts` fails on a rounded container outside its allowlist; remove a file's entry once it is square.
+Containers are square: cards, tiles, panels, modals, sheets, dropdowns, toasts, inputs, photos and skeletons use no rounded corners (the container radius token is `--radius-container: 0` in `app/globals.css`). Only pills, buttons, badges, avatars and circular icon buttons stay round, with `rounded-full`. Chat message bubbles are the one deliberate exception: rounded (`rounded-lg`) with a side tail, in `components/features/support/ticket-thread.tsx`. Never add `rounded`, `rounded-lg`, `rounded-[24px]` or similar to a container. Any entrance animation or overlay transition must be disabled under `prefers-reduced-motion`. Figma's Foundations labels (card "40", input "3") are stale; the rendered screens are the source of truth. Guard: `__tests__/square-containers.test.ts` fails on a rounded container outside its allowlist; remove a file's entry once it is square.
 
 ## No polling
 

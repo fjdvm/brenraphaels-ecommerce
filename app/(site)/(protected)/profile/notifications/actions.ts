@@ -1,5 +1,7 @@
 "use server";
 
+import { refresh } from "next/cache";
+
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { liveInboxUrl, markAllInboxRead, markInboxRead } from "@/lib/notifications/inbox";
 
@@ -21,7 +23,10 @@ export async function markNotificationRead(id: string): Promise<void> {
     await markInboxRead(customer.userId, id);
   } catch (error) {
     console.error(`Notification ${id} could not be marked read`, error);
+    return;
   }
+  // Re-renders the layout too, so the header bell's unread count drops at once.
+  refresh();
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
@@ -30,5 +35,8 @@ export async function markAllNotificationsRead(): Promise<void> {
     await markAllInboxRead(customer.userId);
   } catch (error) {
     console.error("Notifications could not be marked read", error);
+    return;
   }
+  // Re-renders the layout too, so the header bell shows no unread count.
+  refresh();
 }
