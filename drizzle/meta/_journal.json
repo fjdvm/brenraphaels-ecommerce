@@ -498,6 +498,13 @@
       "when": 1798300800000,
       "tag": "0070_senior_pwd_expiry_declared",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798387200000,
+      "tag": "0071_xendit_lalamove",
+      "breakpoints": true
     }
   ]
 }

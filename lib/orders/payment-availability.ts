@@ -1,4 +1,6 @@
-import { type PaymentAvailability } from "./payment-methods";
+import { xenditConfig } from "@/lib/payments/xendit";
+
+import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "./payment-methods";
 
 /** What checkout offers when CREOMS cannot be asked: only Cash on Delivery, so no Customer pays into an account that may be off. */
 export const COD_ONLY: PaymentAvailability = { "cash-on-delivery": true, gcash: false, maya: false, "bank-transfer": false };
@@ -9,6 +11,8 @@ export const COD_ONLY: PaymentAvailability = { "cash-on-delivery": true, gcash: 
  * only. Nothing here polls: it runs when checkout renders and when an Order is placed.
  */
 export async function fetchPaymentAvailability(): Promise<PaymentAvailability> {
+  // With Xendit set up, GCash, Maya and bank are paid on Xendit's page, so no shop account has to be active.
+  if (xenditConfig()) return ALL_PAYMENT_METHODS_AVAILABLE;
   const origin = process.env.CREOMS_URL?.trim();
   const secret = process.env.CREOMS_SERVICE_SECRET;
   if (!origin || !secret) {

@@ -22,6 +22,7 @@ import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import type { PaymentAccountOption } from "@/lib/orders/payment-offer";
 import { isPrepaid } from "@/lib/orders/payment-methods";
 import { PaymentProofForm } from "@/components/features/orders/payment-proof-form";
+import { PayOnlineButton } from "@/components/features/orders/pay-online-button";
 import { formatPeso } from "@/lib/catalog/currency";
 import {
   formatPlacedAt,
@@ -65,7 +66,7 @@ const badgeClass: Record<OrderBadge["tone"], string> = {
 };
 
 /** The My orders list: filter chips over expandable Order cards. */
-export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus = false, paymentAccounts = [] }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; paymentAccounts?: PaymentAccountOption[] }) {
+export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus = false, paymentAccounts = [], onlinePayments = null }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; paymentAccounts?: PaymentAccountOption[]; onlinePayments?: OnlinePayments }) {
   const [filter, setFilter] = useState<Tab>("all");
   const [scrollToReturn, setScrollToReturn] = useState<number>();
   const [openIds, setOpenIds] = useState<Set<number>>(() => {
@@ -135,7 +136,7 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
         </p>
       ) : (
         visible.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest }) => (
-          <OrderCard feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} paymentAccounts={paymentAccounts} openCancel={cancelFocus && order.id === focusOrderId} />
+          <OrderCard feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} paymentAccounts={paymentAccounts} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
         ))
       )}
     </div>
@@ -147,6 +148,9 @@ function Badge({ badge }: { badge: OrderBadge }) {
     <span className={cn("rounded-full px-3 py-1 text-xs font-medium tracking-[0.35px]", badgeClass[badge.tone])}>{badge.text}</span>
   );
 }
+
+/** Set when Xendit is on: a confirmed prepaid Order shows Pay now instead of the proof form. */
+export type OnlinePayments = { testMode: boolean } | null;
 
 function orderTotal(order: Order) {
   const total = orderTotalInCentavos(order);
@@ -167,10 +171,12 @@ function OrderCard({
   onShowReturn,
   onToggle,
   paymentAccounts,
+  onlinePayments,
   openCancel = false,
 }: {
   openCancel?: boolean;
   paymentAccounts: PaymentAccountOption[];
+  onlinePayments: OnlinePayments;
   order: Order;
   orderReturns: CustomerReturn[];
   onShowReturn: (id: number) => void;
@@ -234,7 +240,7 @@ function OrderCard({
           <ChevronDown aria-hidden className={cn("size-[18px] transition-transform", open && "rotate-180")} />
         </button>
       </div>
-      {open ? <OrderDetails detailsId={detailsId} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} paymentAccounts={paymentAccounts} /> : null}
+      {open ? <OrderDetails detailsId={detailsId} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} paymentAccounts={paymentAccounts} onlinePayments={onlinePayments} /> : null}
     </article>
   );
 }
@@ -250,8 +256,10 @@ function OrderDetails({
   cancelRequest,
   detailsId,
   paymentAccounts,
+  onlinePayments,
 }: {
   paymentAccounts: PaymentAccountOption[];
+  onlinePayments: OnlinePayments;
   order: Order;
   feedback: OrderFeedbackSummary | null;
   cancellable: boolean;
@@ -333,11 +341,11 @@ function OrderDetails({
       <dl className="flex flex-col gap-2 text-sm tracking-[0.35px] text-body">
         <Row label="Subtotal">{formatPeso(order.subtotalInCentavos)}</Row>
         <Row label={pickup ? "Pickup" : "Delivery fee"}>
-          {pickup ? "Free" : freeDelivery ? "Delivery: Free" : feePending ? "To be confirmed" : formatPeso(order.deliveryFeeInCentavos ?? 0)}
+          {pickup ? "Free" : freeDelivery ? "Delivery: Free" : feePending ? (typeof order.lalamoveQuoteInCentavos === "number" ? `${formatPeso(order.lalamoveQuoteInCentavos)} (Lalamove quote)` : "To be confirmed") : formatPeso(order.deliveryFeeInCentavos ?? 0)}
         </Row>
         <div className="flex items-center justify-between">
           <dt className="font-medium text-ink">Total</dt>
-          <dd className="font-serif text-[22px] leading-[1.3] text-primary">{feePending ? `${formatPeso(total)} + delivery` : formatPeso(total)}</dd>
+          <dd className="font-serif text-[22px] leading-[1.3] text-primary">{feePending ? (typeof order.lalamoveQuoteInCentavos === "number" ? formatPeso(total + order.lalamoveQuoteInCentavos) : `${formatPeso(total)} + delivery`) : formatPeso(total)}</dd>
         </div>
       </dl>
       {feePending ? <p className="text-right text-xs text-warning">{FEE_TO_FOLLOW_SHORT}</p> : null}
@@ -347,7 +355,15 @@ function OrderDetails({
 
       {order.status === "delivered" || order.status === "received" ? <DeliveryPhoto fileId={order.deliveryPhotoFileId} removedAt={order.deliveryPhotoRemovedAt} orderId={order.id} /> : null}
 
-      {needsPayment(order) || needsNewProof(order) ? (
+      {onlinePayments && needsPayment(order) ? (
+        <PayOnlineButton
+          amountInCentavos={order.totalInCentavos ?? total}
+          deadline={formatPlacedAt(paymentDeadline(order))}
+          method={PAYMENT_LABELS[order.paymentMethod]}
+          orderId={order.id}
+          testMode={onlinePayments.testMode}
+        />
+      ) : needsPayment(order) || needsNewProof(order) ? (
         <PaymentProofForm
           amountInCentavos={total}
           accounts={paymentAccounts}

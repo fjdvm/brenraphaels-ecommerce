@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isTestMode, xenditConfig } from "@/lib/payments/xendit";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -19,6 +20,11 @@ import { loadPaymentAccounts } from "@/lib/orders/payment-accounts";
 import { createOrderStore } from "@/lib/orders/orders";
 import { listCustomerReturns } from "@/lib/returns/customer-reads";
 import { createReturnOfferStore } from "@/lib/returns/return-offers";
+
+function onlinePaymentsFlag() {
+  const config = xenditConfig();
+  return config ? { testMode: isTestMode(config) } : null;
+}
 
 export const metadata: Metadata = { title: "My orders" };
 
@@ -59,7 +65,7 @@ async function OrdersPageContent({ searchParams }: { searchParams: PageProps<"/p
     <>
       <LiveOrders />
       <OrderAssistant pageOrderId={focusOrderId} />
-      <OrdersBrowser paymentAccounts={await loadPaymentAccounts()} focusOrderId={focusOrderId} cancelFocus={actionParam === "cancel"} orders={withFeedback} returns={returns} />
+      <OrdersBrowser onlinePayments={onlinePaymentsFlag()} paymentAccounts={await loadPaymentAccounts()} focusOrderId={focusOrderId} cancelFocus={actionParam === "cancel"} orders={withFeedback} returns={returns} />
     </>
   );
 }

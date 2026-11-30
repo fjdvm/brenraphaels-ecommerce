@@ -96,6 +96,8 @@ export type Order = {
   subtotalInCentavos: number;
   // Pickup Orders never have one; Delivery Orders get theirs once staff quote it.
   deliveryFeeInCentavos: number | null;
+  /** The live Lalamove fee shown at checkout, before free delivery; Staff confirm with it. Null when none was quoted. */
+  lalamoveQuoteInCentavos?: number | null;
   /** The final amounts Staff confirmed; empty until then, and never recalculated afterwards. */
   approvedDiscountInCentavos?: number | null;
   totalInCentavos?: number | null;
@@ -145,6 +147,10 @@ export type PlaceOrderInput = {
   paymentMethod: PaymentMethod;
   /** Required for Delivery and ignored for Pickup. */
   addressId?: number;
+  /** Where the Customer dropped the pin; saved with the Delivery Address for the Lalamove booking. */
+  pin?: { lat: number; lng: number };
+  /** The live Lalamove fee the server quoted for that pin at checkout. Absent when Lalamove could not quote. */
+  lalamoveQuoteInCentavos?: number;
 };
 
 export type SubmitPaymentProofInput = {
@@ -353,6 +359,7 @@ export function createOrderStore<
       status: row.status as OrderStatus,
       subtotalInCentavos: row.subtotalInCentavos,
       deliveryFeeInCentavos: row.deliveryFeeInCentavos,
+      lalamoveQuoteInCentavos: row.lalamoveQuoteInCentavos,
       approvedDiscountInCentavos: row.approvedDiscountInCentavos,
       totalInCentavos: row.totalInCentavos,
       confirmedAt: row.confirmedAt,
@@ -1166,6 +1173,8 @@ export function createOrderStore<
           ...(seniorPwdVerificationId !== null ? { seniorPwdLimitInCentavos: discountRule.limitInCentavos, seniorPwdLimitPer: discountRule.per } : {}),
           subtotalInCentavos: cart.subtotalInCentavos,
           deliveryFeeInCentavos: null,
+          ...(input.fulfillmentMethod === "delivery" && input.lalamoveQuoteInCentavos !== undefined
+            ? { lalamoveQuoteInCentavos: input.lalamoveQuoteInCentavos, lalamoveQuotedAt: new Date() } : {}),
           freeDelivery,
           freeDeliveryThresholdInCentavos: threshold,
         })
@@ -1180,7 +1189,10 @@ export function createOrderStore<
       }))).returning({ id: orderLines.id });
       await createStockReservations(transaction, stock).commit(attemptId, order.id, insertedLines.map(line => line.id));
       if (deliveryAddress) {
-        await transaction.insert(orderDeliveryAddresses).values({ orderId: order.id, ...deliveryAddress });
+        await transaction.insert(orderDeliveryAddresses).values({
+          orderId: order.id, ...deliveryAddress,
+          ...(input.pin ? { latitude: input.pin.lat, longitude: input.pin.lng } : {}),
+        });
       }
       // Only submitted lines are consumed; additions in another tab remain in the Cart.
       await transaction.delete(cartLines).where(inArray(cartLines.id, cart.lines.map(line => line.id)));
@@ -1198,6 +1210,7 @@ export function createOrderStore<
         status: order.status as OrderStatus,
         subtotalInCentavos: order.subtotalInCentavos,
         deliveryFeeInCentavos: order.deliveryFeeInCentavos,
+        lalamoveQuoteInCentavos: order.lalamoveQuoteInCentavos,
         freeDelivery: order.freeDelivery,
         freeDeliveryThresholdInCentavos: order.freeDeliveryThresholdInCentavos,
         createdAt: order.createdAt,

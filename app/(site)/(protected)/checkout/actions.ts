@@ -14,6 +14,9 @@ import { sendOrderPlacedSignal } from "@/lib/notifications/gateway";
 import { fetchPaymentAvailability } from "@/lib/orders/payment-availability";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { isPrepaid } from "@/lib/orders/payment-methods";
+import { createCartStore } from "@/lib/orders/cart";
+import { deliveryPin, quoteDelivery, type DeliveryPin } from "@/lib/orders/delivery-quote";
+import { formatAddressLine } from "@/lib/address/format";
 import {
   paymentMethods,
   createOrderStore,
@@ -24,7 +27,33 @@ const checkoutInput = z.object({
   fulfillmentMethod: z.literal("delivery"),
   paymentMethod: z.enum(paymentMethods),
   addressId: z.number().int().positive().optional(),
+  pin: deliveryPin.optional(),
 });
+
+const quoteInput = z.object({ addressId: z.number().int().positive(), pin: deliveryPin });
+
+export type DeliveryQuoteState =
+  | { ok: true; priceInCentavos: number; expiresAt: string }
+  | { ok: false; message: string };
+
+/** The live Lalamove fee from the store to the Customer's pin, for checkout to show before placing. */
+export async function quoteCheckoutDelivery(input: unknown): Promise<DeliveryQuoteState> {
+  const customer = await requireCustomer();
+  const parsed = quoteInput.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Drop the pin on your delivery spot." };
+  const result = await liveQuote(customer, parsed.data.addressId, parsed.data.pin);
+  return result.ok
+    ? { ok: true, priceInCentavos: result.quote.priceInCentavos, expiresAt: result.quote.expiresAt.toISOString() }
+    : { ok: false, message: result.message };
+}
+
+async function liveQuote(customer: Awaited<ReturnType<typeof requireCustomer>>, addressId: number, pin: DeliveryPin) {
+  const address = customer.addresses.find((saved) => saved.id === addressId);
+  if (!address) return { ok: false as const, reason: "failed" as const, message: "Choose one of your saved Addresses for Delivery." };
+  const cart = await createCartStore(getDatabase()).get(customer.userId);
+  const quantity = cart.lines.reduce((sum, line) => sum + line.quantity, 0);
+  return quoteDelivery(pin, formatAddressLine(address), quantity);
+}
 
 export type CheckoutAddressState = {
   fieldErrors?: Record<string, string[] | undefined>;
@@ -82,7 +111,13 @@ export async function placeOrder(input: unknown) {
   if (isPrepaid(parsed.paymentMethod) && !(await fetchPaymentAvailability())[parsed.paymentMethod]) {
     throw new Error(`${PAYMENT_LABELS[parsed.paymentMethod]} can't be used right now. Choose another payment method, or try again shortly.`);
   }
-  const order = await placeOrderAndNotify(customer.userId, customer.email, parsed, {
+  // The fee is quoted again here, on the server, so a Customer can never set their own.
+  let lalamoveQuoteInCentavos: number | undefined;
+  if (parsed.pin) {
+    const quoted = await liveQuote(customer, parsed.addressId, parsed.pin);
+    if (quoted.ok) lalamoveQuoteInCentavos = quoted.quote.priceInCentavos;
+  }
+  const order = await placeOrderAndNotify(customer.userId, customer.email, { ...parsed, lalamoveQuoteInCentavos }, {
     orderStore: createOrderStore(getDatabase()),
     mailer: { send: sendOrderPlacedEmail },
   });

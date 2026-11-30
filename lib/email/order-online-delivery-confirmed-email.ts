@@ -8,6 +8,7 @@ import { totalPayableUponDelivery } from "./order-delivery-confirmed-email";
 import { deadlineNotice, deliveryFeeText, payOrderUrl } from "./order-pickup-confirmed-email";
 import { emailPaymentOffer, renderPaymentInstructions, type EmailPaymentOffer } from "./payment-instructions";
 import { loadPaymentAccounts } from "../orders/payment-accounts";
+import { xenditConfig } from "../payments/xendit";
 
 /**
  * Builds the subject, HTML and plain text of the Online payment + Delivery confirmation, so tests can render it without
@@ -73,6 +74,12 @@ export function renderOnlineDeliveryConfirmedEmail(order: Order, payUrl: string,
  */
 export async function sendOrderOnlineDeliveryConfirmedEmail(recipient: string, order: Order, email?: { id: string }, paymentAccountId?: string) {
   const { transport, sender } = createBrevoTransport();
+  // With Xendit on, the Customer pays on Xendit's page from the Pay order button: no account numbers to send.
+  if (xenditConfig()) {
+    const message = renderOnlineDeliveryConfirmedEmail(order, payOrderUrl(order.id));
+    const info = await transport.sendMail({ from: sender, to: recipient, ...message, ...stableMessageId(sender, email) });
+    return typeof info?.messageId === "string" ? { messageId: info.messageId } : {};
+  }
   const accounts = await loadPaymentAccounts();
   // Staff chose one account when they confirmed: show only that one, if it is still active and fits the Order's method.
   const chosen = paymentAccountId ? accounts.filter((a) => a.id === paymentAccountId && a.method === order.paymentMethod) : [];
