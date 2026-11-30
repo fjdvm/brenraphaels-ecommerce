@@ -80,7 +80,7 @@ export async function cancelOrder(
 
 /** Takes back a waiting cancellation request so the Order carries on. */
 export async function withdrawCancelRequest(orderId: number): Promise<{ ok: true } | { ok: false; message: string }> {
-  const id = positiveIntegerField("Order ID").safeParse(orderId);
+  const id = positiveIntegerField("Order ID").safeParse(String(orderId));
   if (!id.success) return { ok: false, message: "We couldn't find that Order." };
   const customer = await requireCustomer();
   try {
@@ -175,7 +175,7 @@ export async function ordersLiveUrl(): Promise<string | null> {
  */
 export async function payOrderOnline(orderId: number): Promise<{ ok: true; invoiceUrl: string } | { ok: false; message: string }> {
   const customer = await requireCustomer();
-  const id = positiveIntegerField("Order ID").safeParse(orderId);
+  const id = positiveIntegerField("Order ID").safeParse(String(orderId));
   if (!id.success) return { ok: false, message: "Order was not found." };
   const config = xenditConfig();
   if (!config) return { ok: false, message: "Online payment is unavailable right now. Please try again later." };
