@@ -11,6 +11,7 @@ export function categoryOf({ type }: Pick<InboxNotification, "type">): Notificat
 const iconByType: Record<string, NotificationIcon> = {
   "order.delivery-fee": "fee",
   "order.payment-needed": "payment",
+  "order.payment-received": "confirmed",
   "order.dispatched": "delivery",
   "order.delivered": "confirmed",
   "order.collected": "confirmed",

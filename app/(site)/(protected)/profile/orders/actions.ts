@@ -184,7 +184,7 @@ export async function payOrderOnline(orderId: number): Promise<{ ok: true; invoi
       customerId: customer.userId,
       orderId: id.data,
       customerEmail: customer.email,
-      returnUrl: `${siteUrl()}/profile/orders?order=${id.data}`,
+      returnUrl: `${siteUrl()}/checkout/placed/${id.data}`,
     });
     return { ok: true, invoiceUrl };
   } catch (error) {

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { CheckoutSkeleton } from "@/components/features/orders/checkout-skeleton";
+import { LiveOrders } from "@/components/features/orders/live-orders";
 import { OrderPlacedView } from "@/components/features/orders/order-placed";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
@@ -11,7 +12,7 @@ import { createOrderStore } from "@/lib/orders/orders";
 import { loadPaymentAccounts } from "@/lib/orders/payment-accounts";
 import { loadPickupInstructions } from "@/lib/pickup/instructions";
 
-export const metadata: Metadata = { title: "Order placed" };
+export const metadata: Metadata = { title: "Your Order" };
 export const dynamic = "force-dynamic";
 
 async function OrderPlacedContent({ params }: { params: PageProps<"/checkout/placed/[id]">["params"] }) {
@@ -23,7 +24,13 @@ async function OrderPlacedContent({ params }: { params: PageProps<"/checkout/pla
   if (!order) notFound();
 
   const pickup = order.fulfillmentMethod === "pickup" ? await loadPickupInstructions() : null;
-  return <OrderPlacedView onlinePayments={xenditConfig() ? { testMode: isTestMode(xenditConfig()) } : null} order={order} accounts={await loadPaymentAccounts()} firstName={customer.firstName} pickup={pickup} />;
+  return (
+    <>
+      {/* Xendit's webhook can land after the Customer is sent back: the receipt then appears without a reload. */}
+      <LiveOrders />
+      <OrderPlacedView onlinePayments={xenditConfig() ? { testMode: isTestMode(xenditConfig()) } : null} order={order} accounts={await loadPaymentAccounts()} firstName={customer.firstName} pickup={pickup} />
+    </>
+  );
 }
 
 export default function OrderPlacedPage({ params }: PageProps<"/checkout/placed/[id]">) {

@@ -2,7 +2,7 @@
 
 import { FEE_TO_FOLLOW_COPY } from "@/lib/orders/fee-to-follow-copy";
 import { FREE_DELIVERY_CONFIRMATION_NOTICE, qualifiesForFreeDelivery } from "@/lib/orders/free-delivery";
-import { ArrowRight, Check, MapPin, Package, Plus, Truck, Wallet } from "lucide-react";
+import { ArrowRight, Check, Loader2, MapPin, Package, Plus, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -39,13 +39,14 @@ import type { CustomerAddress } from "@/lib/customer/visitor";
 import type { Cart } from "@/lib/orders/cart";
 import type { PaymentMethod } from "@/lib/orders/orders";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
+import { PAY_FIRST_NEEDS_QUOTE } from "@/lib/orders/pay-first";
 import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "@/lib/orders/payment-methods";
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
 const ONLINE_PREPAID = [
-  { method: "gcash", icon: Wallet, description: "Pay online with GCash through Xendit once the shop confirms your Order." },
-  { method: "maya", icon: Wallet, description: "Pay online with Maya through Xendit once the shop confirms your Order." },
-  { method: "bank-transfer", icon: Wallet, description: "Pay online by bank or card through Xendit once the shop confirms your Order." },
+  { method: "gcash", icon: Wallet, description: "Pay now with GCash on Xendit's secure page." },
+  { method: "maya", icon: Wallet, description: "Pay now with Maya on Xendit's secure page." },
+  { method: "bank-transfer", icon: Wallet, description: "Pay now by bank or card on Xendit's secure page." },
 ] as const;
 
 type QuoteState = { state: "idle" } | { state: "loading" } | { state: "ok"; priceInCentavos: number } | { state: "failed"; message: string };
@@ -62,6 +63,7 @@ export function CheckoutView({
   cart,
   addresses,
   seniorPwdDiscount = null,
+  seniorPwdPending = false,
   freeDeliveryThresholdInCentavos = null,
   availability = ALL_PAYMENT_METHODS_AVAILABLE,
   liveQuotes = false,
@@ -75,6 +77,8 @@ export function CheckoutView({
    * `label` is the rule ("5% off"), `discountInCentavos` is what it takes off one unit of the priciest item.
    */
   seniorPwdDiscount?: { label: string; discountInCentavos: number } | null;
+  /** The Customer's Senior/PWD ID is still waiting for a Manager: no discount yet, so an online Order is charged full price. */
+  seniorPwdPending?: boolean;
   /** The shop's current Free delivery threshold; null when it could not be read, so no promise is made. */
   freeDeliveryThresholdInCentavos?: number | null;
   /** Which payment methods the shop has on right now; an off method cannot be chosen. */
@@ -93,6 +97,8 @@ export function CheckoutView({
   const [chosenPayment, setPaymentMethod] = useState<PaymentMethod>("cash-on-delivery");
   // A method the shop switched off since the page opened falls back to Cash on Delivery.
   const paymentMethod: PaymentMethod = availability[chosenPayment] ? chosenPayment : "cash-on-delivery";
+  // Pay first: an online method skips the shop's confirmation and goes straight to Xendit.
+  const payFirst = onlinePayments && paymentMethod !== "cash-on-delivery";
   const [addressId, setAddressId] = useState<number | undefined>(
     addresses.find((address) => address.isDefault)?.id ?? addresses[0]?.id,
   );
@@ -127,13 +133,15 @@ export function CheckoutView({
     setMessage(undefined);
     startTransition(async () => {
       try {
-        const { orderId } = await placeOrder({
+        const { orderId, invoiceUrl } = await placeOrder({
           fulfillmentMethod,
           paymentMethod,
           addressId,
           ...(liveQuotes && pin ? { pin } : {}),
         });
-        router.push(`/checkout/placed/${orderId}`);
+        // Xendit's page is another site; the spinner stays until the browser leaves.
+        if (invoiceUrl) window.location.assign(invoiceUrl);
+        else router.push(`/checkout/placed/${orderId}`);
       } catch (error) {
         setConfirming(false);
         setMessage(error instanceof Error ? error.message : "We couldn't place your Order. Please try again.");
@@ -143,9 +151,14 @@ export function CheckoutView({
 
   const selectedAddress = addresses.find((address) => address.id === addressId);
   const deliveryBlocked = fulfillmentMethod === "delivery" && (!addressId || (liveQuotes && (!pin || quote.state === "loading")));
+  // Paying first needs the final total now: without a fee, only Cash on Delivery can go ahead.
+  const payBlocked = payFirst && feeUnknown;
   const feeNotice = quotedFee !== null
-    ? "Live Lalamove fee for your pin. The shop confirms your Order before anything is charged."
-    : freeDelivery ? FREE_DELIVERY_CONFIRMATION_NOTICE : quote.state === "failed" ? quote.message : FEE_TO_FOLLOW_COPY;
+    ? payFirst ? "Live Lalamove fee for your pin." : "Live Lalamove fee for your pin. The shop confirms your Order before anything is charged."
+    : freeDelivery ? (payFirst ? "Free delivery on this Order." : FREE_DELIVERY_CONFIRMATION_NOTICE)
+    : payBlocked && pin && quote.state !== "loading" ? PAY_FIRST_NEEDS_QUOTE
+    : quote.state === "failed" ? quote.message : FEE_TO_FOLLOW_COPY;
+  const submitLabel = payFirst ? `Pay ${feeUnknown ? "" : formatPeso(total)}`.trim() : "Place order";
   const feeText = freeDelivery ? "Delivery: Free"
     : quotedFee !== null ? formatPeso(quotedFee)
     : quote.state === "loading" ? "Getting a quote…"
@@ -211,7 +224,9 @@ export function CheckoutView({
                 value="cash-on-delivery"
               />
             </fieldset>
-            {paymentMethod !== "cash-on-delivery" ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pending-confirmation-note">{onlinePayments ? "Your Order will show Pending Confirmation. Once the shop confirms it, a Pay now button takes you to Xendit's secure page." : "Your Order will show Pending Confirmation. Once the shop confirms it, we show where to pay."}</p> : null}
+            {payFirst ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pay-first-note">You&apos;ll go to Xendit&apos;s secure page to pay. Once paid, your Order goes straight to the shop and we email your receipt.</p> : null}
+            {paymentMethod !== "cash-on-delivery" && !onlinePayments ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pending-confirmation-note">Your Order will show Pending Confirmation. Once the shop confirms it, we show where to pay.</p> : null}
+            {payFirst && seniorPwdPending ? <p className="text-sm tracking-[0.35px] text-warning" data-testid="senior-pwd-pending-note">Your Senior/PWD ID is still being checked, so this Order is charged full price. The discount applies to Orders placed after it is approved.</p> : null}
           </Panel>
         </div>
         <aside
@@ -261,25 +276,25 @@ export function CheckoutView({
           {message && <p role="alert" className="text-sm font-medium text-warning">{message}</p>}
           <Button
             className="w-full"
-            disabled={isPending || cart.lines.some((line) => !line.available) || deliveryBlocked}
+            disabled={isPending || cart.lines.some((line) => !line.available) || deliveryBlocked || payBlocked}
             onClick={() => setConfirming(true)}
             size="pill-lg"
             type="button"
             variant="pill"
           >
-            Place order
+            {submitLabel}
             <ArrowRight aria-hidden className="size-5" />
           </Button>
           <Button asChild variant="link" size="link-sm" className="self-start">
             <Link href="/cart">Edit cart</Link>
           </Button>
-          <p className="text-xs tracking-wide text-muted">You can cancel your order until the shop confirms it.</p>
+          <p className="text-xs tracking-wide text-muted">{payFirst ? "Paid Orders are cancelled through Customer Support." : "You can cancel your order until the shop confirms it."}</p>
         </aside>
       </div>
       <Dialog open={confirming} onOpenChange={(open) => { if (!isPending) setConfirming(open); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogTitle className="font-serif text-3xl leading-tight text-primary">Confirm your order</DialogTitle>
-          <DialogDescription className="mt-2 text-body">Please check everything below, then confirm to place your order.</DialogDescription>
+          <DialogTitle className="font-serif text-3xl leading-tight text-primary">{payFirst ? "Check and pay" : "Confirm your order"}</DialogTitle>
+          <DialogDescription className="mt-2 text-body">{payFirst ? "Please check everything below, then pay on Xendit's secure page." : "Please check everything below, then confirm to place your order."}</DialogDescription>
           <ul className="mt-6 flex flex-col gap-4">
             {cart.lines.map((line) => (
               <li key={line.id} className="flex items-center gap-4 tracking-wide">
@@ -327,8 +342,9 @@ export function CheckoutView({
             <Button type="button" variant="pill-outline" size="pill-sm" disabled={isPending} onClick={() => setConfirming(false)}>
               Back to edit
             </Button>
-            <Button type="button" variant="pill" size="pill-sm" disabled={isPending} onClick={submitOrder}>
-              {isPending ? "Placing Order…" : "Confirm order"}
+            <Button type="button" variant="pill" size="pill-sm" disabled={isPending || payBlocked} onClick={submitOrder}>
+              {isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+              {isPending ? (payFirst ? "Opening Xendit…" : "Placing Order…") : payFirst ? submitLabel : "Confirm order"}
             </Button>
           </div>
         </DialogContent>

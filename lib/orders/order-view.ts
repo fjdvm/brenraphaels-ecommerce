@@ -110,3 +110,15 @@ export function paymentDeadline(order: Pick<Order, "createdAt" | "confirmedAt" |
 export function orderTotalInCentavos(order: Pick<Order, "subtotalInCentavos" | "deliveryFeeInCentavos">) {
   return order.subtotalInCentavos + (order.deliveryFeeInCentavos ?? 0);
 }
+
+/** What the Customer pays: the saved total once the amounts are final, the Senior/PWD discount included. */
+export function orderAmountPaidInCentavos(order: Pick<Order, "subtotalInCentavos" | "deliveryFeeInCentavos" | "approvedDiscountInCentavos" | "totalInCentavos">) {
+  return order.totalInCentavos ?? order.subtotalInCentavos - (order.approvedDiscountInCentavos ?? 0) + (order.deliveryFeeInCentavos ?? 0);
+}
+
+/** Xendit's channel code as a Customer reads it. */
+export function paymentChannelLabel(channel: string | null | undefined): string {
+  if (!channel) return "Online payment";
+  const known: Record<string, string> = { GCASH: "GCash", PAYMAYA: "Maya", MAYA: "Maya", GRABPAY: "GrabPay", SHOPEEPAY: "ShopeePay", CREDIT_CARD: "Card" };
+  return known[channel.toUpperCase()] ?? channel.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}

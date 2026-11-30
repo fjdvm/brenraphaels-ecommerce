@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { orders, orderXenditInvoices } from "@/lib/db/schema";
+import { customerNotifications, orders, orderXenditInvoices } from "@/lib/db/schema";
 import { orderIdFromExternalId, type XenditClient, type XenditInvoice } from "@/lib/payments/xendit";
 
 import { paymentDeadlineOf } from "./payment-deadline";
@@ -19,7 +19,7 @@ export class OnlinePaymentError extends Error {
   }
 }
 
-/** What the Customer owes: the total Staff confirmed, never a figure from the browser. */
+/** What the Customer owes: the total fixed at checkout (or by Staff, for older Orders), never a figure from the browser. */
 export function amountDue(order: Pick<typeof orders.$inferSelect, "totalInCentavos" | "subtotalInCentavos" | "approvedDiscountInCentavos" | "deliveryFeeInCentavos">) {
   return order.totalInCentavos ?? order.subtotalInCentavos - (order.approvedDiscountInCentavos ?? 0) + (order.deliveryFeeInCentavos ?? 0);
 }
@@ -118,6 +118,12 @@ export async function applyXenditInvoice(db: Db, invoice: XenditInvoice): Promis
     await transaction.update(orders).set({
       status: "paid", paidById: XENDIT_PAYER.id, paidByName: XENDIT_PAYER.name, paidAt: invoice.paidAt ?? new Date(),
     }).where(eq(orders.id, orderId));
+    await transaction.insert(customerNotifications).values({
+      idempotencyKey: `order.payment-received:${orderId}`, orderId, customerId: order.customerId,
+      type: "order.payment-received", title: `Payment received for Order #${orderId}`,
+      body: "Thank you! Your payment went through and the shop is preparing your Order. Your receipt is in your email.",
+      link: `/checkout/placed/${orderId}`,
+    }).onConflictDoNothing();
     return { kind: "paid", orderId } as const;
   });
 }

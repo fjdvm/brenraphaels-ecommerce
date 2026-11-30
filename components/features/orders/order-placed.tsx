@@ -8,7 +8,7 @@ import type { OnlinePayments } from "@/components/features/orders/orders-browser
 import { Button } from "@/components/ui/button";
 import { formatPeso } from "@/lib/catalog/currency";
 import { FREE_DELIVERY_CONFIRMATION_NOTICE } from "@/lib/orders/free-delivery";
-import { formatPlacedAt, needsPayment, orderTotalInCentavos, paymentDeadline } from "@/lib/orders/order-view";
+import { formatPlacedAt, needsPayment, orderAmountPaidInCentavos, paymentChannelLabel, paymentDeadline } from "@/lib/orders/order-view";
 import type { Order } from "@/lib/orders/orders";
 import { isPrepaid } from "@/lib/orders/payment-methods";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
@@ -25,7 +25,11 @@ const STEPS = [
 export function OrderPlacedView({ order, accounts, firstName, pickup = null, onlinePayments = null }: { order: Order; accounts: PaymentAccountOption[]; firstName?: string; pickup?: PickupInstructions | null; onlinePayments?: OnlinePayments }) {
   const label = PAYMENT_LABELS[order.paymentMethod];
   const prepaid = isPrepaid(order.paymentMethod);
-  const total = orderTotalInCentavos(order);
+  const total = orderAmountPaidInCentavos(order);
+  const discount = order.approvedDiscountInCentavos ?? 0;
+  // Pay first: an online Order paid through Xendit, or waiting for that payment.
+  const online = prepaid && onlinePayments !== null && order.status !== "placed";
+  const paidOnline = order.onlinePayment ?? null;
   const reminder = order.fulfillmentMethod === "pickup" ? pickupReminder(order) : null;
   const freeDelivery = order.fulfillmentMethod === "delivery" && order.freeDelivery === true;
   const feePending = order.fulfillmentMethod === "delivery" && order.deliveryFeeInCentavos === null && !freeDelivery;
@@ -34,15 +38,31 @@ export function OrderPlacedView({ order, accounts, firstName, pickup = null, onl
     <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 pb-20 pt-12 sm:px-10">
       <div className="flex flex-col items-center gap-3 text-center">
         <span className="flex size-[72px] items-center justify-center rounded-full bg-success-soft"><Check aria-hidden className="size-8 text-success" /></span>
-        <h1 className="font-serif text-[40px] leading-[1.2] text-primary sm:text-[54px]">Thank you{firstName ? `, ${firstName}` : ""}!</h1>
+        <h1 className="font-serif text-[40px] leading-[1.2] text-primary sm:text-[54px]">{online && !paidOnline ? "Almost done" : "Thank you"}{firstName ? `, ${firstName}` : ""}!</h1>
         <p className="text-base tracking-[0.35px] text-body">
-          Order #{order.id} is placed.{prepaid ? ` We will confirm it before you pay.` : ` You'll pay with ${label}.`}
+          {paidOnline
+            ? `We received your payment for Order #${order.id}. The shop is preparing it now, and your receipt is in your email.`
+            : online
+              ? `Order #${order.id} is waiting for your payment.`
+              : `Order #${order.id} is placed.${prepaid ? " We will confirm it before you pay." : ` You'll pay with ${label}.`}`}
         </p>
       </div>
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <section aria-labelledby="pay-heading" className="flex flex-1 flex-col gap-5 border border-line bg-white p-6 sm:px-11 sm:py-10">
-          <h2 className="font-serif text-[28px] leading-tight text-primary" id="pay-heading">{prepaid ? (order.status === "placed" ? `${label} · Pending Confirmation` : `Pay with ${label}`) : label}</h2>
-          {prepaid ? (
+          <h2 className="font-serif text-[28px] leading-tight text-primary" id="pay-heading">{paidOnline ? "Receipt" : prepaid ? (order.status === "placed" ? `${label} · Pending Confirmation` : `Pay with ${label}`) : label}</h2>
+          {paidOnline ? (
+            <dl className="flex flex-col gap-3 text-sm tracking-[0.35px]" data-testid="payment-receipt">
+              <div className="flex justify-between gap-4"><dt className="text-muted">Amount paid</dt><dd className="font-serif text-lg text-primary">{formatPeso(paidOnline.amountInCentavos)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted">Paid with</dt><dd className="text-ink">{paymentChannelLabel(paidOnline.channel)} via Xendit</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted">Paid on</dt><dd className="text-ink">{formatPlacedAt(paidOnline.paidAt)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted">Xendit reference</dt><dd className="break-all text-right text-ink">{paidOnline.invoiceId}</dd></div>
+            </dl>
+          ) : online && needsPayment(order) ? (
+            <p className="border border-line bg-surface-soft p-4 text-sm tracking-[0.35px] text-body" data-testid="payment-not-completed">
+              <span className="font-medium text-ink">Payment not completed yet. </span>If you just paid, this page updates once Xendit confirms it. Otherwise, pay before {formatPlacedAt(paymentDeadline(order))} or the Order is cancelled.
+            </p>
+          ) : null}
+          {paidOnline ? null : prepaid ? (
             <>
               {order.status === "placed" ? (
                 <p className="border border-line bg-surface-soft p-4 text-sm tracking-[0.35px] text-body" data-testid="pending-confirmation">
@@ -87,7 +107,7 @@ export function OrderPlacedView({ order, accounts, firstName, pickup = null, onl
               {reminder ? <p className="font-medium text-ink">{reminder}</p> : null}
             </section>
           ) : null}
-          <Button asChild className="self-start" variant="link"><Link href="/profile/orders">{prepaid ? "Pay later in My orders" : "View my orders"}</Link></Button>
+          <Button asChild className="self-start" variant="link"><Link href="/profile/orders">{prepaid && needsPayment(order) ? "Pay later in My orders" : "View my orders"}</Link></Button>
         </section>
         <aside aria-labelledby="placed-summary" className="flex w-full flex-col gap-4 border border-line bg-white p-8 lg:w-[460px] lg:shrink-0">
           <h2 className="font-serif text-[22px] leading-tight text-primary" id="placed-summary">Order #{order.id}</h2>
@@ -100,10 +120,11 @@ export function OrderPlacedView({ order, accounts, firstName, pickup = null, onl
             ))}
           </ul>
           <dl className="flex flex-col gap-3 border-t border-line pt-3 text-sm tracking-[0.35px]">
+            {discount > 0 ? <div className="flex justify-between"><dt className="text-muted">Senior/PWD discount</dt><dd className="text-success">−{formatPeso(discount)}</dd></div> : null}
             <div className="flex justify-between"><dt className="text-muted">{order.fulfillmentMethod === "pickup" ? "Pickup" : "Delivery"}</dt><dd className="text-ink">{order.fulfillmentMethod === "pickup" ? "Free" : freeDelivery ? "Delivery: Free" : feePending ? (typeof order.lalamoveQuoteInCentavos === "number" ? `${formatPeso(order.lalamoveQuoteInCentavos)} (Lalamove quote)` : "Fee to follow") : formatPeso(order.deliveryFeeInCentavos ?? 0)}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted">Payment</dt><dd className="text-ink">{label}{prepaid ? (order.paymentProof ? " · reference sent" : " · waiting for reference") : ""}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted">Payment</dt><dd className="text-ink">{label}{online ? (paidOnline || order.paidAt ? " · paid" : " · not paid yet") : prepaid ? (order.paymentProof ? " · reference sent" : " · waiting for reference") : ""}</dd></div>
             {freeDelivery && order.status === "placed" ? <p className="text-xs text-warning">{FREE_DELIVERY_CONFIRMATION_NOTICE}</p> : null}
-            <div className="flex justify-between border-t border-line pt-3"><dt className="text-muted">Total</dt><dd className="font-serif text-lg text-primary">{feePending ? (typeof order.lalamoveQuoteInCentavos === "number" ? formatPeso(total + order.lalamoveQuoteInCentavos) : `${formatPeso(total)} + delivery`) : formatPeso(total)}</dd></div>
+            <div className="flex justify-between border-t border-line pt-3"><dt className="text-muted">{paidOnline ? "Total paid" : "Total"}</dt><dd className="font-serif text-lg text-primary">{feePending ? (typeof order.lalamoveQuoteInCentavos === "number" ? formatPeso(total + order.lalamoveQuoteInCentavos) : `${formatPeso(total)} + delivery`) : formatPeso(total)}</dd></div>
           </dl>
         </aside>
       </div>

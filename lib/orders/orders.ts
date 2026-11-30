@@ -8,13 +8,14 @@ import { qualifiesForFreeDelivery } from "./free-delivery";
 import { loadFreeDeliveryThreshold } from "./free-delivery-threshold";
 import { loadPaymentWindowHours } from "./payment-window";
 import { paymentDeadlinePassed } from "./payment-deadline";
+import { PAY_FIRST_NEEDS_QUOTE } from "./pay-first";
 import { formatPlacedAt } from "./order-view";
 import { gatewayShopStock, type ShopStock } from "./stock";
 import { gatewayProductImages, productThumbnail, type ProductImageFiles, type ProductImageReference } from "../catalog/product-images";
 import { and, asc, desc, eq, gte, inArray, isNull, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { seniorPwdVerifications, orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, managerReviews, productImages, products, stockOutbox } from "../db/schema";
+import { seniorPwdVerifications, orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, managerReviews, productImages, products, stockOutbox } from "../db/schema";
 import { courierBooking, type CourierBooking } from "../validators/courier";
 import { referenceProblem } from "./payment-proof";
 import { fileIdField } from "../validators/file-id";
@@ -119,6 +120,8 @@ export type Order = {
   paidById: string | null;
   paidByName: string | null;
   paidAt: Date | null;
+  /** The Xendit payment that paid the Order, for its receipt; null unless Xendit marked it paid. */
+  onlinePayment?: { invoiceId: string; channel: string | null; paidAt: Date; amountInCentavos: number } | null;
   /** File id of the Delivery photo; null before delivery, for legacy Orders, or after retention removes it. */
   deliveryPhotoFileId: string | null;
   deliveryPhotoRemovedAt: Date | null;
@@ -151,6 +154,11 @@ export type PlaceOrderInput = {
   pin?: { lat: number; lng: number };
   /** The live Lalamove fee the server quoted for that pin at checkout. Absent when Lalamove could not quote. */
   lalamoveQuoteInCentavos?: number;
+  /**
+   * Pay first: an online (Xendit) Order skips Staff confirmation. Its fee, discount and total are fixed at placement,
+   * so the Customer goes straight to Xendit. It needs a live Lalamove quote unless delivery is free.
+   */
+  payFirst?: boolean;
 };
 
 export type SubmitPaymentProofInput = {
@@ -275,11 +283,11 @@ export async function placeOrderAndNotify(
   return order;
 }
 
-function paymentNeededNotification(order: typeof orders.$inferSelect) {
+function paymentNeededNotification(order: typeof orders.$inferSelect, online = false) {
   return {
     idempotencyKey: `order.payment-needed:${order.id}`, orderId: order.id, customerId: order.customerId,
     type: "order.payment-needed", title: `Payment needed for Order #${order.id}`,
-    body: "Please submit your payment reference number to continue your Order.",
+    body: online ? "Pay for your Order through Xendit to send it to the shop." : "Please submit your payment reference number to continue your Order.",
     link: `/profile/orders?order=${order.id}`,
   };
 }
@@ -333,6 +341,14 @@ export function createOrderStore<
     return address ?? null;
   }
 
+  async function onlinePaymentOf(orderId: number): Promise<Order["onlinePayment"]> {
+    const [paid] = await db.select().from(orderXenditInvoices)
+      .where(and(eq(orderXenditInvoices.orderId, orderId), inArray(orderXenditInvoices.status, ["PAID", "SETTLED"])))
+      .orderBy(desc(orderXenditInvoices.paidAt)).limit(1);
+    if (!paid?.paidAt) return null;
+    return { invoiceId: paid.id, channel: paid.paymentChannel, paidAt: paid.paidAt, amountInCentavos: paid.paidAmountInCentavos ?? paid.amountInCentavos };
+  }
+
   async function toOrder(row: typeof orders.$inferSelect, lines: OrderLine[]): Promise<Order> {
     let paymentProofRejection: Order["paymentProofRejection"] = null;
     if (row.paymentProofRejectedAt) {
@@ -372,6 +388,7 @@ export function createOrderStore<
       paidById: row.paidById,
       paidByName: row.paidByName,
       paidAt: row.paidAt,
+      onlinePayment: row.paidById === "xendit" ? await onlinePaymentOf(row.id) : null,
       deliveryPhotoFileId: row.deliveryPhotoFileId,
       deliveryPhotoRemovedAt: row.deliveryPhotoRemovedAt,
       codCollected: row.codCollectedAmountInCentavos !== null && row.codCollectedAt ? { amountInCentavos: row.codCollectedAmountInCentavos, at: row.codCollectedAt } : null,
@@ -1110,6 +1127,8 @@ export function createOrderStore<
     const threshold = input.fulfillmentMethod === "delivery" ? await readThreshold().catch(() => null) : null;
     // The Senior/PWD rule is read once, here, and each Order keeps the one it was placed under.
     const discountRule = await readDiscountRule();
+    const payFirst = input.payFirst === true && input.fulfillmentMethod === "delivery" && isPrepaid(input.paymentMethod);
+    const paymentWindowHours = payFirst ? await readPaymentWindowHours() : 0;
     const attemptId = await reservations.begin(customerId, checked);
     try {
     return await db.transaction(async (transaction) => {
@@ -1158,9 +1177,10 @@ export function createOrderStore<
 
       // Free delivery is judged once, on the subtotal after discounts, and saved with the threshold.
       const freeDelivery = threshold !== null && qualifiesForFreeDelivery(cart.subtotalInCentavos - (seniorPwdDiscountInCentavos ?? 0), threshold);
+      if (payFirst && !freeDelivery && input.lalamoveQuoteInCentavos === undefined) throw new Error(PAY_FIRST_NEEDS_QUOTE);
 
       await createStockReservations(transaction, stock).reserve(attemptId, cart);
-      const [order] = await transaction
+      const [placed] = await transaction
         .insert(orders)
         .values({
           customerId,
@@ -1179,6 +1199,25 @@ export function createOrderStore<
           freeDeliveryThresholdInCentavos: threshold,
         })
         .returning();
+      // Pay first: the final amounts are fixed now, exactly as Staff confirmation would fix them, and the payment window
+      // starts. The weekly Senior/PWD cap is checked under the ID's lock so two Orders from one ID cannot both pass it.
+      let order = placed;
+      if (payFirst) {
+        const now = new Date();
+        await lockSeniorPwdId(transaction, placed);
+        const quote = await seniorPwdQuote(transaction, placed, now);
+        const fee = freeDelivery ? 0 : input.lalamoveQuoteInCentavos ?? 0;
+        [order] = await transaction.update(orders).set({
+          status: "confirmed",
+          deliveryFeeInCentavos: fee,
+          approvedDiscountInCentavos: quote.discountInCentavos,
+          totalInCentavos: placed.subtotalInCentavos - quote.discountInCentavos + fee,
+          ...(placed.seniorPwdVerificationId !== null
+            ? { seniorPwdAllowanceUsedInCentavos: quote.allowanceUsedInCentavos, seniorPwdReductionReason: quote.reason } : {}),
+          confirmedAt: now,
+          paymentDeadlineAt: new Date(now.getTime() + paymentWindowHours * 3_600_000),
+        }).where(eq(orders.id, placed.id)).returning();
+      }
 
       const insertedLines = await transaction.insert(orderLines).values(cart.lines.map((line) => ({
         orderId: order.id,
@@ -1197,7 +1236,7 @@ export function createOrderStore<
       // Only submitted lines are consumed; additions in another tab remain in the Cart.
       await transaction.delete(cartLines).where(inArray(cartLines.id, cart.lines.map(line => line.id)));
       if (order.status === "confirmed" && isPrepaid(order.paymentMethod)) {
-        await transaction.insert(customerNotifications).values(paymentNeededNotification(order));
+        await transaction.insert(customerNotifications).values(paymentNeededNotification(order, payFirst));
       }
 
       // Built from the Cart lines already in hand, not re-queried: `linesForOrder`
@@ -1211,6 +1250,10 @@ export function createOrderStore<
         subtotalInCentavos: order.subtotalInCentavos,
         deliveryFeeInCentavos: order.deliveryFeeInCentavos,
         lalamoveQuoteInCentavos: order.lalamoveQuoteInCentavos,
+        approvedDiscountInCentavos: order.approvedDiscountInCentavos,
+        totalInCentavos: order.totalInCentavos,
+        confirmedAt: order.confirmedAt,
+        paymentDeadlineAt: order.paymentDeadlineAt,
         freeDelivery: order.freeDelivery,
         freeDeliveryThresholdInCentavos: order.freeDeliveryThresholdInCentavos,
         createdAt: order.createdAt,

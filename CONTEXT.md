@@ -51,7 +51,7 @@ A Customer's request to buy one or more Sizes, placed against one fulfillment me
 _Avoid_: Purchase, transaction
 
 **Order status**:
-Where an Order is in its lifecycle: `placed`, `confirmed` (Delivery fee quoted, Pickup Orders skip straight here), `awaiting payment` and `paid` (GCash Orders only; Cash on Delivery Orders skip both), `preparing`, `dispatched`, `delivered`, `received` (the Customer confirms they have it, ending their right to request a Return), or `cancelled`. A Customer may ask to cancel their own Order, with a reason, while it is `placed`, `confirmed` or `awaiting payment`: it is a Cancellation request that Staff or a Manager approve or decline, and the Order is frozen and unchanged until they do; once it is paid they ask Staff, who refund. Staff reject a `placed` Order with a reason, which cancels it; the Customer is emailed "We couldn't accept your Order" with the reason ("Your Order was cancelled" when Staff cancel a confirmed one, saying a refund will follow if it was paid). The confirmation email ("Pay your Order") lists every active Payment account with its number and QR (the QR attached inside the email, since signed links expire), asks for the Order number in the transfer note, and has Cancel order and Pay order buttons that open the Customer's Orders page (`/profile/orders?order=ID&action=cancel|pay`). Staff can cancel an Order up to `preparing`; a `dispatched` Order cannot be cancelled yet.
+Where an Order is in its lifecycle: `placed`, `confirmed` (Delivery fee quoted, Pickup Orders skip straight here; an online Order paid through Xendit is placed straight into `confirmed` with its final amounts and waits only for payment, see ADR-0011), `awaiting payment` and `paid` (GCash Orders only; Cash on Delivery Orders skip both), `preparing`, `dispatched`, `delivered`, `received` (the Customer confirms they have it, ending their right to request a Return), or `cancelled`. A Customer may ask to cancel their own Order, with a reason, while it is `placed`, `confirmed` or `awaiting payment`: it is a Cancellation request that Staff or a Manager approve or decline, and the Order is frozen and unchanged until they do; once it is paid they ask Staff, who refund. Staff reject a `placed` Order with a reason, which cancels it; the Customer is emailed "We couldn't accept your Order" with the reason ("Your Order was cancelled" when Staff cancel a confirmed one, saying a refund will follow if it was paid). The confirmation email ("Pay your Order") lists every active Payment account with its number and QR (the QR attached inside the email, since signed links expire), asks for the Order number in the transfer note, and has Cancel order and Pay order buttons that open the Customer's Orders page (`/profile/orders?order=ID&action=cancel|pay`). Staff can cancel an Order up to `preparing`; a `dispatched` Order cannot be cancelled yet.
 _Avoid_: Order state, fulfillment status
 
 **Cancellation request**:
@@ -75,11 +75,11 @@ How a Customer's Order reaches them: Pickup (from the store, no fee) or Delivery
 _Avoid_: Shipping method
 
 **Delivery fee**:
-The courier cost of a Delivery Order, decided by staff by hand (not calculated by this app) after the Order is `placed`, and written onto the Order when it moves to `confirmed`. A Pickup Order has no Delivery fee.
+The courier cost of a Delivery Order. When Lalamove is set up it is the live quote for the Customer's pin (ADR-0010): an online Order saves it as its fee at placement (ADR-0011), and Staff confirm a Cash on Delivery Order with it. Otherwise Staff quote it by hand after the Order is `placed` (ADR-0004) and it is written onto the Order when it moves to `confirmed`. A Pickup Order has no Delivery fee.
 _Avoid_: Shipping fee, quote
 
 **Payment method**:
-How a Customer will pay for an Order: Cash on Delivery, settled in cash when the Order arrives, or GCash, which requires a Payment proof.
+How a Customer will pay for an Order: Cash on Delivery, settled in cash when the Order arrives and confirmed by the shop first; or GCash, Maya or bank transfer, paid online through Xendit at checkout with no Staff confirmation (pay first, ADR-0011). Without Xendit the prepaid methods fall back to a Payment proof.
 _Avoid_: Payment type
 
 **Payment proof**:
