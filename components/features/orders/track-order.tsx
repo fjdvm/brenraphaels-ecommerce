@@ -2,9 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useTrackedTransition } from "@/hooks/use-loading-bar";
-import { ArrowLeft, ArrowRight, Check, ExternalLink, Loader2, Phone, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ExternalLink, Phone } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { formatPeso } from "@/lib/catalog/currency";
@@ -16,9 +14,6 @@ const RouteMap = dynamic(() => import("./route-map").then((module) => module.Rou
   ssr: false,
   loading: () => <div aria-hidden className="h-[420px] w-full animate-pulse border border-line bg-lavender-soft lg:h-[calc(100dvh-300px)] lg:min-h-[480px]" />,
 });
-
-/** Lalamove statuses after which the booking is over: nothing left to refresh. */
-const ENDED = new Set(["COMPLETED", "CANCELED", "CANCELLED", "REJECTED", "EXPIRED"]);
 
 /** The plain link back to the Delivery list, above the page heading. */
 export function BackToDeliveries() {
@@ -49,18 +44,15 @@ const km = (meters: number | null) => meters === null ? null : `${(meters / 1000
 const minutes = (seconds: number | null) => seconds === null ? null : `about ${Math.max(1, Math.round(seconds / 60))} min`;
 
 /**
- * Track Order (owner's decision, 2026-12-01, fjdvm/epic-crms#842): the shop's own map with the road route, beside everything
- * about the delivery: status and timeline, the rider (name, photo, plate, Call rider), the Order, and the proof of delivery.
- * Refresh reads Lalamove again; the live Orders socket refreshes the page when the Order changes. Nothing refreshes on a timer.
+ * Track Order (owner's decisions, 2026-12-01 and 2026-12-02, fjdvm/epic-crms#842): while a Lalamove booking is under way the
+ * map is Lalamove's own live page, the only real-time rider position (Lalamove pushes none to us); otherwise it is the
+ * shop's map with the road route. Beside it: status and timeline, the rider (name, photo, plate, Call rider), the Order,
+ * and the proof of delivery. The live Orders socket refreshes the page when the Order changes; nothing refreshes on a timer.
  */
 export function TrackOrder({ delivery }: { delivery: CustomerDelivery }) {
-  const router = useRouter();
-  const [refreshing, startRefresh] = useTrackedTransition();
   const delivered = isDelivered(delivery);
   const rider = delivery.rider;
   const riderAt = rider?.location ? { lat: rider.location.lat, lng: rider.location.lng } : null;
-  // Lalamove pushes no rider position, so Refresh asks for it; only while a live Lalamove booking is still running.
-  const canRefresh = !delivered && delivery.courier === "Lalamove" && !(delivery.courierStatus && ENDED.has(delivery.courierStatus));
   const eta = !delivered && delivery.route && !delivery.route.approximate ? minutes(delivery.route.durationSeconds) : null;
 
   return (
@@ -68,11 +60,6 @@ export function TrackOrder({ delivery }: { delivery: CustomerDelivery }) {
       <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <span className="border border-line bg-white px-3 py-2 text-sm text-ink">{delivery.courier}</span>
-          {canRefresh ? (
-            <Button size="pill-sm" variant="pill-outline" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
-              {refreshing ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <RefreshCw aria-hidden className="size-4" />} Refresh
-            </Button>
-          ) : null}
           {delivered ? (
             <Button asChild size="pill-sm" variant="pill">
               <Link href={orderHref(delivery.id)}>Go to order <ArrowRight aria-hidden className="size-4" /></Link>
@@ -83,11 +70,21 @@ export function TrackOrder({ delivery }: { delivery: CustomerDelivery }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-2">
-          <RouteMap shop={delivery.shop} dropOff={delivery.dropOff} rider={riderAt} route={delivery.route} title={`Map of the delivery for Order #${delivery.id}`} />
+          {delivery.liveMapUrl ? (
+            <iframe
+              className="h-[420px] w-full border border-line bg-white lg:h-[calc(100dvh-300px)] lg:min-h-[480px]"
+              referrerPolicy="no-referrer"
+              sandbox="allow-scripts allow-same-origin allow-popups"
+              src={delivery.liveMapUrl}
+              title={`Live delivery map for Order #${delivery.id}`}
+            />
+          ) : (
+            <RouteMap shop={delivery.shop} dropOff={delivery.dropOff} rider={riderAt} route={delivery.route} title={`Map of the delivery for Order #${delivery.id}`} />
+          )}
           <p className="text-xs text-muted">
-            {delivery.route?.approximate ? "Approximate route (straight lines). " : ""}
-            {rider?.location?.updatedAt ? `Rider's position as of ${time(rider.location.updatedAt)}. ` : ""}
-            {!delivery.live && delivery.courier === "Lalamove" ? "Live details are unavailable right now; showing what we last saved. " : ""}
+            {delivery.liveMapUrl ? "Live map from Lalamove; it may stop updating after delivery. " : ""}
+            {!delivery.liveMapUrl && delivery.route?.approximate ? "Approximate route (straight lines). " : ""}
+            {!delivery.liveMapUrl && rider?.location?.updatedAt ? `Rider's last position as of ${time(rider.location.updatedAt)}. ` : ""}
             <a className="inline-flex items-center gap-1 text-primary underline underline-offset-4" href={delivery.trackingUrl} rel="noopener noreferrer" target="_blank">
               Open in {delivery.courier} <ExternalLink aria-hidden className="size-3" />
             </a>

@@ -5,7 +5,7 @@ import { createLalamoveClient, lalamoveConfig, type LalamoveClient } from "../co
 import { roadRoute, straightRoute, type RoadRoute, type RoutePoint } from "../couriers/route";
 import { orderDeliveryAddresses, orderLines, orders } from "../db/schema";
 import { storeLocation } from "../site/store-info";
-import { createDeliveryReader, type Delivery } from "./deliveries";
+import { createDeliveryReader, embeddableTrackingUrl, type Delivery } from "./deliveries";
 import { lalamoveDetails } from "./lalamove-booking";
 
 /**
@@ -18,6 +18,12 @@ export type TimelineStep = { key: string; label: string; at: string | null; done
 export type CustomerDelivery = Delivery & {
   courierStatus: string | null;
   live: boolean;
+  /**
+   * Lalamove's own live tracking page, shown as the map while the booking is under way (owner's decision, 2026-12-02):
+   * Lalamove pushes no rider position, so its page is the real-time view and nothing of ours polls. Null for a manual
+   * booking, an ended booking, a delivered Order or a link that is not Lalamove's own https site; the road map shows then.
+   */
+  liveMapUrl: string | null;
   lines: { product: string; size: string; quantity: number; priceInCentavos: number }[];
   subtotalInCentavos: number;
   deliveryFeeInCentavos: number | null;
@@ -38,6 +44,7 @@ export type CustomerDelivery = Delivery & {
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
 const PICKED_UP = new Set(["PICKED_UP", "COMPLETED"]);
+const ENDED = new Set(["COMPLETED", "CANCELED", "CANCELLED", "REJECTED", "EXPIRED"]);
 const iso = (value: Date | null | undefined) => value ? value.toISOString() : null;
 
 export async function customerDeliveryDetails(
@@ -82,6 +89,8 @@ export async function customerDeliveryDetails(
     ...delivery,
     courierStatus,
     live: booking?.live ?? false,
+    liveMapUrl: delivery.courier === "Lalamove" && delivery.status === "dispatched" && !(courierStatus && ENDED.has(courierStatus))
+      ? embeddableTrackingUrl(booking?.shareLink ?? delivery.trackingUrl) : null,
     lines: lines.map((line) => ({ product: line.productName, size: line.sizeLabel, quantity: line.quantity, priceInCentavos: line.priceInCentavos })),
     subtotalInCentavos: order.subtotalInCentavos,
     deliveryFeeInCentavos: order.deliveryFeeInCentavos,

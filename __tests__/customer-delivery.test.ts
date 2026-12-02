@@ -31,6 +31,14 @@ const lalamove = {
 } as unknown as LalamoveClient;
 
 describe("the Customer's delivery details (#842)", () => {
+  test("Lalamove's live page is offered only while the booking runs and the Order is not delivered", async () => {
+    const { db, order } = await fixture("Lalamove");
+    const ended = { ...lalamove, getOrder: async () => ({ ...(await lalamove.getOrder("LLM1")), status: "EXPIRED" }) } as LalamoveClient;
+    expect((await customerDeliveryDetails(db as never, "c1", order.id, { lalamove: ended, route: async () => null }))?.liveMapUrl).toBeNull();
+    await db.update(orders).set({ status: "delivered", deliveredAt: new Date() });
+    expect((await customerDeliveryDetails(db as never, "c1", order.id, { lalamove, route: async () => null }))?.liveMapUrl).toBeNull();
+  });
+
   test("only the Customer's own Order is returned", async () => {
     const { db, order } = await fixture("Grab");
     expect(await customerDeliveryDetails(db as never, "c2", order.id, { lalamove: null })).toBeNull();
@@ -42,7 +50,7 @@ describe("the Customer's delivery details (#842)", () => {
     const details = await customerDeliveryDetails(db as never, "c1", order.id, { lalamove, route });
     expect(route).toHaveBeenCalledWith([{ lat: 14.58, lng: 121.13 }, { lat: 14.6, lng: 121.1 }]);
     expect(details).toMatchObject({
-      courierStatus: "PICKED_UP", live: true,
+      courierStatus: "PICKED_UP", live: true, liveMapUrl: "https://share.lalamove.com/?PH1",
       rider: { name: "Juan Dela Cruz", plate: "ABC 1234", photo: "https://img.lalamove.com/r.jpg", location: { lat: 14.58, lng: 121.13 } },
       route: { approximate: false }, dropOff: { lat: 14.6, lng: 121.1 },
       lines: [{ product: "Ube Jam", size: "250g", quantity: 2, priceInCentavos: 25000 }], totalInCentavos: 59000, paid: true,
@@ -55,7 +63,7 @@ describe("the Customer's delivery details (#842)", () => {
     const { db, order } = await fixture("Grab");
     const route = vi.fn(async () => null);
     const details = await customerDeliveryDetails(db as never, "c1", order.id, { lalamove: null, route });
-    expect(details).toMatchObject({ courierStatus: null, live: false, rider: { name: "Ben", plate: "XYZ 9", phone: "09170000000", photo: null } });
+    expect(details).toMatchObject({ courierStatus: null, live: false, liveMapUrl: null, rider: { name: "Ben", plate: "XYZ 9", phone: "09170000000", photo: null } });
     expect(route).toHaveBeenCalledWith([expect.objectContaining({ lat: expect.any(Number) }), { lat: 14.6, lng: 121.1 }]);
   });
 });
