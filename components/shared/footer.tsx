@@ -35,7 +35,6 @@ const columns = [
   {
     title: "Customer care",
     links: [
-      { href: "/contact", label: "Contact us" },
       { href: "/support", label: "Support tickets" },
       { href: "/returns", label: "Returns & refunds" },
       { href: "/terms", label: "Terms" },

@@ -25,7 +25,7 @@ describe("the shared email template", () => {
     const html = renderEmailLayout(base);
     for (const icon of ["facebook", "instagram", "tiktok"]) expect(html).toContain(`https://shop.test/images/email/${icon}.png`);
     expect(html).toContain('href="https://shop.test/faq"');
-    expect(html).toContain('href="https://shop.test/contact"');
+    expect(html).toContain('href="https://shop.test/support"');
     expect(html).not.toContain("Unsubscribe");
   });
 

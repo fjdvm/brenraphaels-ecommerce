@@ -6,7 +6,7 @@ import { siteUrl } from "@/lib/site/site-url";
 
 export const dynamic = "force-dynamic";
 
-const pages = ["", "/products", "/about", "/journey", "/faq", "/contact", "/privacy"];
+const pages = ["", "/products", "/about", "/journey", "/faq", "/privacy"];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl();

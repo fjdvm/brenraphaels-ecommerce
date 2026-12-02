@@ -47,7 +47,6 @@ const links: NavItem[] = [
   { label: "About Us", children: aboutLinks },
   { href: "/faq", label: "FAQ" },
   { href: "/careers", label: "Careers", newTab: true },
-  { href: "/contact", label: "Contact" },
 ];
 
 /** The About Us menu: opens on hover (or click, for touch and keyboard), closes on Escape or a click away. */
