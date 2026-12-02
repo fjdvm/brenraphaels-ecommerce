@@ -219,6 +219,12 @@ export function CheckoutView({
                 value="cash-on-delivery"
               />
             </fieldset>
+            {paymentMethod === "cash-on-delivery" ? (
+              <div className="flex flex-col gap-3 border border-line bg-surface-soft p-4 text-sm tracking-[0.35px] text-body" data-testid="cod-note">
+                <p>We accept Cash on Delivery (COD) for orders ₱1,000 and below. For orders above ₱1,000, we require GCash payment.</p>
+                <p>Please prepare the exact amount for COD and ensure your contact details are correct, as our team may reach out for order confirmation before processing. Thank you!</p>
+              </div>
+            ) : null}
             {payFirst ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pay-first-note">You&apos;ll go to Xendit&apos;s secure page to pay. Once paid, your Order goes straight to the shop and we email your receipt.</p> : null}
             {paymentMethod !== "cash-on-delivery" && !onlinePayments ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pending-confirmation-note">Your Order will show Pending Confirmation. Once the shop confirms it, we show where to pay.</p> : null}
             {payFirst && seniorPwdPending ? <p className="text-sm tracking-[0.35px] text-warning" data-testid="senior-pwd-pending-note">Your Senior/PWD ID is still being checked, so this Order is charged full price. The discount applies to Orders placed after it is approved.</p> : null}
