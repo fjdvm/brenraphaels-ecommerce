@@ -18,7 +18,7 @@ import { neonVerificationAuth, getVisitorSession } from "@/lib/neon-auth/server"
 import { restoreReturningCustomer } from "@/lib/customer/returning-customer";
 import { createWelcomeEmailStore } from "@/lib/customer/sign-up";
 import { sendWelcomeBackEmail } from "@/lib/email/welcome-back-email";
-import { auditProfileEvent } from "@/lib/customer/profile-audit";
+import { auditProfileEvent } from "@/lib/customer/profile-audit-server";
 import { recordAccountAudit, recordCustomerAudit } from "@/lib/audit/record";
 
 export type ResendVerificationState = {

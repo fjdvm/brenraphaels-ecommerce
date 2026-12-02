@@ -21,7 +21,7 @@ import {
   updateCustomerAddress,
 } from "@/lib/customer/addresses";
 import { recordCustomerAudit } from "@/lib/audit/record";
-import { auditProfileEvent } from "@/lib/customer/profile-audit";
+import { auditProfileEvent } from "@/lib/customer/profile-audit-server";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import {

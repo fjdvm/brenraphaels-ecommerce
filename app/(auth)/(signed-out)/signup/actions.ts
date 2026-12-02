@@ -17,7 +17,7 @@ import {
 } from "@/lib/customer/sign-up";
 import { customerSignUpSchema, signUpFormValues } from "@/lib/customer/sign-up-schema";
 import { sendWelcomeEmail } from "@/lib/email/welcome-email";
-import { auditProfileEvent } from "@/lib/customer/profile-audit";
+import { auditProfileEvent } from "@/lib/customer/profile-audit-server";
 import {
   applicationProblem, idInUseMessage, parseSeniorPwdForm, submitSeniorPwdApplication, type SeniorPwdApplication,
 } from "@/lib/senior-pwd/application";

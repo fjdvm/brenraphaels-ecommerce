@@ -1,5 +1,4 @@
 import type { AuditEvent } from "../audit/gateway";
-import { customerIdentity, recordAudit } from "../audit/record";
 
 /** Names of the keys whose value differs. Only names are ever returned, never values. */
 export function changedFieldNames<T extends Record<string, unknown>>(
@@ -42,9 +41,3 @@ export async function recordProfileUpdated(
     console.error("Profile updated audit event failed", error);
   }
 }
-
-/** The durable path, with the Customer named by their real name rather than "Customer". */
-export const auditProfileEvent = async (event: AuditEvent) => {
-  const who = event.actor.type === "customer" ? await customerIdentity(event.actor.id) : event.actor;
-  await recordAudit({ ...event, actor: who, ...(event.subject?.type === "customer" ? { subject: who } : {}), target: event.target.type === "customer" ? who : event.target });
-};
