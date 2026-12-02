@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { ArrowLeft, ArrowRight, Check, ExternalLink, Loader2, Phone, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,7 @@ const minutes = (seconds: number | null) => seconds === null ? null : `about ${M
  */
 export function TrackOrder({ delivery }: { delivery: CustomerDelivery }) {
   const router = useRouter();
-  const [refreshing, startRefresh] = useTransition();
+  const [refreshing, startRefresh] = useTrackedTransition();
   const delivered = isDelivered(delivery);
   const rider = delivery.rider;
   const riderAt = rider?.location ? { lat: rider.location.lat, lng: rider.location.lng } : null;
