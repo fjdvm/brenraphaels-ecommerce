@@ -32,7 +32,14 @@ export function DeliveryMapSkeleton() {
         <Skeleton className="h-[38px] w-[200px] rounded-full" />
         <Skeleton className="h-[38px] w-[90px]" />
       </div>
-      <Skeleton className="h-[calc(100dvh-280px)] min-h-[420px]" />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <Skeleton className="h-[420px] lg:h-[calc(100dvh-300px)] lg:min-h-[480px]" />
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-[220px]" />
+          <Skeleton className="h-[96px]" />
+          <Skeleton className="h-[180px]" />
+        </div>
+      </div>
     </div>
   );
 }

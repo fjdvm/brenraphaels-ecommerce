@@ -11,6 +11,7 @@ import { courierBooking } from "@/lib/validators/courier";
 
 import { STORE_PICKUP_POINT, serviceTypeFor } from "./delivery-quote";
 import { LALAMOVE, orderTarget, queueAudit } from "../audit/record";
+import { roadRoute, routePoints, type RoadRoute, type RoutePoint } from "../couriers/route";
 
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
@@ -213,6 +214,8 @@ export type LalamoveDetails = {
   completedAt: string | null;
   /** False when Lalamove could not be reached: only what the shop saved is shown. */
   live: boolean;
+  /** The road route to draw (fjdvm/epic-crms#842); null when the stops have no coordinates. */
+  route: RoadRoute | null;
 };
 
 /**
@@ -220,7 +223,10 @@ export type LalamoveDetails = {
  * rider and their last position). Lalamove sends no location events, so CREOMS asks for this when a person opens or
  * refreshes the Delivery page. Null when the Order was never booked through the app.
  */
-export async function lalamoveDetails(db: Db, client: LalamoveClient | null, orderId: number): Promise<LalamoveDetails | null> {
+export async function lalamoveDetails(
+  db: Db, client: LalamoveClient | null, orderId: number,
+  options: { route: (points: RoutePoint[]) => Promise<RoadRoute | null> } = { route: roadRoute },
+): Promise<LalamoveDetails | null> {
   const [saved] = await db.select().from(orderLalamoveBookings)
     .where(eq(orderLalamoveBookings.orderId, orderId)).orderBy(desc(orderLalamoveBookings.createdAt)).limit(1);
   if (!saved) return null;
@@ -231,14 +237,17 @@ export async function lalamoveDetails(db: Db, client: LalamoveClient | null, ord
     rider: saved.driverName || saved.driverPlate || saved.driverPhone
       ? { name: saved.driverName, phone: saved.driverPhone, plate: saved.driverPlate, photo: null, location: null } : null,
     podImageUrl: saved.podImageUrl, bookedByName: saved.bookedByName, bookedAt: saved.createdAt.toISOString(),
-    updatedAt: saved.updatedAt.toISOString(), completedAt: saved.completedAt?.toISOString() ?? null, live: false,
+    updatedAt: saved.updatedAt.toISOString(), completedAt: saved.completedAt?.toISOString() ?? null, live: false, route: null,
   };
   if (!client) return stored;
   try {
     const booking = await client.getOrder(saved.id);
     const driver = booking.driverId ? await client.getDriver(saved.id, booking.driverId).catch(() => null) : null;
+    const riderAt = driver?.location ? { lat: driver.location.lat, lng: driver.location.lng } : null;
+    const route = await options.route(routePoints(booking.status, booking.stops ?? [], riderAt));
     return {
       ...stored,
+      route,
       status: booking.status,
       shareLink: booking.shareLink ?? saved.shareLink,
       priceInCentavos: booking.priceInCentavos,

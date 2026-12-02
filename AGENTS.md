@@ -57,3 +57,8 @@ No app polls (ADR-0005 in the Portal repo, `docs/adr/0005-no-polling-anywhere.md
 ## Audit Events (owner's decision, 2026-12-01)
 
 Every Customer change, sign-in, sign-out and failed sign-in, every webhook and every scheduled job that changes something is an Audit Event, sent as Source `Ecommerce` through `lib/audit/record.ts` (saved in `stock_outbox`, sent in the background, retried by the stock-reservations cron under the same idempotency key). Cart edits and page views are not logged, and Careers belongs to HRMS. One event per fact: a Staff action CREOMS sends through `app/api/internal/**` is recorded by CREOMS, never here. Every Action must be in the audit-logs catalog first (`lib/audit/catalog.ts` is the copy; `__tests__/audit-catalog.test.ts` checks it), and every write must reach the audit boundary or a reviewed exemption (`__tests__/audit-coverage.test.ts`). Never put a password, token, ID number, payment reference, contact detail, file name or message text into an event.
+
+
+## Track Order (owner's decision, 2026-12-01)
+
+Track Order (`/profile/delivery/<id>`) shows the shop's own map with the road route and everything about the delivery: status and timeline, the rider's name, photo, plate and a Call rider button (the Customer now sees the rider; the earlier "rider details are Staff-only" rule is replaced), the Order and its total, and the proof of delivery. The route comes from OpenRouteService (`ORS_API_KEY` on `ca-ecommerce` only), kept in memory per rider position, and falls back to dashed straight lines marked approximate; the same route goes to CREOMS's Delivery map through `GET /api/internal/orders/<id>/lalamove`. Lalamove is read when the page opens, on Refresh and when the live Orders socket announces a change, never on a timer.
