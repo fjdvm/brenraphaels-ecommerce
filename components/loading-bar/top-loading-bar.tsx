@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import {
   getLoadingSnapshot, getServerLoadingSnapshot, navigationArrived, subscribeLoading,
 } from "@/lib/loading-bar/store";
+import { NO_DARK, type TopEdge, readTopEdge, sameTopEdge } from "@/lib/loading-bar/surface";
 
 /** Work that settles faster than this never shows the bar, so quick saves do not flicker. */
 export const SHOW_DELAY_MS = 120;
@@ -49,6 +50,7 @@ function LoadingBarView() {
   const { pending, progress } = useSyncExternalStore(subscribeLoading, getLoadingSnapshot, getServerLoadingSnapshot);
   const active = pending > 0;
   const [bar, setBar] = useState<Bar>(HIDDEN);
+  const [edge, setEdge] = useState<TopEdge>(NO_DARK);
 
   // Show after a short delay; when the work is done, run to the end and fade out.
   useEffect(() => {
@@ -88,7 +90,35 @@ function LoadingBarView() {
     return () => clearTimeout(step);
   }, [active, bar.shown, bar.finishing, bar.width, progress]);
 
+  // Read which parts of the top edge are dark while the bar shows: on show, as it moves, and on scroll or resize.
+  useEffect(() => {
+    if (!bar.shown) return;
+    let frame = 0;
+    const read = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const next = readTopEdge();
+        setEdge((current) => (sameTopEdge(current, next) ? current : next));
+      });
+    };
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    window.addEventListener("resize", read);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", read);
+      window.removeEventListener("resize", read);
+    };
+  }, [bar.shown, bar.width]);
+
   if (!bar.shown) return null;
+
+  const fill = `h-full origin-left motion-reduce:[transition:none] ${
+    bar.finishing
+      ? "opacity-0 [transition:transform_200ms_ease-out,opacity_200ms_ease_150ms]"
+      : "opacity-100 [transition:transform_200ms_ease-out]"
+  }`;
+  const transform = `scaleX(${bar.width})`;
 
   return (
     <div
@@ -101,14 +131,20 @@ function LoadingBarView() {
       data-state={bar.finishing ? "finishing" : "loading"}
       className="pointer-events-none fixed inset-x-0 top-0 z-[9999] h-[3px]"
     >
-      <div
-        className={`h-full origin-left bg-primary shadow-[0_0_8px_var(--primary)] motion-reduce:[transition:none] ${
-          bar.finishing
-            ? "opacity-0 [transition:transform_200ms_ease-out,opacity_200ms_ease_150ms]"
-            : "opacity-100 [transition:transform_200ms_ease-out]"
-        }`}
-        style={{ transform: `scaleX(${bar.width})` }}
-      />
+      <div className={`${fill} bg-primary shadow-[0_0_8px_var(--primary)]`} style={{ transform }} />
+      {/* Over a dark surface the bar turns white: a white copy of the same bar, shown only across that stretch. */}
+      {edge.dark.map(([left, right]) => (
+        <div
+          key={`${left}-${right}`}
+          data-surface="dark"
+          className="absolute inset-y-0 overflow-hidden"
+          style={{ left, width: right - left }}
+        >
+          <div className="absolute inset-y-0" style={{ left: -left, width: edge.width }}>
+            <div className={`${fill} bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]`} style={{ transform }} />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
