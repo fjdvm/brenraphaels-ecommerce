@@ -123,3 +123,17 @@ export async function recordAccountAudit(email: string, action: string, outcome:
     description: description(known?.display_name ?? "A visitor"), ...(metadata ? { metadata } : {}),
   });
 }
+
+/**
+ * A scheduled job's run, recorded only when it changed something, so the log holds what happened rather than every
+ * empty tick. Counts only.
+ */
+export async function recordJobRun(job: { id: string; name: string }, action: string, count: number, description: string, metadata: Record<string, unknown> = {}): Promise<void> {
+  if (!(count > 0)) return;
+  const at = new Date().toISOString();
+  await recordAudit({
+    action, outcome: "success", actor: processActor(job.id, job.name),
+    target: { type: "job", id: job.id, display_name: job.name }, description, metadata: { count, ...metadata },
+    occurred_at: at, idempotency_key: `${job.id}:${action}:${at}`,
+  });
+}

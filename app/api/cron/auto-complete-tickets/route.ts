@@ -1,3 +1,4 @@
+import { recordJobRun } from "@/lib/audit/record";
 import { getDatabase } from "@/lib/db";
 import { sendTicketAutoCompletedEmail } from "@/lib/email/ticket-auto-completed-email";
 import { autoCompleteResolvedTicketsAndNotify, createTicketStore } from "@/lib/support/tickets";
@@ -15,5 +16,7 @@ export async function GET(request: Request) {
     ticketStore: createTicketStore(getDatabase()),
     mailer: { send: sendTicketAutoCompletedEmail },
   });
+  await recordJobRun({ id: "auto-complete-tickets", name: "Ticket auto-complete" }, "support_ticket.auto_completed", Number(completed) || 0,
+    `Completed ${completed} solved Ticket(s) the Customer did not answer.`);
   return Response.json({ completed });
 }

@@ -1,3 +1,4 @@
+import { recordJobRun } from "@/lib/audit/record";
 import { getDatabase } from "@/lib/db";
 import { retryFailedOrderEmails } from "@/lib/email/retry";
 import { sendPendingCustomerNotifications } from "@/lib/notifications/outbox";
@@ -18,5 +19,7 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error("Order emails will be retried", error);
   }
+  await recordJobRun({ id: "customer-notifications", name: "Customer notifications" }, "customer_notification.sent", (Number(sent) || 0) + emailsSent,
+    `Delivered ${sent} Customer notification(s) and resent ${emailsSent} Order email(s).`, { notifications: Number(sent) || 0, emails: emailsSent });
   return Response.json({ sent, emailsSent });
 }

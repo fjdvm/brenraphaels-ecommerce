@@ -1,3 +1,4 @@
+import { recordJobRun } from "@/lib/audit/record";
 import { getDatabase } from "@/lib/db";
 import { createTicketStore } from "@/lib/support/tickets";
 
@@ -11,5 +12,7 @@ export async function GET(request: Request) {
   }
 
   const returned = await createTicketStore(getDatabase()).returnDueHolds(new Date());
+  await recordJobRun({ id: "return-held-tickets", name: "On-hold Tickets" }, "support_ticket.returned_from_hold", Number(returned) || 0,
+    `Returned ${returned} On hold Ticket(s) to Open on their date.`);
   return Response.json({ returned });
 }
