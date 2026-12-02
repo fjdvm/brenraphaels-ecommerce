@@ -7,7 +7,7 @@ import { textField } from "../validators/fields";
 import { staffAttribution } from "../validators/staff";
 import { fileIdField } from "../validators/file-id";
 import { gatewayShopStock, StockUnavailableError, type ShopStock } from "./stock";
-import type { AuditEvent } from "../audit/gateway";
+import { customerActor, orderTarget, queueAudit } from "../audit/record";
 
 export const cancellationRequestInput = z.object({ reason: textField("Reason", { min: 1, max: 1000, pattern: /^[^<>\p{Cc}]+$/u, patternMessage: "Enter plain text without markup or control characters", rejectInvisible: true }) }).strict();
 export const cancellationSettlementInput = z.object({ action: z.literal("settle"), requestId: z.uuid(), stockOutcome: z.enum(["restock", "write-off"]),
@@ -28,10 +28,9 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
       const id = randomUUID();
       await tx.insert(orderCancellations).values({ id, orderId, reason: input.reason, actorType: actor.type, actorId: actor.id, actorName: actor.name });
       // A Staff request comes from CREOMS, which records it (order.cancellation_requested); one event per fact (#841).
-      if (actor.type === "customer") {
-      const event: AuditEvent = { source: "Ecommerce", action: "order.cancel_requested", outcome: "success", actor: { type: actor.type, id: actor.id, display_name: actor.name }, target: { type: "order", id: String(orderId), display_name: `Order #${orderId}` }, description: `${actor.name} requested cancellation after dispatch.`, occurred_at: new Date().toISOString(), idempotency_key: `cancellation:${id}:requested` };
-      await tx.insert(stockOutbox).values({ key: event.idempotency_key!, kind: "audit", payload: event }).onConflictDoNothing();
-      }
+      if (actor.type === "customer") await queueAudit(tx as never, { action: "order.cancel_requested", outcome: "success",
+        actor: customerActor({ id: actor.id, fullName: actor.name }), target: orderTarget(orderId),
+        description: `${actor.name} asked to cancel Order #${orderId} after dispatch.`, idempotency_key: `cancellation:${id}:requested` });
       return { id: orderId, requestId: id, status: "waiting-manager" };
     });
   }

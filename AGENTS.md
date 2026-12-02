@@ -53,3 +53,7 @@ Containers are square: cards, tiles, panels, modals, sheets, dropdowns, toasts, 
 ## No polling
 
 No app polls (ADR-0005 in the Portal repo, `docs/adr/0005-no-polling-anywhere.md`). Never repeat a data request on a timer, window focus or tab visibility; use the WebSocket, refetch on (re)connect, or refetch on a user action. A 30–60 second in-memory heartbeat is a keepalive, not polling, and timers that never touch the network (clocks, countdowns) are fine. Idle-tab check: `__tests__/no-polling.test.ts`.
+
+## Audit Events (owner's decision, 2026-12-01)
+
+Every Customer change, sign-in, sign-out and failed sign-in, every webhook and every scheduled job that changes something is an Audit Event, sent as Source `Ecommerce` through `lib/audit/record.ts` (saved in `stock_outbox`, sent in the background, retried by the stock-reservations cron under the same idempotency key). Cart edits and page views are not logged, and Careers belongs to HRMS. One event per fact: a Staff action CREOMS sends through `app/api/internal/**` is recorded by CREOMS, never here. Every Action must be in the audit-logs catalog first (`lib/audit/catalog.ts` is the copy; `__tests__/audit-catalog.test.ts` checks it), and every write must reach the audit boundary or a reviewed exemption (`__tests__/audit-coverage.test.ts`). Never put a password, token, ID number, payment reference, contact detail, file name or message text into an event.

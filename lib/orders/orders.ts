@@ -11,7 +11,7 @@ import { gatewayProductImages, productThumbnail, type ProductImageFiles, type Pr
 import { and, asc, desc, eq, gte, inArray, isNull, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { seniorPwdVerifications, orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products, stockOutbox } from "../db/schema";
+import { seniorPwdVerifications, orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products } from "../db/schema";
 import { courierBooking, type CourierBooking } from "../validators/courier";
 import { fileIdField } from "../validators/file-id";
 import { staffAttribution } from "../validators/staff";
@@ -19,7 +19,6 @@ import { createCartStore } from "./cart";
 import { discountedLine, loadDiscountRule, ruleDiscount, type DiscountRule, type LimitPeriod } from "../senior-pwd/discount-rule";
 import { capSeniorPwdDiscount, philippinePeriod } from "../senior-pwd/id-number";
 import { activeVerification } from "../senior-pwd/store";
-import type { AuditEvent } from "../audit/gateway";
 import { customerActor, orderTarget, queueAudit } from "../audit/record";
 
 export { paymentMethods, prepaidMethods, MANAGER_AFTER_REJECTIONS, isLockedForManager, isPrepaid, type PaymentMethod } from "./payment-methods";
@@ -810,10 +809,9 @@ export function createOrderStore<
       if (open) return { requestId: open.id, replayed: true };
       const requestId = crypto.randomUUID();
       await tx.insert(orderCancelRequests).values({ id: requestId, orderId, reason: text, requestedById: customerId, requestedByName: order.customerName });
-      const event: AuditEvent = { source: "Ecommerce", action: "order.cancel_requested", outcome: "success",
-        actor: { type: "customer", id: customerId, display_name: order.customerName }, target: { type: "order", id: String(orderId), display_name: `Order #${orderId}` },
-        description: `${order.customerName} asked to cancel Order #${orderId}.`, occurred_at: new Date().toISOString(), idempotency_key: `cancel-request:${requestId}:requested` };
-      await tx.insert(stockOutbox).values({ key: event.idempotency_key!, kind: "audit", payload: event }).onConflictDoNothing();
+      await queueAudit(tx as never, { action: "order.cancel_requested", outcome: "success",
+        actor: customerActor({ id: customerId, fullName: order.customerName }), target: orderTarget(orderId),
+        description: `${order.customerName} asked to cancel Order #${orderId}.`, idempotency_key: `cancel-request:${requestId}:requested` });
       await tx.insert(customerNotifications).values({ idempotencyKey: `order.cancel-requested:${requestId}`, orderId, customerId, type: "order.cancel-requested",
         title: `Cancellation requested for Order #${orderId}`, body: "We received your request. A team member will review it and email you the decision. Your Order stays as it is until then.",
         link: `/profile/orders?order=${orderId}` }).onConflictDoNothing();
