@@ -54,7 +54,7 @@ test("repeating the request returns the same Order, reserves once and emails onc
   expect(email).toHaveBeenCalledTimes(1);
   expect(email).toHaveBeenCalledWith(expect.objectContaining({ to: "maria@example.com", body: expect.stringContaining("costs you nothing") }));
   // CREOMS records the approved replacement (return.replacement_order_created); the storefront adds no second event (#841).
-  expect(audit.mock.calls.map(([e]) => (e as { action: string }).action)).not.toContain("order.replacement_created");
+  expect((audit.mock.calls as unknown as [{ action: string }][]).map(([e]) => e.action)).not.toContain("order.replacement_created");
   expect((await db.select().from(stockOutbox)).filter(row => row.key.endsWith(":email"))).toHaveLength(1);
 });
 
