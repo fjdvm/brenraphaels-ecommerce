@@ -37,7 +37,7 @@ export default function TrackOrderPage({ params }: PageProps<"/profile/delivery/
     <section className="flex flex-col gap-[30px]">
       <div className="flex flex-col gap-4">
         <BackToDeliveries />
-        <PageHeading eyebrow="Delivery" title="Track Order" />
+        <PageHeading title="Track Order" />
       </div>
       <Suspense fallback={<DeliveryMapSkeleton />}>
         <DeliveryMapContent params={params} />

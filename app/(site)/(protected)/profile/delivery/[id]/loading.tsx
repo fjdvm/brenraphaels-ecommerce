@@ -7,7 +7,7 @@ export default function Loading() {
     <section className="flex flex-col gap-[30px]">
       <div className="flex flex-col gap-4">
         <BackToDeliveries />
-        <PageHeading eyebrow="Delivery" title="Track Order" />
+        <PageHeading title="Track Order" />
       </div>
       <DeliveryMapSkeleton />
     </section>
