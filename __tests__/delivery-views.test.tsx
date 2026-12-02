@@ -13,8 +13,6 @@ import type { Delivery } from "@/lib/orders/deliveries";
 
 afterEach(cleanup);
 
-const refresh = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 // Leaflet needs a real browser; the page passes the map its points, which is what is checked here.
 vi.mock("next/dynamic", () => ({ default: () => (props: { title: string; route: { approximate: boolean } | null }) =>
   <div role="img" aria-label={props.title} data-approximate={String(props.route?.approximate ?? "none")} /> }));
@@ -49,7 +47,7 @@ describe("the Delivery list", () => {
 });
 
 const details = (overrides: Partial<CustomerDelivery> = {}): CustomerDelivery => ({
-  ...delivery(), courierStatus: "PICKED_UP", live: true,
+  ...delivery(), courierStatus: "PICKED_UP", live: true, liveMapUrl: null,
   lines: [{ product: "Ube Jam", size: "250g", quantity: 2, priceInCentavos: 25000 }],
   subtotalInCentavos: 50000, deliveryFeeInCentavos: 9000, discountInCentavos: 0, totalInCentavos: 59000,
   paymentMethod: "gcash", paid: true, address: "10 Main St, San Jose, Antipolo, Rizal",
@@ -88,26 +86,23 @@ describe("Track Order (#842)", () => {
     expect(renderToStaticMarkup(<TrackOrderLoading />)).toMatch(/href="\/profile\/delivery"[^>]*>.*Deliveries<\/a>/);
   });
 
-  test("Refresh shows only while a Lalamove booking is still running", () => {
-    for (const over of [{ courierStatus: "EXPIRED" }, { status: "delivered" as const, courierStatus: "COMPLETED" }, { courier: "Grab" as const, courierStatus: null }]) {
-      render(<TrackOrder delivery={details(over)} />);
-      expect(screen.queryByRole("button", { name: /Refresh/ })).toBeNull();
-      cleanup();
-    }
+  test("while a Lalamove booking runs, the map is Lalamove's own live page, with no Refresh (owner's decision, 2026-12-02)", () => {
+    render(<TrackOrder delivery={details({ liveMapUrl: "https://share.lalamove.com/?PH123" })} />);
+    const live = screen.getByTitle("Live delivery map for Order #38") as HTMLIFrameElement;
+    expect(live.getAttribute("src")).toBe("https://share.lalamove.com/?PH123");
+    expect(live.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-popups");
+    expect(live.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(screen.queryByRole("img", { name: /Map of the delivery/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Refresh/ })).toBeNull();
+    expect(screen.getByText(/Live map from Lalamove/)).toBeTruthy();
   });
 
-  test("Refresh reads the delivery again only when pressed", () => {
-    render(<TrackOrder delivery={details()} />);
-    expect(refresh).not.toHaveBeenCalled();
-    screen.getByRole("button", { name: /Refresh/ }).click();
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  test("says when the route is approximate and when live details are unavailable", () => {
-    render(<TrackOrder delivery={details({ live: false, route: { line: [[14.56, 121.16], [14.6, 121.1]], distanceMeters: null, durationSeconds: null, approximate: true } })} />);
+  test("without a live page, the shop's road map shows and says when the route is approximate", () => {
+    render(<TrackOrder delivery={details({ route: { line: [[14.56, 121.16], [14.6, 121.1]], distanceMeters: null, durationSeconds: null, approximate: true } })} />);
+    expect(screen.queryByTitle(/Live delivery map/)).toBeNull();
     expect(screen.getByRole("img", { name: /Map of the delivery/ }).getAttribute("data-approximate")).toBe("true");
     expect(screen.getByText(/Approximate route/)).toBeTruthy();
-    expect(screen.getByText(/Live details are unavailable/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Refresh/ })).toBeNull();
   });
 
   test("before a rider is assigned it says so, and once delivered offers Go to order and the proof of delivery", () => {
