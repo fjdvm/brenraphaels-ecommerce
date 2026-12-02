@@ -9,6 +9,7 @@ import { applyXenditInvoice } from "@/lib/orders/online-payment";
 import { createOrderStore } from "@/lib/orders/orders";
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
 import { createXenditClient, verifyCallbackToken, xenditConfig } from "@/lib/payments/xendit";
+import { orderTarget, recordAudit, XENDIT } from "@/lib/audit/record";
 
 export const maxDuration = 15;
 export const runtime = "nodejs";
@@ -46,6 +47,21 @@ export async function POST(request: Request) {
 
   const db = getDatabase();
   const outcome = await applyXenditInvoice(db, invoice);
+  // #841: what Xendit reported, under Xendit; never the payment reference. A replay or an ignored invoice records nothing.
+  const expired = outcome.kind === "recorded" && invoice.status === "EXPIRED";
+  if (outcome.kind === "paid" || outcome.kind === "needs-manager-review" || expired) {
+    const orderId = (outcome as { orderId: number }).orderId;
+    await recordAudit({
+      action: expired ? "payment.expired" : "payment.completed", outcome: outcome.kind === "needs-manager-review" ? "failure" : "success",
+      actor: XENDIT, target: orderTarget(orderId),
+      description: expired ? `Xendit's payment page for Order #${orderId} expired unpaid.`
+        : outcome.kind === "paid" ? `Xendit reported Order #${orderId} paid.`
+        : `Xendit reported a payment for Order #${orderId} that needs a Manager: the Order was cancelled or the amount differs.`,
+      customer_description: expired ? `The payment page for Order #${orderId} expired.` : outcome.kind === "paid" ? `Your payment for Order #${orderId} was received.` : undefined,
+      metadata: { invoiceId: invoice.id, status: invoice.status, channel: invoice.paymentChannel ?? null, amountInCentavos: invoice.paidAmountInCentavos ?? invoice.amountInCentavos },
+      idempotency_key: `xendit-invoice:${invoice.id}:${expired ? "expired" : outcome.kind}`,
+    }, db);
+  }
   if (outcome.kind === "paid") {
     scheduleOrdersChanged();
     const orderStore = createOrderStore(db);

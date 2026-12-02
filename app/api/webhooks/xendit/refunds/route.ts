@@ -5,6 +5,7 @@ import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
 import { createXenditClient, verifyCallbackToken, xenditConfig } from "@/lib/payments/xendit";
 import { refundMailer, settleFromXendit, type RefundMailer } from "@/lib/refunds/issue-refund";
 import { createRefundStore } from "@/lib/refunds/store";
+import { orderTarget, recordAudit, XENDIT } from "@/lib/audit/record";
 
 export const maxDuration = 15;
 export const runtime = "nodejs";
@@ -54,7 +55,19 @@ export async function POST(request: Request) {
     console.error(`Xendit ${kind} ${id} could not be read back`, error);
     return Response.json({ error: "Try again later." }, { status: 503 });
   }
-  if (result.outcome === "succeeded" || result.outcome === "failed") scheduleOrdersChanged();
+  if (result.outcome === "succeeded" || result.outcome === "failed") {
+    scheduleOrdersChanged();
+    // #841: the money reached the Customer, or did not; never the account they gave.
+    const refund = result.refund;
+    if (refund) await recordAudit({
+      action: `${kind}.${result.outcome}`, outcome: result.outcome === "succeeded" ? "success" : "failure", actor: XENDIT,
+      target: { type: "refund", id: refund.id, display_name: refund.id }, ...(refund.orderId ? { subject: orderTarget(refund.orderId) } : {}),
+      description: result.outcome === "succeeded" ? `Xendit sent ${kind === "payout" ? "the payout" : "the refund"} ${refund.id} for Order #${refund.orderId}.`
+        : `Xendit could not send ${kind === "payout" ? "the payout" : "the refund"} ${refund.id} for Order #${refund.orderId}: ${refund.failureReason ?? "no reason given"}.`,
+      metadata: { orderId: refund.orderId, amountInCentavos: refund.amountInCentavos, xenditId: id },
+      idempotency_key: `xendit-${kind}:${id}:${result.outcome}`,
+    }, db);
+  }
   if (result.outcome === "failed") console.error(`Refund ${result.refund?.id} for Order #${result.refund?.orderId} failed at Xendit: ${result.refund?.failureReason}`);
   return Response.json({ ok: true, outcome: result.outcome });
 }
