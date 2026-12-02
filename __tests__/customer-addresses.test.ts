@@ -266,7 +266,7 @@ describe("Customer Address update audit", () => {
     );
     expect(audit).toHaveBeenCalledTimes(1);
     const event = (audit.mock.calls[0] as unknown as [Record<string, string>])[0];
-    expect(event.description).toBe("Profile updated: street, postalCode");
+    expect(event).toMatchObject({ action: "customer.address_updated", description: "Address updated: street, postalCode", metadata: { fields: ["street", "postalCode"] } });
     expect(JSON.stringify(event)).not.toContain("Ninth");
   });
 });

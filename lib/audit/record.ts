@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { after } from "next/server";
 
 import { getDatabase } from "../db";
 import { customers, stockOutbox } from "../db/schema";
@@ -9,7 +8,8 @@ import { writeAuditEvent, type AuditEvent, type AuditIdentity } from "./gateway"
 
 /**
  * The storefront's one audit path (fjdvm/epic-crms#841). Every event is saved in `stock_outbox` (kind "audit"), inside
- * the change's own transaction when the caller passes it, then sent to the audit-logs service right after the response;
+ * the change's own transaction when the caller passes it, then sent to the audit-logs service in the background (the
+ * storefront runs as a long-lived container, so the send finishes after the response);
  * anything not accepted is sent again by the stock-reservations cron (`sendPending`), under the same idempotency key, so
  * an outage never loses an event and a retry never records it twice. Recording never fails or slows the change itself.
  *
@@ -24,9 +24,13 @@ export function customerActor(customer: { id: string; fullName?: string | null; 
 }
 
 /** Looks up the Customer's name for an event; "Customer" when there is no profile yet. */
-export async function customerIdentity(id: string, db: Db = getDatabase() as unknown as Db): Promise<AuditIdentity> {
-  const [row] = await db.select({ fullName: customers.fullName }).from(customers).where(eq(customers.id, id)).catch(() => []);
-  return customerActor({ id, fullName: row?.fullName });
+export async function customerIdentity(id: string, db?: Db): Promise<AuditIdentity> {
+  try {
+    const [row] = await (db ?? getDatabase() as unknown as Db).select({ fullName: customers.fullName }).from(customers).where(eq(customers.id, id));
+    return customerActor({ id, fullName: row?.fullName });
+  } catch {
+    return customerActor({ id });
+  }
 }
 
 /** Work no person started: a webhook from a provider, or one of the storefront's scheduled jobs. */
@@ -62,32 +66,19 @@ export async function deliverQueuedAudit(db: Db, event: AuditEvent, send: (event
   }
 }
 
-/** Runs `work` after the response when there is one, so a slow gateway never holds up a Customer; otherwise now. */
-function afterResponse(work: () => Promise<void>): Promise<void> {
-  try {
-    after(work);
-    return Promise.resolve();
-  } catch {
-    return work();
-  }
-}
-
 /**
- * Records an Audit Event: saved, then sent after the response. Never throws. Use `queueAudit(tx, ...)` instead when the
- * change runs in a transaction, and `deliverAfter(db, event)` once it commits.
+ * Records an Audit Event: saved, then sent in the background (a slow gateway never holds up a Customer; the cron is the
+ * backstop). Never throws. Use `queueAudit(tx, ...)` instead when the change runs in a transaction.
  */
-export async function recordAudit(input: AuditInput, db: Db = getDatabase() as unknown as Db): Promise<void> {
+export async function recordAudit(input: AuditInput, db?: Db, options: { wait?: boolean } = {}): Promise<void> {
   try {
-    const event = await queueAudit(db, input);
-    await deliverAfter(db, event);
+    const handle = db ?? getDatabase() as unknown as Db;
+    const event = await queueAudit(handle, input);
+    const sent = deliverQueuedAudit(handle, event);
+    if (options.wait) await sent;
   } catch (error) {
     console.error("Audit event could not be saved", error);
   }
-}
-
-/** Sends a queued event after the response (best effort; the cron is the backstop). */
-export function deliverAfter(db: Db, event: AuditEvent): Promise<void> {
-  return afterResponse(() => deliverQueuedAudit(db, event));
 }
 
 /** The shape every injected `audit` dependency takes. */
@@ -103,20 +94,28 @@ export async function recordCustomerAudit(
   description: string,
   extra: Partial<Pick<AuditInput, "outcome" | "target" | "metadata" | "customer_description" | "idempotency_key">> = {},
 ): Promise<void> {
-  const who = customer.fullName ? customerActor({ id: customer.userId, fullName: customer.fullName }) : await customerIdentity(customer.userId);
-  await recordAudit({ action, outcome: "success", actor: who, subject: who, target: who, description, ...extra });
+  try {
+    const who = customer.fullName ? customerActor({ id: customer.userId, fullName: customer.fullName }) : await customerIdentity(customer.userId);
+    await recordAudit({ action, outcome: "success", actor: who, subject: who, target: who, description, ...extra });
+  } catch (error) {
+    console.error("Audit event could not be recorded", error);
+  }
 }
 
 /** The Customer an email belongs to, for an event about their account; never the email itself. */
-export async function customerByEmail(email: string, db: Db = getDatabase() as unknown as Db): Promise<AuditIdentity | null> {
-  const [row] = await db.select({ id: customers.id, fullName: customers.fullName }).from(customers)
-    .where(eq(customers.email, email.trim().toLowerCase())).catch(() => []);
-  return row ? customerActor(row) : null;
+export async function customerByEmail(email: string, db?: Db): Promise<AuditIdentity | null> {
+  try {
+    const [row] = await (db ?? getDatabase() as unknown as Db).select({ id: customers.id, fullName: customers.fullName }).from(customers)
+      .where(eq(customers.email, email.trim().toLowerCase()));
+    return row ? customerActor(row) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** An account event where only an email was typed: the Customer when known, otherwise an unknown account. */
 export async function recordAccountAudit(email: string, action: string, outcome: "success" | "failure", description: (who: string) => string, metadata?: Record<string, unknown>): Promise<void> {
-  const known = await customerByEmail(email).catch(() => null);
+  const known = await customerByEmail(email);
   const target = known ?? { type: "customer", id: "unknown", display_name: "No matching account" };
   await recordAudit({
     action, outcome, actor: known && outcome === "success" ? known : ANONYMOUS, ...(known ? { subject: known } : {}), target,
