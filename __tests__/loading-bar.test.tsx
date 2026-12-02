@@ -17,6 +17,7 @@ import {
   MAX_LOADING_MS, beginLoading, getLoadingSnapshot, navigationArrived, navigationStarted, reportLoadingProgress, trackLoading,
 } from "@/lib/loading-bar/store";
 import { onRouterTransitionStart } from "@/instrumentation-client";
+import { darkRanges } from "@/lib/loading-bar/surface";
 
 const bar = () => screen.queryByRole("progressbar", { name: "Loading" });
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
@@ -96,6 +97,58 @@ describe("navigations", () => {
     navigationStarted("/cart", "push");
     navigationStarted("/profile", "push");
     expect(getLoadingSnapshot().pending).toBe(1);
+  });
+});
+
+describe("the bar over dark and light surfaces", () => {
+  const surface = (theme?: "dark" | "light") => {
+    const outer = document.createElement("div");
+    if (theme) outer.setAttribute("data-theme", theme);
+    const inner = document.createElement("span");
+    outer.append(inner);
+    return inner;
+  };
+
+  it("finds the dark stretches of the top edge, by the nearest data-theme marker", () => {
+    const dark = surface("dark");
+    const light = surface();
+    expect(darkRanges(1280, () => light)).toEqual([]);
+    expect(darkRanges(1280, () => dark)).toEqual([[0, 1280]]);
+    expect(darkRanges(1280, (x) => (x < 640 ? dark : light))).toEqual([[0, 640]]);
+    expect(darkRanges(1280, (x) => (x >= 320 && x < 960 ? dark : null))).toEqual([[320, 960]]);
+    expect(darkRanges(1280, () => surface("light"))).toEqual([]);
+  });
+
+  const showOver = (hit: (x: number) => Element | null) => {
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hit });
+    Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 1280 });
+    render(<TopLoadingBar />);
+    begin();
+    advance(SHOW_DELAY_MS);
+    advance(20);
+  };
+  afterEach(() => {
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    delete (document.documentElement as { clientWidth?: unknown }).clientWidth;
+  });
+
+  it("turns white across a dark surface and stays purple across a light one", () => {
+    const dark = surface("dark");
+    const light = surface();
+    showOver((x) => (x < 640 ? dark : light));
+    const segments = bar()!.querySelectorAll<HTMLElement>('[data-surface="dark"]');
+    expect(segments).toHaveLength(1);
+    expect(segments[0].style.left).toBe("0px");
+    expect(segments[0].style.width).toBe("640px");
+    expect(segments[0].querySelector(".bg-white")).not.toBeNull();
+    expect(bar()!.querySelector(":scope > .bg-primary")).not.toBeNull();
+  });
+
+  it("stays purple everywhere on a light page", () => {
+    const light = surface();
+    showOver(() => light);
+    expect(bar()!.querySelector('[data-surface="dark"]')).toBeNull();
+    expect(bar()!.querySelector(":scope > .bg-primary")).not.toBeNull();
   });
 });
 
