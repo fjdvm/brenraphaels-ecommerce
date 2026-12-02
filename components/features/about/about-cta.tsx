@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 
-/** The closing band shared by every About page, sending visitors on to the shop or the store. */
+/** The closing band shared by every About page, sending visitors on to the shop. */
 export function AboutCta() {
   return (
     <section className="mx-auto max-w-[1440px] px-5 pb-[100px] sm:px-10">
@@ -21,14 +21,6 @@ export function AboutCta() {
             <Link href="/products">
               Shop now <ArrowRight aria-hidden className="size-5" />
             </Link>
-          </Button>
-          <Button
-            asChild
-            variant="link"
-            size="link-sm"
-            className="py-2.5 text-lg font-normal"
-          >
-            <Link href="/contact">Visit our store</Link>
           </Button>
         </div>
       </div>

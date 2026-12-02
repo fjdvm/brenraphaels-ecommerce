@@ -158,7 +158,8 @@ export function renderEmailLayout(email: EmailLayout) {
     ...(email.footer?.unsubscribeUrl ? [footerLink("Unsubscribe", email.footer.unsubscribeUrl)] : []),
     ...(email.footer?.preferencesUrl ? [footerLink("Update preferences", email.footer.preferencesUrl)] : []),
     footerLink("Help Center", `${site}/faq`),
-    footerLink("Contact us", `${site}/contact`),
+    // The Contact page is hidden (lib/site/contact-page.ts); people reach the team through Support tickets.
+    footerLink("Support tickets", `${site}/support`),
   ].join(`<span style="color:${t.footerMuted};">&nbsp;&nbsp;·&nbsp;&nbsp;</span>`);
 
   const socials = socialLinks

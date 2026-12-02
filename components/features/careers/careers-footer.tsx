@@ -6,7 +6,6 @@ const links = [
   { href: "/", label: "Visit the shop" },
   { href: "/about", label: "Our story" },
   { href: "/privacy", label: "Privacy" },
-  { href: "/contact", label: "Contact us" },
 ];
 
 export function CareersFooter() {

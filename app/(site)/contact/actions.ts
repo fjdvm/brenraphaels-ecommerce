@@ -3,6 +3,7 @@
 import { submitContactMessage } from "@/lib/contact/contact-message";
 import { sendContactMessageEmail } from "@/lib/email/contact-message-email";
 import { ANONYMOUS, recordAudit } from "@/lib/audit/record";
+import { contactPageOpen } from "@/lib/site/contact-page";
 
 export type ContactFormState = {
   sent?: boolean;
@@ -19,6 +20,8 @@ export async function sendContactMessage(
   _previousState: ContactFormState,
   formData: FormData,
 ): Promise<ContactFormState> {
+  // The Contact page is hidden, so its form sends nothing; see lib/site/contact-page.ts.
+  if (!contactPageOpen) return { message: "The contact form is not available." };
   const result = await submitContactMessage(
     {
       name: text(formData, "name"),

@@ -1,10 +1,12 @@
 import { Clock, Mail, MapPin, Phone } from "lucide-react";
+import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { AboutPageHeader } from "@/components/features/about/about-page-header";
 import { SectionHeading } from "@/components/features/about/section-heading";
 import { ContactForm } from "@/components/features/contact/contact-form";
 import { StoreMap } from "@/components/features/contact/store-map";
+import { contactPageOpen } from "@/lib/site/contact-page";
 import { address, email, phones, storeSchedule } from "@/lib/site/store-info";
 
 export const metadata = { title: "Contact" };
@@ -36,6 +38,8 @@ function InfoRow({
 const dash = (days: string) => days.replace(" - ", " – ");
 
 export default function ContactPage() {
+  // Hidden for now; see lib/site/contact-page.ts.
+  if (!contactPageOpen) notFound();
   return (
     <>
       <AboutPageHeader eyebrow="Customer care" title="Contact Us">
