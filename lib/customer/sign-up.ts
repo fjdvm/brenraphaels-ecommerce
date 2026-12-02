@@ -178,7 +178,7 @@ export async function signUpCustomer(
   dependencies: {
     auth: NeonAuth;
     customerStore: CustomerStore;
-    /** Writes the "registration" Audit Event. Optional; a failure never fails sign-up. */
+    /** Writes the "customer.signed_up" Audit Event. Optional; a failure never fails sign-up. */
     audit?: (event: AuditEvent) => Promise<void>;
     /** Sends the welcome email once per Customer. A failure never fails sign-up. */
     welcome?: {
@@ -259,7 +259,7 @@ export async function signUpCustomer(
     try {
       await dependencies.audit({
         source: "Ecommerce",
-        action: "registration",
+        action: "customer.signed_up",
         outcome: "success",
         actor: customer,
         subject: customer,
@@ -283,7 +283,7 @@ export async function signUpCustomer(
       try {
         await dependencies.audit({
           source: "Ecommerce",
-          action: "welcome_email",
+          action: "customer.welcome_email_sent",
           outcome: result === "sent" ? "success" : "failure",
           actor: customer,
           subject: customer,

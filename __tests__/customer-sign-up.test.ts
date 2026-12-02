@@ -290,7 +290,7 @@ describe("Customer sign-up", () => {
       expect(audit).toHaveBeenCalledOnce();
       const event = audit.mock.calls[0][0];
       expect(event).toMatchObject({
-        action: "registration",
+        action: "customer.signed_up",
         outcome: "success",
         subject: { id: "neon-user-1" },
         idempotency_key: "registration:neon-user-1",

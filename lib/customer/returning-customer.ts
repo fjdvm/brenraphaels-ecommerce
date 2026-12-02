@@ -82,7 +82,7 @@ export async function restoreReturningCustomer<
     try {
       await audit({
         source: "Ecommerce",
-        action: "customer_returned",
+        action: "customer.returned",
         outcome: "success",
         actor: customer,
         subject: customer,
@@ -107,7 +107,7 @@ export async function restoreReturningCustomer<
       try {
         await audit({
           source: "Ecommerce",
-          action: "welcome_back_email",
+          action: "customer.welcome_back_email_sent",
           outcome: result === "sent" ? "success" : "failure",
           actor: customer,
           subject: customer,

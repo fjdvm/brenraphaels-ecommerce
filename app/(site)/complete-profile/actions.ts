@@ -7,6 +7,7 @@ import { completeCustomerProfile } from "@/lib/customer/complete-profile";
 import { completeProfileFormValues } from "@/lib/customer/complete-profile-schema";
 import { requireVisitorNeedingDetails } from "@/lib/customer/current-visitor";
 import { createCustomerStore } from "@/lib/customer/sign-up";
+import { recordCustomerAudit } from "@/lib/audit/record";
 import { getDatabase } from "@/lib/db";
 import { applicationProblem, idInUseMessage, parseSeniorPwdForm, submitSeniorPwdApplication } from "@/lib/senior-pwd/application";
 import { idNumberInUse } from "@/lib/senior-pwd/store";
@@ -57,6 +58,8 @@ export async function submitCompleteProfile(
     };
   }
 
+  if (result.status === "completed") await recordCustomerAudit({ userId: visitor.userId }, "customer.profile_completed", "Completed the account details.");
+
   // The details are saved, so a problem with the ID never blocks them: Account settings shows the ID's status and lets the
   // Customer send it again.
   if (result.status === "completed" && seniorPwd.application) {
@@ -64,6 +67,8 @@ export async function submitCompleteProfile(
       const outcome = await submitSeniorPwdApplication(getDatabase(), visitor.userId, seniorPwd.application, gatewayTicketFiles());
       // Only a race with another account (or file-storage down) gets here; Account settings shows the ID's status.
       if (applicationProblem(outcome)) console.warn("A complete-profile Senior/PWD ID was not sent", outcome.status);
+      await recordCustomerAudit({ userId: visitor.userId }, "senior_pwd.id_uploaded", applicationProblem(outcome) ? `Could not send a Senior Citizen / PWD ID: ${applicationProblem(outcome)}` : "Sent a Senior Citizen / PWD ID for review.",
+        { outcome: applicationProblem(outcome) ? "failure" : "success", metadata: { status: outcome.status } });
     } catch (error) {
       console.error("A Senior/PWD ID could not be sent", error);
     }

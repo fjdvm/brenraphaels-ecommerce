@@ -1,5 +1,6 @@
 "use server";
 
+import { recordCustomerAudit } from "@/lib/audit/record";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { requestCustomerPasswordReset } from "@/lib/customer/password-reset";
 import { neonPasswordResetAuth } from "@/lib/neon-auth/server";
@@ -15,5 +16,6 @@ export async function requestPasswordResetEmail(
   void _previousState;
   const customer = await requireCustomer();
   await requestCustomerPasswordReset(customer.email, { auth: neonPasswordResetAuth });
+  await recordCustomerAudit(customer, "customer.password_reset_requested", "Asked for a link to change the password.");
   return { sent: true };
 }

@@ -20,6 +20,7 @@ import {
   setCustomerDefaultAddress,
   updateCustomerAddress,
 } from "@/lib/customer/addresses";
+import { recordCustomerAudit } from "@/lib/audit/record";
 import { auditProfileEvent } from "@/lib/customer/profile-audit";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
@@ -130,7 +131,11 @@ export async function addAddress(
   const customer = await requireCustomer();
   const dependencies = { userId: customer.userId, addressStore: createAddressStore(getDatabase()) };
   const newAddressId = await addCustomerAddress(parsed.data, dependencies);
-  if (wantsDefault(formData)) await setCustomerDefaultAddress(newAddressId, dependencies);
+  await recordCustomerAudit(customer, "customer.address_added", "Address added.", { metadata: { addressId: newAddressId } });
+  if (wantsDefault(formData)) {
+    await setCustomerDefaultAddress(newAddressId, dependencies);
+    await recordCustomerAudit(customer, "customer.default_address_set", "Default address changed.", { metadata: { addressId: newAddressId } });
+  }
   revalidatePath("/profile", "layout");
   return { message: "Address added." };
 }
@@ -160,7 +165,10 @@ export async function updateAddress(
       audit: auditProfileEvent,
     };
     await updateCustomerAddress(parsedId.data, parsed.data, dependencies);
-    if (wantsDefault(formData)) await setCustomerDefaultAddress(parsedId.data, dependencies);
+    if (wantsDefault(formData)) {
+      await setCustomerDefaultAddress(parsedId.data, dependencies);
+      await recordCustomerAudit(customer, "customer.default_address_set", "Default address changed.", { metadata: { addressId: parsedId.data } });
+    }
   } catch (error) {
     if (error instanceof CustomerAddressNotFoundError) {
       return { message: "Address not found.", failed: true };
@@ -186,6 +194,7 @@ export async function makeDefaultAddress(
       userId: customer.userId,
       addressStore: createAddressStore(getDatabase()),
     });
+    await recordCustomerAudit(customer, "customer.default_address_set", "Default address changed.", { metadata: { addressId: parsedId.data } });
   } catch (error) {
     if (error instanceof CustomerAddressNotFoundError) {
       return { message: "Address not found.", failed: true };
@@ -211,6 +220,7 @@ export async function removeAddress(
       userId: customer.userId,
       addressStore: createAddressStore(getDatabase()),
     });
+    await recordCustomerAudit(customer, "customer.address_removed", "Address deleted.", { metadata: { addressId: parsedId.data } });
   } catch (error) {
     if (error instanceof LastCustomerAddressError) {
       return { message: "You must keep at least one Address.", failed: true };

@@ -13,6 +13,10 @@ export type AuditEvent = {
   description: string;
   occurred_at: string;
   idempotency_key?: string;
+  /** Ids, counts and field names only; never a password, token, ID number, payment reference or contact detail. At most 4 KB. */
+  metadata?: Record<string, unknown>;
+  /** The line the Customer sees in their own activity, when it differs from the description. */
+  customer_description?: string;
 };
 
 /** Writes an Audit Event through the api-gateway, as the storefront's Caller. Callers decide whether a failure matters. */

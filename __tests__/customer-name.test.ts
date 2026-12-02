@@ -73,7 +73,7 @@ describe("Customer name audit", () => {
     );
     expect(audit).toHaveBeenCalledTimes(1);
     const event = (audit.mock.calls[0] as unknown as [Record<string, string>])[0];
-    expect(event.action).toBe("profile_updated");
+    expect(event.action).toBe("customer.profile_updated");
     expect(event.description).toBe("Profile updated: firstName");
     expect(JSON.stringify(event)).not.toContain("Janet");
   });

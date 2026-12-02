@@ -164,7 +164,7 @@ export async function updateCustomerAddress(
   if (!changed) {
     throw new CustomerAddressNotFoundError();
   }
-  await recordProfileUpdated(changed, dependencies);
+  await recordProfileUpdated(changed, dependencies, "customer.address_updated");
 }
 
 export async function setCustomerDefaultAddress(

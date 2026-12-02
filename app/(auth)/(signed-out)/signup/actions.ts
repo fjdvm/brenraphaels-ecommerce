@@ -17,7 +17,7 @@ import {
 } from "@/lib/customer/sign-up";
 import { customerSignUpSchema, signUpFormValues } from "@/lib/customer/sign-up-schema";
 import { sendWelcomeEmail } from "@/lib/email/welcome-email";
-import { writeAuditEvent } from "@/lib/audit/gateway";
+import { auditProfileEvent } from "@/lib/customer/profile-audit";
 import {
   applicationProblem, idInUseMessage, parseSeniorPwdForm, submitSeniorPwdApplication, type SeniorPwdApplication,
 } from "@/lib/senior-pwd/application";
@@ -72,7 +72,7 @@ export async function submitSignUp(formData: FormData): Promise<SignUpResult> {
   try {
     const result = await signUpCustomer(parsed.data, {
       auth: neonAuth,
-      audit: (event) => writeAuditEvent(event),
+      audit: auditProfileEvent,
       customerStore: createCustomerStore(getDatabase()),
       removeLogin: (userId) => removeNeonLogin(userId),
       welcome: {

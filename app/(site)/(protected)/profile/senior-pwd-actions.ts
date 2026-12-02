@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { recordCustomerAudit } from "@/lib/audit/record";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { applicationProblem, idInUseMessage, parseSeniorPwdForm, submitSeniorPwdApplication } from "@/lib/senior-pwd/application";
@@ -33,6 +34,9 @@ export async function sendSeniorPwdId(_previous: SeniorPwdIdState, formData: For
 
   const outcome = await submitSeniorPwdApplication(getDatabase(), customer.userId, parsed.application, gatewayTicketFiles());
   const problem = applicationProblem(outcome);
+  // #841: never the ID number or the photos; only that it was sent, or why not.
+  await recordCustomerAudit(customer, "senior_pwd.id_uploaded", problem ? `Could not send a Senior Citizen / PWD ID: ${problem}` : "Sent a Senior Citizen / PWD ID for review.",
+    { outcome: problem ? "failure" : "success", metadata: { status: outcome.status } });
   if (outcome.status === "id-in-use") return { fieldErrors: { idNumber: [problem!] }, toastError: problem, attempt: Date.now() };
   if (problem) return { message: problem };
   revalidatePath("/profile/settings");
