@@ -6,7 +6,6 @@ import { staffAttribution } from "../validators/staff";
 import { textField } from "../validators/fields";
 import { courierBooking, rebookCourierBooking } from "../validators/courier";
 import { gatewayShopStock, StockUnavailableError, type ShopStock } from "./stock";
-import type { AuditEvent } from "../audit/gateway";
 
 const reasonField = (label: string) => textField(label, { min: 1, max: 1000, pattern: /^[^<>\p{Cc}]+$/u, patternMessage: "Enter plain text without markup or control characters", rejectInvisible: true });
 export const failedDeliveryInput = z.discriminatedUnion("action", [
@@ -40,11 +39,6 @@ export function createFailedDeliveries<T extends PgQueryResultHKT, S extends Rec
       const attempts = await tx.select().from(failedDeliveries).where(eq(failedDeliveries.orderId, orderId)).orderBy(failedDeliveries.createdAt);
       const existing = attempts.find(attempt => attempt.id === input.attemptId);
       const latest = attempts.at(-1);
-      async function audit(action: string) {
-        const key = `${action}:${input.attemptId}`;
-        const event: AuditEvent = { source: "Ecommerce", action, outcome: "success", actor: { type: "staff", id: input.staffId, display_name: input.staffName }, target: { type: "order", id: String(orderId), display_name: `Order #${orderId}` }, description: `${input.staffName}: ${action}`, occurred_at: new Date().toISOString(), idempotency_key: key };
-        await tx.insert(stockOutbox).values({ key, kind: "audit", payload: event }).onConflictDoNothing();
-      }
       async function email(action: string, body: string) {
         const [customer] = await tx.select().from(customers).where(eq(customers.id, order.customerId));
         await tx.insert(stockOutbox).values({ key: `${action}:${input.attemptId}:email`, kind: "email", payload: {
@@ -57,7 +51,6 @@ export function createFailedDeliveries<T extends PgQueryResultHKT, S extends Rec
         } else {
           if (latest && !latest.rebookedAt) throw new FailedDeliveryError("Handle the previous failed attempt before recording another.");
           await tx.insert(failedDeliveries).values({ id: input.attemptId, orderId, reason: input.reason, nextStep: input.nextStep, customerMessage: input.customerMessage, staffId: input.staffId, staffName: input.staffName });
-          await audit("delivery.failed");
           await email("delivery.failed", `${input.reason}\n\n${input.customerMessage}`);
         }
       } else {
@@ -68,7 +61,6 @@ export function createFailedDeliveries<T extends PgQueryResultHKT, S extends Rec
           if (!existing.rebookedAt) {
             await tx.update(orders).set({ courier: input.courier.name, courierTrackingUrl: input.courier.trackingUrl, riderName: input.courier.riderName ?? null, riderPlate: input.courier.riderPlate ?? null, riderPhone: input.courier.riderPhone ?? null }).where(eq(orders.id, orderId));
             await tx.update(failedDeliveries).set({ rebookedAt: new Date(), courier: input.courier }).where(eq(failedDeliveries.id, existing.id));
-            await audit("delivery.rebooked");
             await email("delivery.rebooked", `Staff rebooked your delivery with ${input.courier.name}. Track your delivery: ${input.courier.trackingUrl}`);
           }
         } else if (!existing.disposedAt) {
@@ -81,7 +73,7 @@ export function createFailedDeliveries<T extends PgQueryResultHKT, S extends Rec
           // Packed goods were already deducted. A write-off records the loss; it must never add them back on cancellation.
           await tx.update(stockReservations).set({ lines: reservation.lines.map(line => line.deducted ? { ...line, released: true } : line) }).where(eq(stockReservations.id, reservation.id));
           await tx.update(failedDeliveries).set({ disposedAt: new Date() }).where(eq(failedDeliveries.id, existing.id));
-          await audit(input.action === "restock" ? "delivery.restocked" : "writeoff.approved");
+          // Failed deliveries are Staff actions in CREOMS, which records them (failed_delivery.*); one event per fact (#841).
           await email(`delivery.${input.action}`, input.action === "restock"
             ? "Staff returned the goods to stock. This booking will not be sent again. Staff will arrange the next step with a Manager."
             : "The returned goods were approved for write-off. This booking will not be sent again. Staff will arrange the next step with a Manager.");

@@ -7,7 +7,6 @@ import {
 } from "../db/schema";
 import { textField } from "../validators/fields";
 import { staffAttribution } from "../validators/staff";
-import type { AuditEvent } from "../audit/gateway";
 import { required } from "../gateway";
 import { createStockReservations } from "./stock-reservations";
 import { gatewayShopStock, StockRefusedError, type ShopStock } from "./stock";
@@ -95,14 +94,7 @@ export function createReplacementOrders<T extends PgQueryResultHKT, S extends Re
       }))).returning({ id: orderLines.id });
       if (address) await tx.insert(orderDeliveryAddresses).values({ ...address, orderId: order.id });
       await createStockReservations(tx, stock).commit(reservation.id, order.id, inserted.map(line => line.id));
-      const audit: AuditEvent = {
-        source: "Ecommerce", action: "order.replacement_created", outcome: "success",
-        actor: { type: "staff", id: input.staffId, display_name: input.staffName },
-        target: { type: "order", id: String(order.id), display_name: `Order #${order.id}` },
-        description: `Replacement Order #${order.id} created for Return RMA-${returnId} (Order #${original.id}).`,
-        occurred_at: new Date().toISOString(), idempotency_key: `order.replacement_created:${returnId}`,
-      };
-      await tx.insert(stockOutbox).values({ key: audit.idempotency_key!, kind: "audit", payload: audit }).onConflictDoNothing();
+      // A Manager's approval in CREOMS, which records it (return.replacement_order_created); one event per fact (#841).
       // The key makes the email once, however many times CREOMS repeats the request. No orderId: this is not a stock-release email.
       await tx.insert(stockOutbox).values({ key: `order.replacement_created:${returnId}:email`, kind: "email", payload: {
         to: customer.email, title: `Your replacement for Return RMA-${returnId} is on its way`,
@@ -127,14 +119,7 @@ export function createReplacementOrders<T extends PgQueryResultHKT, S extends Re
         refundWindowExtendedAt: new Date(), refundWindowExtensionReason: input.reason,
         refundWindowExtendedById: input.staffId, refundWindowExtendedByName: input.staffName,
       }).where(and(eq(orders.id, orderId)));
-      const audit: AuditEvent = {
-        source: "Ecommerce", action: "order.refund_window_extended", outcome: "success",
-        actor: { type: "staff", id: input.staffId, display_name: input.staffName },
-        target: { type: "order", id: String(orderId), display_name: `Order #${orderId}` },
-        description: `Refund window of Order #${orderId} extended by 24 hours: ${input.reason}`,
-        occurred_at: new Date().toISOString(), idempotency_key: `order.refund_window_extended:${orderId}`,
-      };
-      await tx.insert(stockOutbox).values({ key: audit.idempotency_key!, kind: "audit", payload: audit }).onConflictDoNothing();
+      // A Manager's decision in CREOMS, which records it (return.window_extended); one event per fact (#841).
       return { orderId, endsAt: new Date(completed.getTime() + 2 * day) };
     });
   }

@@ -84,7 +84,7 @@ test("Customer and Staff cancellations release stock, with replay-safe audit eve
   await maintenance.sendPending({ audit: async event => { events.push(event); }, email });
   expect(events.filter(event => event.action === "order.stock_reserved")).toHaveLength(2);
   expect(events.filter(event => event.action === "order.stock_released")).toHaveLength(2);
-  expect(events.filter(event => event.action === "order.cancel_request_made")).toHaveLength(1);
+  expect(events.filter(event => event.action === "order.cancel_requested")).toHaveLength(1);
   expect(new Set(events.map(event => event.idempotency_key)).size).toBe(5);
   expect(events.every(event => ["Jane Doe", "Staff One"].includes(event.actor.display_name!))).toBe(true);
   await cart.addSize("jane", first.id, 1);
@@ -283,22 +283,23 @@ test("cancelling a packed Order adds deducted items back once", async () => {
   expect(await stock.read(1)).toEqual({ quantity: 50, reserved: 0, available: 50 });
 });
 
-test("packing audit survives a lost acknowledgement and keeps the original Staff and time", async () => {
+test("an audit event survives a lost acknowledgement under its original key; packing adds none (CREOMS records it, #841)", async () => {
   const { store, maintenance } = await fixture();
   const order = await store.place("jane", { fulfillmentMethod: "pickup", paymentMethod: "cash-on-delivery" });
-  const packed = await store.advance(order.id, { status: "preparing", staffId: "ana", staffName: "Ana" });
+  await store.advance(order.id, { status: "preparing", staffId: "ana", staffName: "Ana" });
   const accepted = new Map<string, import("../lib/audit/gateway").AuditEvent>();
   let loseReply = true;
   const audit = vi.fn(async (event: import("../lib/audit/gateway").AuditEvent) => {
     accepted.set(event.idempotency_key!, event);
-    if (event.action === "order.packed" && loseReply) { loseReply = false; throw new Error("Reply lost"); }
+    if (event.action === "order.stock_reserved" && loseReply) { loseReply = false; throw new Error("Reply lost"); }
   });
   await maintenance.sendPending({ audit, email: async () => {} });
   await maintenance.sendPending({ audit, email: async () => {} });
-  expect([...accepted.values()].filter(event => event.action === "order.packed")).toEqual([
-    expect.objectContaining({ actor: { type: "staff", id: "ana", display_name: "Ana" }, occurred_at: packed.packedBy!.at.toISOString() }),
-  ]);
-  expect(audit.mock.calls.filter(([event]) => event.action === "order.packed").map(([event]) => event.idempotency_key)).toEqual([`order:${order.id}:order.packed`, `order:${order.id}:order.packed`]);
+  const reserved = audit.mock.calls.filter(([event]) => event.action === "order.stock_reserved").map(([event]) => event.idempotency_key);
+  // The event whose reply was lost is sent again under the same key; the others once each.
+  expect(reserved.filter(key => key === reserved[0])).toHaveLength(2);
+  expect([...accepted.values()].filter(event => event.action === "order.stock_reserved")).toHaveLength(new Set(reserved).size);
+  expect(audit.mock.calls.some(([event]) => event.action === "order.packed")).toBe(false);
 });
 
 async function confirmed(window?: number) {
