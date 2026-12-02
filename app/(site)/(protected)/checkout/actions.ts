@@ -18,6 +18,7 @@ import { createCartStore } from "@/lib/orders/cart";
 import { deliveryPin, quoteDelivery, type DeliveryPin } from "@/lib/orders/delivery-quote";
 import { formatAddressLine } from "@/lib/address/format";
 import { OnlinePaymentError, startOnlinePayment } from "@/lib/orders/online-payment";
+import { orderTarget, recordCustomerAudit } from "@/lib/audit/record";
 import { createXenditClient, xenditConfig } from "@/lib/payments/xendit";
 import { siteUrl } from "@/lib/site/site-url";
 import {
@@ -96,6 +97,7 @@ export async function addCheckoutAddress(
     userId: customer.userId,
     addressStore: createAddressStore(getDatabase()),
   });
+  await recordCustomerAudit(customer, "customer.address_added", "Added an Address at checkout.", { metadata: { addressId } });
   revalidatePath("/checkout");
   return { addressId };
 }
@@ -156,6 +158,7 @@ export async function placeOrder(input: unknown): Promise<PlacedOrder> {
       customerEmail: customer.email,
       returnUrl: placedOrderUrl(order.id),
     });
+    await recordCustomerAudit(customer, "payment.invoice_created", `Opened Xendit's payment page for Order #${order.id}.`, { target: orderTarget(order.id) });
     return { orderId: order.id, invoiceUrl };
   } catch (error) {
     if (!(error instanceof OnlinePaymentError)) console.error("Xendit invoice could not be opened at checkout", error);

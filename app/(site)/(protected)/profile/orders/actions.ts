@@ -5,6 +5,7 @@ import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { orderTarget, recordCustomerAudit } from "@/lib/audit/record";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { CancelRequestError } from "@/lib/orders/cancel-requests";
@@ -111,6 +112,9 @@ export async function submitOrderFeedback(
     return { message: "We couldn't save your Feedback. Please try again." };
   }
 
+  // #841: the rating, never the comment's text.
+  await recordCustomerAudit(customer, "order.feedback_submitted", `Rated Order #${parsed.data.orderId} ${parsed.data.rating} of 5.`,
+    { target: orderTarget(parsed.data.orderId), metadata: { rating: parsed.data.rating }, idempotency_key: `order:${parsed.data.orderId}:feedback` });
   if (parsed.data.rating <= 3) scheduleStaffSignal("Feedback");
   revalidatePath("/profile/orders");
   return { submitted: true };
@@ -132,6 +136,8 @@ export async function markOrderReceived(orderId: number): Promise<OrderReceivedS
     return { message: "We couldn't mark this Order received. Please try again." };
   }
 
+  await recordCustomerAudit(customer, "order.received_confirmed", `Confirmed receiving Order #${parsed.data}.`,
+    { target: orderTarget(parsed.data), idempotency_key: `order:${parsed.data}:received` });
   revalidatePath("/profile/orders");
   revalidatePath("/profile/delivery", "layout");
   scheduleOrdersChanged();
@@ -166,6 +172,7 @@ export async function payOrderOnline(orderId: number): Promise<{ ok: true; invoi
       customerEmail: customer.email,
       returnUrl: `${siteUrl()}/checkout/placed/${id.data}`,
     });
+    await recordCustomerAudit(customer, "payment.invoice_created", `Opened Xendit's payment page for Order #${id.data}.`, { target: orderTarget(id.data) });
     return { ok: true, invoiceUrl };
   } catch (error) {
     if (error instanceof OnlinePaymentError) return { ok: false, message: error.message };
