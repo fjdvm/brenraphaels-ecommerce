@@ -40,7 +40,7 @@ describe("Soft-delete the account", () => {
     await run(audit);
     expect(audit).toHaveBeenCalledTimes(1);
     const event = audit.mock.calls[0][0] as AuditEvent;
-    expect(event).toMatchObject({ action: "account_deleted", outcome: "success", subject: { id: "c1" } });
+    expect(event).toMatchObject({ action: "customer.account_deleted", outcome: "success", subject: { id: "c1" } });
     expect(JSON.stringify(event)).not.toContain("jane@example.com");
   });
 

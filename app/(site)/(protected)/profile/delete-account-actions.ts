@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 
-import { auditProfileEvent } from "@/lib/customer/profile-audit";
+import { auditProfileEvent } from "@/lib/customer/profile-audit-server";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { deleteAccount } from "@/lib/customer/delete-account";
 import { DeletionRefusedError, type DeletionBlocker } from "@/lib/customer/deletion";

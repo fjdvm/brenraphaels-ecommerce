@@ -69,7 +69,7 @@ describe("welcome email", () => {
     const send = vi.fn().mockResolvedValue(undefined);
     await run(send, audit);
     await run(send, audit);
-    const events = audit.mock.calls.map(([e]) => e as AuditEvent).filter((e) => e.action === "welcome_email");
+    const events = audit.mock.calls.map(([e]) => e as AuditEvent).filter((e) => e.action === "customer.welcome_email_sent");
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ outcome: "success", idempotency_key: "welcome-email:sent:u1" });
     expect(JSON.stringify(events)).not.toContain("jane@example.com");
@@ -80,7 +80,7 @@ describe("welcome email", () => {
     const audit = vi.fn().mockResolvedValue(undefined);
     const send = vi.fn().mockRejectedValue(new Error("550 mailbox jane@example.com rejected"));
     await run(send, audit);
-    const events = audit.mock.calls.map(([e]) => e as AuditEvent).filter((e) => e.action === "welcome_email");
+    const events = audit.mock.calls.map(([e]) => e as AuditEvent).filter((e) => e.action === "customer.welcome_email_sent");
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ outcome: "failure", idempotency_key: "welcome-email:failed:u1" });
     expect(events[0].description).toContain("550 mailbox [email] rejected");

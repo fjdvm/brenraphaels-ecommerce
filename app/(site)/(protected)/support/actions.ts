@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
 
+import { recordCustomerAudit } from "@/lib/audit/record";
 import { requireCustomer } from "@/lib/customer/current-visitor";
+
+/** #841: Ticket events name the Ticket; never the Message text or attachments. */
+const ticketTarget = (id: number) => ({ type: "support_ticket", id: String(id), display_name: `Ticket #${id}` });
 import { getDatabase } from "@/lib/db";
 import { sendTicketCompletedEmail } from "@/lib/email/ticket-completed-email";
 import { sendTicketCreatedEmail } from "@/lib/email/ticket-created-email";
@@ -137,6 +141,7 @@ export async function createTicket(
 
   scheduleStaffSignal("Ticket");
   if (fileId && opened.messages[0]) await linkAttachment(fileId, opened.messages[0].id);
+  await recordCustomerAudit(customer, "support_ticket.opened", `Opened Ticket #${opened.id}.`, { target: ticketTarget(opened.id), idempotency_key: `ticket:${opened.id}:opened` });
 
   revalidatePath("/support");
   revalidatePath("/support", "layout");
@@ -192,6 +197,8 @@ export async function sendMessage(
 
   scheduleStaffSignal("Ticket");
   if (fileId && saved) await linkAttachment(fileId, saved.messageId);
+  await recordCustomerAudit(customer, "support_ticket.message_sent", `Sent a Message on Ticket #${ticketId}.`,
+    { target: ticketTarget(ticketId), metadata: { attachment: Boolean(fileId) }, ...(saved ? { idempotency_key: `ticket:${ticketId}:message:${saved.messageId}` } : {}) });
 
   revalidatePath(`/support/${ticketId}`);
   revalidatePath("/support");
@@ -250,6 +257,7 @@ export async function completeTicket(ticketId: number, rating?: { stars: number;
     return { message: "We couldn't complete this Ticket. Please try again." };
   }
 
+  await recordCustomerAudit(customer, "support_ticket.completed", `Marked Ticket #${ticketId} solved.`, { target: ticketTarget(ticketId), idempotency_key: `ticket:${ticketId}:completed` });
   refreshTicket(ticketId);
   return { completed: true };
 }
@@ -279,6 +287,7 @@ export async function reportTicketNotFixed(ticketId: number): Promise<TicketStat
     return { message: "We couldn't reopen this Ticket. Please try again." };
   }
 
+  await recordCustomerAudit(customer, "support_ticket.reopened", `Said Ticket #${ticketId} is not fixed.`, { target: ticketTarget(ticketId) });
   refreshTicket(ticketId);
   return { reopened: true };
 }

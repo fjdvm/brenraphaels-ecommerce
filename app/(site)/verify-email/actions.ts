@@ -18,7 +18,8 @@ import { neonVerificationAuth, getVisitorSession } from "@/lib/neon-auth/server"
 import { restoreReturningCustomer } from "@/lib/customer/returning-customer";
 import { createWelcomeEmailStore } from "@/lib/customer/sign-up";
 import { sendWelcomeBackEmail } from "@/lib/email/welcome-back-email";
-import { writeAuditEvent } from "@/lib/audit/gateway";
+import { auditProfileEvent } from "@/lib/customer/profile-audit-server";
+import { recordAccountAudit, recordCustomerAudit } from "@/lib/audit/record";
 
 export type ResendVerificationState = {
   message?: string;
@@ -36,10 +37,11 @@ export async function confirmVerificationEmail(token: string | undefined) {
     // email is verified. A failure here must not fail the verification.
     try {
       const visitor = await getVisitorSession();
+      if (visitor) await recordCustomerAudit({ userId: visitor.userId }, "customer.email_verified", "Verified the email address.");
       if (visitor) {
         await restoreReturningCustomer(visitor.email, visitor.userId, {
           db: getDatabase(),
-          audit: (event) => writeAuditEvent(event),
+          audit: auditProfileEvent,
           welcomeBack: { store: createWelcomeEmailStore(getDatabase()), send: sendWelcomeBackEmail },
         });
       }
@@ -73,6 +75,7 @@ export async function resendVerificationEmail(
     now: new Date(),
   });
 
+  if (result === "sent") await recordAccountAudit(email.data, "customer.verification_resent", "success", (who) => `${who} asked for a new verification link.`);
   return result === "sent"
     ? { message: "If that email needs verification, we sent a new link." }
     : { message: "Please wait a minute before requesting another email." };

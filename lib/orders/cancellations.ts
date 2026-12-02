@@ -7,7 +7,7 @@ import { textField } from "../validators/fields";
 import { staffAttribution } from "../validators/staff";
 import { fileIdField } from "../validators/file-id";
 import { gatewayShopStock, StockUnavailableError, type ShopStock } from "./stock";
-import type { AuditEvent } from "../audit/gateway";
+import { customerActor, orderTarget, queueAudit } from "../audit/record";
 
 export const cancellationRequestInput = z.object({ reason: textField("Reason", { min: 1, max: 1000, pattern: /^[^<>\p{Cc}]+$/u, patternMessage: "Enter plain text without markup or control characters", rejectInvisible: true }) }).strict();
 export const cancellationSettlementInput = z.object({ action: z.literal("settle"), requestId: z.uuid(), stockOutcome: z.enum(["restock", "write-off"]),
@@ -27,8 +27,10 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
       if (existing) return { id: orderId, requestId: existing.id, status: existing.status === "waiting-manager" ? existing.approvalStatus : existing.status, declineReason: existing.declineReason };
       const id = randomUUID();
       await tx.insert(orderCancellations).values({ id, orderId, reason: input.reason, actorType: actor.type, actorId: actor.id, actorName: actor.name });
-      const event: AuditEvent = { source: "Ecommerce", action: "order.cancel_requested", outcome: "success", actor: { type: actor.type, id: actor.id, display_name: actor.name }, target: { type: "order", id: String(orderId), display_name: `Order #${orderId}` }, description: `${actor.name} requested cancellation after dispatch.`, occurred_at: new Date().toISOString(), idempotency_key: `cancellation:${id}:requested` };
-      await tx.insert(stockOutbox).values({ key: event.idempotency_key!, kind: "audit", payload: event }).onConflictDoNothing();
+      // A Staff request comes from CREOMS, which records it (order.cancellation_requested); one event per fact (#841).
+      if (actor.type === "customer") await queueAudit(tx as never, { action: "order.cancel_requested", outcome: "success",
+        actor: customerActor({ id: actor.id, fullName: actor.name }), target: orderTarget(orderId),
+        description: `${actor.name} asked to cancel Order #${orderId} after dispatch.`, idempotency_key: `cancellation:${id}:requested` });
       return { id: orderId, requestId: id, status: "waiting-manager" };
     });
   }
@@ -66,8 +68,7 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
         const at = new Date();
         await tx.update(orders).set({ status: "cancelled" }).where(eq(orders.id, orderId));
         await tx.update(orderCancellations).set({ status: "cancelled", settledAt: at }).where(eq(orderCancellations.id, record.id));
-        const event: AuditEvent = { source: "Ecommerce", action: "order.cancelled_after_dispatch", outcome: "success", actor: { type: "staff", id: input.staffId, display_name: input.staffName }, target: { type: "order", id: String(orderId), display_name: `Order #${orderId}` }, description: `${input.staffName} cancelled after dispatch; stock: ${input.stockOutcome}; refund: ${input.refundMethod ?? "none (COD)"}.`, occurred_at: at.toISOString(), idempotency_key: `cancellation:${record.id}:cancelled` };
-        await tx.insert(stockOutbox).values({ key: event.idempotency_key!, kind: "audit", payload: event }).onConflictDoNothing();
+        // Settling is a Manager's action in CREOMS, which records it (order.cancelled_after_dispatch); one event per fact (#841).
         const [customer] = await tx.select().from(customers).where(eq(customers.id, order.customerId));
         await tx.insert(stockOutbox).values({ key: `cancellation:${record.id}:email`, kind: "email", payload: { to: customer.email, title: `Order #${orderId} cancelled`, body: `Your Order was cancelled after dispatch. ${input.refundMethod ? `Your payment is being refunded to your ${({ gcash: "GCash", maya: "Maya", "bank-transfer": "bank account" } as Record<string, string>)[input.refundMethod] ?? input.refundMethod}; we'll email you when it has been sent.` : "Cash on Delivery: no payment was collected and no refund is due."}` } }).onConflictDoNothing();
       }

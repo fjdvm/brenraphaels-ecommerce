@@ -1,4 +1,4 @@
-import { writeAuditEvent, type AuditEvent } from "../audit/gateway";
+import type { AuditEvent } from "../audit/gateway";
 
 /** Names of the keys whose value differs. Only names are ever returned, never values. */
 export function changedFieldNames<T extends Record<string, unknown>>(
@@ -21,23 +21,23 @@ export async function recordProfileUpdated(
     userId: string;
     audit?: (event: AuditEvent) => Promise<void>;
   },
+  action = "customer.profile_updated",
 ) {
   if (fields.length === 0 || !dependencies.audit) return;
   const customer = { type: "customer", id: dependencies.userId, display_name: "Customer" };
   try {
     await dependencies.audit({
       source: "Ecommerce",
-      action: "profile_updated",
+      action,
       outcome: "success",
       actor: customer,
       subject: customer,
       target: customer,
-      description: `Profile updated: ${fields.join(", ")}`,
+      description: `${action === "customer.address_updated" ? "Address" : "Profile"} updated: ${fields.join(", ")}`,
+      metadata: { fields },
       occurred_at: new Date().toISOString(),
     });
   } catch (error) {
     console.error("Profile updated audit event failed", error);
   }
 }
-
-export const auditProfileEvent = (event: AuditEvent) => writeAuditEvent(event);

@@ -45,7 +45,7 @@ export async function deleteAccount<
   try {
     await audit({
       source: "Ecommerce",
-      action: "account_deleted",
+      action: "customer.account_deleted",
       outcome: "success",
       actor: customer,
       subject: customer,

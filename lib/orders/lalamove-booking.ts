@@ -10,6 +10,7 @@ import { phones } from "@/lib/site/store-info";
 import { courierBooking } from "@/lib/validators/courier";
 
 import { STORE_PICKUP_POINT, serviceTypeFor } from "./delivery-quote";
+import { LALAMOVE, orderTarget, queueAudit } from "../audit/record";
 
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
@@ -134,6 +135,17 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
       completedAt,
       updatedAt: new Date(),
     }).where(eq(orderLalamoveBookings.id, lalamoveOrderId));
+    // #841: each status Lalamove reports once, under Lalamove. The Order turning delivered is recorded by CREOMS
+    // (order.delivered_by_courier); the rider's phone and the photo never go into the log.
+    if (booking.status !== saved.status) {
+      await queueAudit(transaction as never, {
+        action: "delivery.status_changed", outcome: "success", actor: LALAMOVE, target: orderTarget(saved.orderId),
+        description: `Lalamove reported booking ${lalamoveOrderId} for Order #${saved.orderId} as ${booking.status} (was ${saved.status}).`,
+        customer_description: `Your delivery for Order #${saved.orderId} is now ${booking.status.replaceAll("_", " ").toLowerCase()}.`,
+        metadata: { bookingId: lalamoveOrderId, from: saved.status, to: booking.status },
+        idempotency_key: `lalamove:${lalamoveOrderId}:${booking.status}`,
+      });
+    }
 
     const [order] = await transaction.select().from(orders)
       .where(and(eq(orders.id, saved.orderId), eq(orders.status, "dispatched"), eq(orders.courier, "Lalamove"))).for("update");

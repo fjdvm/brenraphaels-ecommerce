@@ -1,5 +1,5 @@
 import { sendPendingCustomerNotifications } from "@/lib/notifications/outbox";
-import { writeAuditEvent } from "@/lib/audit/gateway";
+import { durableAudit } from "@/lib/audit/record";
 import { getDatabase } from "@/lib/db";
 import { createFeedbackRequestStore, sendDueFeedbackRequests } from "@/lib/orders/feedback-requests";
 import { sendFeedbackRequest } from "@/lib/notifications/gateway";
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const sent = await sendDueFeedbackRequests(new Date(), {
     store: createFeedbackRequestStore(getDatabase()),
     send: (feedbackRequest) => sendFeedbackRequest(feedbackRequest),
-    audit: writeAuditEvent,
+    audit: durableAudit,
   });
   try {
     await sendPendingCustomerNotifications(getDatabase());

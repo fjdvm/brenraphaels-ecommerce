@@ -9,6 +9,7 @@ import { applyLalamoveEvent } from "@/lib/orders/lalamove-booking";
 import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
 import { createOrderStore } from "@/lib/orders/orders";
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
+import { createStockReservations } from "@/lib/orders/stock-reservations";
 
 export const runtime = "nodejs";
 
@@ -57,6 +58,8 @@ export async function POST(request: Request) {
         after(() => publishAfterCommit(orderStore.customerIdForOrder(outcome.orderId), { type: "order.updated", orderId: String(outcome.orderId) }, publishCustomerOrderEvent));
       }
       if (outcome.delivered) after(() => notifyDelivered(db, outcome.orderId));
+      // Sends the courier status Audit Event saved with the change; the cron retries it if this fails.
+      after(() => createStockReservations(db).sendPending());
     }
     return Response.json({ ok: true, outcome: outcome.kind });
   } catch (error) {

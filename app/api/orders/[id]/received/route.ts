@@ -3,6 +3,7 @@ import { currentVisitor } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { createOrderReceiptStore, OrderReceiptConflictError, OrderReceiptNotFoundError } from "@/lib/orders/receipt";
 import { positiveIntegerField } from "@/lib/validators/fields";
+import { orderTarget, recordCustomerAudit } from "@/lib/audit/record";
 
 export const runtime = "nodejs";
 
@@ -24,6 +25,8 @@ export async function POST(request: Request, context: RouteContext<"/api/orders/
 
   try {
     const result = await createOrderReceiptStore(getDatabase()).markReceived(visitor.customer.userId, orderId.data);
+    await recordCustomerAudit(visitor.customer, "order.received_confirmed", `Confirmed receiving Order #${orderId.data}.`,
+      { target: orderTarget(orderId.data), idempotency_key: `order:${orderId.data}:received` });
     scheduleOrdersChanged();
     return Response.json(result);
   } catch (error) {

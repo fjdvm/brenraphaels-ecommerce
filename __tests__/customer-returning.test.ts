@@ -46,7 +46,7 @@ describe("Returning Customer restored", () => {
     expect(await restore("new", audit)).toBe("not-deleted");
     expect(audit).toHaveBeenCalledTimes(1);
     const event = audit.mock.calls[0][0] as AuditEvent;
-    expect(event).toMatchObject({ action: "customer_returned", description: "Customer returned", subject: { id: "new" } });
+    expect(event).toMatchObject({ action: "customer.returned", description: "Customer returned", subject: { id: "new" } });
     expect(JSON.stringify(event)).not.toContain("jane@example.com");
   });
 
@@ -90,7 +90,7 @@ describe("Welcome-back email", () => {
     const send = vi.fn().mockResolvedValue(undefined);
     await withEmail(send, audit);
     await withEmail(send, audit);
-    const events = audit.mock.calls.map(([e]) => e as AuditEvent).filter((e) => e.action === "welcome_back_email");
+    const events = audit.mock.calls.map(([e]) => e as AuditEvent).filter((e) => e.action === "customer.welcome_back_email_sent");
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ outcome: "success", description: "Welcome-back email sent" });
     expect(JSON.stringify(events)).not.toContain("jane@example.com");
@@ -101,7 +101,7 @@ describe("Welcome-back email", () => {
     const audit = vi.fn().mockResolvedValue(undefined);
     const send = vi.fn().mockRejectedValue(new Error("550 jane@example.com rejected"));
     expect(await withEmail(send, audit)).toBe("restored");
-    const events = audit.mock.calls.map(([e]) => e as AuditEvent).filter((e) => e.action === "welcome_back_email");
+    const events = audit.mock.calls.map(([e]) => e as AuditEvent).filter((e) => e.action === "customer.welcome_back_email_sent");
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ outcome: "failure", description: "Welcome-back email failed: 550 [email] rejected" });
     expect(JSON.stringify(events)).not.toContain("jane@example.com");

@@ -34,14 +34,15 @@ test("records one failure and one email, keeps dispatched and retains history wh
   const outbox = createStockReservations(db);
   await outbox.sendPending({ audit, email }); await outbox.sendPending({ audit, email });
   expect(email).toHaveBeenCalledTimes(1); expect(email).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("Staff will rebook") }));
-  expect(audit).toHaveBeenCalledTimes(1);
+  // CREOMS records failed deliveries (failed_delivery.*); the storefront adds no second event (#841).
+  expect(audit).not.toHaveBeenCalled();
   await service.change(order.id, { action: "rebook", attemptId: input.attemptId, courier: { name: "Grab", trackingUrl: "https://grab.example/new", riderName: "Ben" }, ...staff });
   await service.change(order.id, { action: "rebook", attemptId: input.attemptId, courier: { name: "Grab", trackingUrl: "https://grab.example/new", riderName: "Ben" }, ...staff });
   expect((await db.select().from(orders))[0]).toMatchObject({ status: "dispatched", courier: "Grab", courierTrackingUrl: "https://grab.example/new", riderName: "Ben" });
   expect((await db.select().from(failedDeliveries))[0].reason).toBe(input.reason);
   await outbox.sendPending({ audit, email }); await outbox.sendPending({ audit, email });
   expect(email).toHaveBeenCalledTimes(2);
-  expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "delivery.rebooked", actor: expect.objectContaining({ id: staff.staffId }) }));
+  expect(audit).not.toHaveBeenCalled();
 });
 test.each(["restock", "write-off"])("%s is idempotent and prevents rebooking disposed goods", async action => {
   const { db, order, service, input, stock } = await fixture();
@@ -56,7 +57,7 @@ test.each(["restock", "write-off"])("%s is idempotent and prevents rebooking dis
   await expect(service.change(order.id, { action: "rebook", attemptId: input.attemptId, courier: { name: "Grab", trackingUrl: "https://grab.example/new" }, ...staff })).rejects.toThrow("cannot be rebooked");
   await expect(createOrderStore(db).advance(order.id, { status: "delivered", deliveryPhotoFileId: "proof-1" })).rejects.toThrow("Handle the failed delivery");
   expect((await db.select().from(stockReservations))[0].lines[0].released).toBe(true);
-  expect((await db.select().from(stockOutbox)).filter(event => event.key.startsWith(action === "restock" ? "delivery.restocked" : "writeoff.approved"))).toHaveLength(1);
+  expect((await db.select().from(stockOutbox)).filter(event => event.kind === "audit" && event.key.startsWith(action === "restock" ? "delivery.restocked" : "writeoff.approved"))).toHaveLength(0);
 });
 test("an unavailable restock fences a write-off and resumes with the same IMS references", async () => {
   const { db, order, service, input, stock } = await fixture();
