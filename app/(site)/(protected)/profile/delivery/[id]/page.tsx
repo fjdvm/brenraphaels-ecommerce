@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { DeliveryMapSkeleton } from "@/components/features/customer/skeletons";
-import { TrackOrder } from "@/components/features/orders/track-order";
 import { LiveOrders } from "@/components/features/orders/live-orders";
+import { BackToDeliveries, TrackOrder } from "@/components/features/orders/track-order";
 import { PageHeading } from "@/components/ui/page-heading";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
@@ -35,7 +35,10 @@ async function DeliveryMapContent({ params }: { params: PageProps<"/profile/deli
 export default function TrackOrderPage({ params }: PageProps<"/profile/delivery/[id]">) {
   return (
     <section className="flex flex-col gap-[30px]">
-      <PageHeading eyebrow="Delivery" title="Track Order" />
+      <div className="flex flex-col gap-4">
+        <BackToDeliveries />
+        <PageHeading eyebrow="Delivery" title="Track Order" />
+      </div>
       <Suspense fallback={<DeliveryMapSkeleton />}>
         <DeliveryMapContent params={params} />
       </Suspense>

@@ -17,6 +17,18 @@ const RouteMap = dynamic(() => import("./route-map").then((module) => module.Rou
   loading: () => <div aria-hidden className="h-[420px] w-full animate-pulse border border-line bg-lavender-soft lg:h-[calc(100dvh-300px)] lg:min-h-[480px]" />,
 });
 
+/** Lalamove statuses after which the booking is over: nothing left to refresh. */
+const ENDED = new Set(["COMPLETED", "CANCELED", "CANCELLED", "REJECTED", "EXPIRED"]);
+
+/** The plain link back to the Delivery list, above the page heading. */
+export function BackToDeliveries() {
+  return (
+    <Link href="/profile/delivery" className="inline-flex w-fit items-center gap-1.5 text-sm text-primary hover:underline underline-offset-4">
+      <ArrowLeft aria-hidden className="size-4" /> Deliveries
+    </Link>
+  );
+}
+
 /** What the courier's status means for the Customer, in plain words. */
 export function statusLine(delivery: Pick<CustomerDelivery, "status" | "courierStatus" | "courier">): string {
   if (isDelivered(delivery)) return "Delivered";
@@ -47,19 +59,20 @@ export function TrackOrder({ delivery }: { delivery: CustomerDelivery }) {
   const delivered = isDelivered(delivery);
   const rider = delivery.rider;
   const riderAt = rider?.location ? { lat: rider.location.lat, lng: rider.location.lng } : null;
+  // Lalamove pushes no rider position, so Refresh asks for it; only while a live Lalamove booking is still running.
+  const canRefresh = !delivered && delivery.courier === "Lalamove" && !(delivery.courierStatus && ENDED.has(delivery.courierStatus));
   const eta = !delivered && delivery.route && !delivery.route.approximate ? minutes(delivery.route.durationSeconds) : null;
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button asChild size="pill-sm" variant="pill-outline">
-          <Link href="/profile/delivery"><ArrowLeft aria-hidden className="size-4" /> Back to deliveries</Link>
-        </Button>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <span className="border border-line bg-white px-3 py-2 text-sm text-ink">{delivery.courier}</span>
-          <Button size="pill-sm" variant="pill-outline" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
-            {refreshing ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <RefreshCw aria-hidden className="size-4" />} Refresh
-          </Button>
+          {canRefresh ? (
+            <Button size="pill-sm" variant="pill-outline" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
+              {refreshing ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <RefreshCw aria-hidden className="size-4" />} Refresh
+            </Button>
+          ) : null}
           {delivered ? (
             <Button asChild size="pill-sm" variant="pill">
               <Link href={orderHref(delivery.id)}>Go to order <ArrowRight aria-hidden className="size-4" /></Link>
