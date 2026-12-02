@@ -84,6 +84,7 @@ describe("Track Order (#842)", () => {
     render(<BackToDeliveries />);
     expect(screen.getByRole("link", { name: "Deliveries" }).getAttribute("href")).toBe("/profile/delivery");
     expect(renderToStaticMarkup(<TrackOrderLoading />)).toMatch(/href="\/profile\/delivery"[^>]*>.*Deliveries<\/a>/);
+    expect(renderToStaticMarkup(<TrackOrderLoading />)).not.toContain(">Delivery<");
   });
 
   test("while a Lalamove booking runs, the map is Lalamove's own live page, with no Refresh (owner's decision, 2026-12-02)", () => {
