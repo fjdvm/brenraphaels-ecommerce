@@ -2,6 +2,7 @@
 
 import { submitContactMessage } from "@/lib/contact/contact-message";
 import { sendContactMessageEmail } from "@/lib/email/contact-message-email";
+import { ANONYMOUS, recordAudit } from "@/lib/audit/record";
 
 export type ContactFormState = {
   sent?: boolean;
@@ -33,6 +34,13 @@ export async function sendContactMessage(
   if (result.status === "invalid") {
     return { fieldErrors: result.fieldErrors };
   }
+  // #841: that a message was sent and its topic; never the visitor's name, email, phone or text.
+  await recordAudit({
+    action: "contact.message_sent", outcome: result.status === "failed" ? "failure" : "success", actor: ANONYMOUS,
+    target: { type: "contact_form", id: "contact", display_name: "Contact form" },
+    description: result.status === "failed" ? "A contact message could not be sent." : "A visitor sent a contact message.",
+    metadata: { topic: text(formData, "topic").slice(0, 60) },
+  });
   if (result.status === "failed") {
     return {
       message:
