@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { customers, orderLines, orders } from "../lib/db/schema";
-import { createDeliveryReader, embeddableTrackingUrl } from "../lib/orders/deliveries";
+import { createDeliveryReader } from "../lib/orders/deliveries";
 import type { OrderStatus } from "../lib/orders/orders";
 import { createTestDatabase } from "./helpers/test-database";
 
@@ -49,26 +49,5 @@ describe("the Delivery tab's Orders", () => {
     expect(await reader.getForCustomer("customer-1", someoneElse.id)).toBeNull();
     expect(await reader.getForCustomer("customer-2", dispatched.id)).toBeNull();
     expect(await reader.getForCustomer("customer-1", 999999)).toBeNull();
-  });
-});
-
-describe("which share links are shown inside the shop", () => {
-  test.each([
-    ["https://share.lalamove.com/?PH123", true],
-    ["https://www.lalamove.com/track/abc", true],
-    ["https://express.grab.com/track/abc", true],
-    ["https://grab.com/x", true],
-    ["https://www.google.com/maps/embed?pb=!1m18!1m12", true],
-    ["https://www.google.com/maps/place/Manila", false],
-    ["https://maps.app.goo.gl/abc", false],
-    ["https://www.google.com/search?q=maps/embed", false],
-    ["https://evil-lalamove.com/x", false],
-    ["https://lalamove.com.evil.test/x", false],
-    ["http://share.lalamove.com/x", false],
-    ["https://user:pw@share.lalamove.com/x", false],
-    ["javascript:alert(1)", false],
-    ["not a link", false],
-  ])("%s → embedded: %s", (url, embedded) => {
-    expect(embeddableTrackingUrl(url) !== null).toBe(embedded);
   });
 });

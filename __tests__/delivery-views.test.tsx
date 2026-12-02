@@ -1,16 +1,23 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { DeliveriesSkeleton, DeliveryMapSkeleton } from "@/components/features/customer/skeletons";
 import { DeliveryList } from "@/components/features/orders/delivery-list";
-import { DeliveryMap } from "@/components/features/orders/delivery-map";
+import { statusLine, TrackOrder } from "@/components/features/orders/track-order";
+import type { CustomerDelivery } from "@/lib/orders/customer-delivery";
 import DeliveryLoading from "@/app/(site)/(protected)/profile/delivery/loading";
 import TrackOrderLoading from "@/app/(site)/(protected)/profile/delivery/[id]/loading";
 import type { Delivery } from "@/lib/orders/deliveries";
 
 afterEach(cleanup);
+
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+// Leaflet needs a real browser; the page passes the map its points, which is what is checked here.
+vi.mock("next/dynamic", () => ({ default: () => (props: { title: string; route: { approximate: boolean } | null }) =>
+  <div role="img" aria-label={props.title} data-approximate={String(props.route?.approximate ?? "none")} /> }));
 
 const delivery = (overrides: Partial<Delivery> = {}): Delivery => ({
   id: 38, status: "dispatched", courier: "Lalamove", trackingUrl: "https://share.lalamove.com/?PH123", deliveredAt: null,
@@ -41,28 +48,68 @@ describe("the Delivery list", () => {
   });
 });
 
-describe("the Track Order map", () => {
-  test("shows only the courier's live map from the share link, with Back to the list and the courier's page as a fallback", () => {
-    render(<DeliveryMap delivery={delivery()} />);
-    const map = screen.getByTitle("Live delivery map for Order #38") as HTMLIFrameElement;
-    expect(map.getAttribute("src")).toBe("https://share.lalamove.com/?PH123");
-    expect(map.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-popups");
-    expect(map.getAttribute("referrerpolicy")).toBe("no-referrer");
-    expect(screen.getByRole("link", { name: "Back to deliveries" }).getAttribute("href")).toBe("/profile/delivery");
-    expect(screen.getByRole("link", { name: "Open in Lalamove" }).getAttribute("target")).toBe("_blank");
-    expect(screen.queryByRole("link", { name: /Go to order/ })).toBeNull();
-  });
+const details = (overrides: Partial<CustomerDelivery> = {}): CustomerDelivery => ({
+  ...delivery(), courierStatus: "PICKED_UP", live: true,
+  lines: [{ product: "Ube Jam", size: "250g", quantity: 2, priceInCentavos: 25000 }],
+  subtotalInCentavos: 50000, deliveryFeeInCentavos: 9000, discountInCentavos: 0, totalInCentavos: 59000,
+  paymentMethod: "gcash", paid: true, address: "10 Main St, San Jose, Antipolo, Rizal",
+  shop: { lat: 14.56, lng: 121.16 }, dropOff: { lat: 14.6, lng: 121.1 },
+  rider: { name: "Juan Dela Cruz", phone: "09171234567", plate: "ABC 1234", photo: "https://img.lalamove.com/r.jpg", location: { lat: 14.58, lng: 121.13, updatedAt: "2026-12-01T03:00:00Z" } },
+  route: { line: [[14.58, 121.13], [14.6, 121.1]], distanceMeters: 5200, durationSeconds: 900, approximate: false },
+  distanceMeters: 5200, proofOfDeliveryUrl: null,
+  timeline: [
+    { key: "placed", label: "Order placed", at: "2026-12-01T01:00:00Z", done: true },
+    { key: "delivered", label: "Delivered", at: null, done: false },
+  ],
+  ...overrides,
+});
 
-  test("once delivered, it says so and offers Go to order", () => {
-    render(<DeliveryMap delivery={delivery({ status: "delivered" })} />);
-    expect(screen.getByRole("link", { name: /Go to order/ }).getAttribute("href")).toBe("/profile/orders?order=38");
-    expect(screen.getByRole("status").textContent).toContain("has been delivered");
-  });
-
-  test("a link that is not the courier's own site is never embedded, only opened in a new tab", () => {
-    render(<DeliveryMap delivery={delivery({ trackingUrl: "https://tracker.example.com/x" })} />);
+describe("Track Order (#842)", () => {
+  test("shows the shop's own map, the status, the rider with Call rider, and the Order", () => {
+    render(<TrackOrder delivery={details()} />);
+    expect(screen.getByRole("img", { name: "Map of the delivery for Order #38" }).getAttribute("data-approximate")).toBe("false");
     expect(screen.queryByTitle(/Live delivery map/)).toBeNull();
-    expect(screen.getByRole("link", { name: "Open in Lalamove" }).getAttribute("href")).toBe("https://tracker.example.com/x");
+    expect(screen.getByRole("status").textContent).toBe("Your rider is on the way to you");
+    expect(screen.getByText(/about 15 min · 5\.2 km/)).toBeTruthy();
+    const rider = screen.getByRole("region", { name: "Your rider" });
+    expect(within(rider).getByText("Juan Dela Cruz")).toBeTruthy();
+    expect(within(rider).getByText("Plate ABC 1234")).toBeTruthy();
+    expect(within(rider).getByRole("img", { name: "Photo of Juan Dela Cruz" })).toBeTruthy();
+    expect(within(rider).getByRole("link", { name: /Call rider/ }).getAttribute("href")).toBe("tel:09171234567");
+    const order = screen.getByRole("region", { name: "Your order" });
+    expect(within(order).getByText("Ube Jam · 250g × 2")).toBeTruthy();
+    expect(within(order).getByText("Paid online")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to deliveries" }).getAttribute("href")).toBe("/profile/delivery");
+    expect(screen.getByRole("link", { name: /Open in Lalamove/ }).getAttribute("target")).toBe("_blank");
+  });
+
+  test("Refresh reads the delivery again only when pressed", () => {
+    render(<TrackOrder delivery={details()} />);
+    expect(refresh).not.toHaveBeenCalled();
+    screen.getByRole("button", { name: /Refresh/ }).click();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test("says when the route is approximate and when live details are unavailable", () => {
+    render(<TrackOrder delivery={details({ live: false, route: { line: [[14.56, 121.16], [14.6, 121.1]], distanceMeters: null, durationSeconds: null, approximate: true } })} />);
+    expect(screen.getByRole("img", { name: /Map of the delivery/ }).getAttribute("data-approximate")).toBe("true");
+    expect(screen.getByText(/Approximate route/)).toBeTruthy();
+    expect(screen.getByText(/Live details are unavailable/)).toBeTruthy();
+  });
+
+  test("before a rider is assigned it says so, and once delivered offers Go to order and the proof of delivery", () => {
+    render(<TrackOrder delivery={details({ rider: null, courierStatus: "ASSIGNING_DRIVER" })} />);
+    expect(screen.getByRole("status").textContent).toBe("Finding you a rider");
+    expect(screen.getByText(/A rider will show here/)).toBeTruthy();
+    cleanup();
+    render(<TrackOrder delivery={details({ status: "delivered", courierStatus: "COMPLETED", proofOfDeliveryUrl: "https://img.lalamove.com/pod.jpg" })} />);
+    expect(screen.getByRole("link", { name: /Go to order/ }).getAttribute("href")).toBe("/profile/orders?order=38");
+    expect(screen.getByRole("img", { name: "Proof of delivery for Order #38" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Call rider/ })).toBeNull();
+  });
+
+  test("a manual booking reads in plain words", () => {
+    expect(statusLine({ status: "dispatched", courierStatus: null, courier: "Grab" })).toBe("On the way with Grab");
   });
 });
 

@@ -7,8 +7,9 @@ import type { Order } from "@/lib/orders/orders";
 type Courier = NonNullable<Order["courier"]>;
 
 /**
- * Shown only while an Order is dispatched: the courier, and while there is a share link, Track Order (the live map
- * in the Delivery tab) plus the courier's own page. Rider details are for Staff, never shown here.
+ * Shown only while an Order is dispatched: the courier, and while there is a share link, Track Order (the map, the rider
+ * and the delivery's details in the Delivery tab) plus the courier's own page. Since 2026-12-01 the Customer sees the
+ * rider on Track Order (owner's decision, fjdvm/epic-crms#842); this card stays a short summary.
  */
 export function TrackDelivery({ orderId, courier }: { orderId: number; courier: Courier }) {
   const link = courier.trackingUrl;
