@@ -14,7 +14,7 @@ describe("the road route (#842)", () => {
     const route = await roadRoute([shop, home], { fetcher, key: "ors-key" });
     expect(route).toEqual({ line: [[14.5664, 121.1667], [14.58, 121.13], [14.6, 121.1]], distanceMeters: 7300, durationSeconds: 1100, approximate: false });
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://api.openrouteservice.org/v2/directions/driving-car/geojson");
+    expect(url).toBe("https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson");
     expect((init.headers as Record<string, string>).Authorization).toBe("ors-key");
     expect(JSON.parse(String(init.body))).toEqual({ coordinates: [[121.1667, 14.5664], [121.1, 14.6]] });
   });

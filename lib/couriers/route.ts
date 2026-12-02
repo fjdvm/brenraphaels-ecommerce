@@ -18,7 +18,8 @@ export type RoadRoute = {
   approximate: boolean;
 };
 
-const ORS_URL = "https://api.openrouteservice.org/v2/directions/driving-car/geojson";
+// HeiGIT moved openrouteservice from api.openrouteservice.org (gone since 2026-11-24, answers 410) to api.heigit.org.
+const ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson";
 const CACHE_LIMIT = 500;
 const CACHE_HOURS = 6;
 /** 1/2000 of a degree is about 55 m in the Philippines. */

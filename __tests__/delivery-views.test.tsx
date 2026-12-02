@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { DeliveriesSkeleton, DeliveryMapSkeleton } from "@/components/features/customer/skeletons";
 import { DeliveryList } from "@/components/features/orders/delivery-list";
-import { statusLine, TrackOrder } from "@/components/features/orders/track-order";
+import { BackToDeliveries, statusLine, TrackOrder } from "@/components/features/orders/track-order";
 import type { CustomerDelivery } from "@/lib/orders/customer-delivery";
 import DeliveryLoading from "@/app/(site)/(protected)/profile/delivery/loading";
 import TrackOrderLoading from "@/app/(site)/(protected)/profile/delivery/[id]/loading";
@@ -79,8 +79,21 @@ describe("Track Order (#842)", () => {
     const order = screen.getByRole("region", { name: "Your order" });
     expect(within(order).getByText("Ube Jam · 250g × 2")).toBeTruthy();
     expect(within(order).getByText("Paid online")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Back to deliveries" }).getAttribute("href")).toBe("/profile/delivery");
     expect(screen.getByRole("link", { name: /Open in Lalamove/ }).getAttribute("target")).toBe("_blank");
+  });
+
+  test("a plain Deliveries link sits above the heading, on the page and while it loads", () => {
+    render(<BackToDeliveries />);
+    expect(screen.getByRole("link", { name: "Deliveries" }).getAttribute("href")).toBe("/profile/delivery");
+    expect(renderToStaticMarkup(<TrackOrderLoading />)).toMatch(/href="\/profile\/delivery"[^>]*>.*Deliveries<\/a>/);
+  });
+
+  test("Refresh shows only while a Lalamove booking is still running", () => {
+    for (const over of [{ courierStatus: "EXPIRED" }, { status: "delivered" as const, courierStatus: "COMPLETED" }, { courier: "Grab" as const, courierStatus: null }]) {
+      render(<TrackOrder delivery={details(over)} />);
+      expect(screen.queryByRole("button", { name: /Refresh/ })).toBeNull();
+      cleanup();
+    }
   });
 
   test("Refresh reads the delivery again only when pressed", () => {
