@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   createContactNumberStore,
+  customerContactNumberSchema,
   updateCustomerContactNumber,
 } from "../lib/customer/contact-number";
 import { createTestDatabase } from "./helpers/test-database";
@@ -29,6 +30,13 @@ function contactNumberStore() {
 }
 
 describe("Customer Contact number", () => {
+  test.each(["+639171234567", "+63 917 123 4567", "0917-123-4567", "09171234567"])(
+    "saves %s in the one local format",
+    (contactNumber) => {
+      expect(customerContactNumberSchema.parse({ contactNumber })).toEqual({ contactNumber: "09171234567" });
+    },
+  );
+
   test("changes a Customer's Contact number", async () => {
     await updateCustomerContactNumber(
       { contactNumber: "+63 917 555 0101" },
@@ -37,7 +45,7 @@ describe("Customer Contact number", () => {
 
     expect(
       await client.query("select contact_number from customers where id = 'customer-1'"),
-    ).toMatchObject({ rows: [{ contact_number: "+639175550101" }] });
+    ).toMatchObject({ rows: [{ contact_number: "09175550101" }] });
   });
 
   test("rejects an invalid Contact number", async () => {

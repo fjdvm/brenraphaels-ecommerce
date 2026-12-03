@@ -9,12 +9,15 @@ import { phoneField } from "../validators/fields";
 
 const philippineMobileNumber = /^(\+63|0)9\d{9}$/;
 
-/** The Contact number format accepted when a Customer signs up or updates it. */
+/**
+ * The Contact number format accepted when a Customer signs up or updates it. Either way of writing
+ * it (+639… or 09…) is saved as 09XXXXXXXXX, so every Customer's number reads alike and compares equal.
+ */
 export const customerContactNumberSchema = z.object({
   contactNumber: phoneField("Contact number", {
     pattern: philippineMobileNumber,
     patternMessage: "Enter a valid PH mobile number, e.g. 09171234567",
-  }),
+  }).transform((value) => value.replace(/^\+63/, "0")),
 });
 
 export type CustomerContactNumber = z.input<typeof customerContactNumberSchema>;
