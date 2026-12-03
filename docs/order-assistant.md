@@ -27,3 +27,24 @@ A signed-in Customer asks about their own Orders and the shop through `POST /api
   the Order as its Linked order, the reason and the approved (or the Customer's own) words as its first Message, and `assistant_chats.ticket_id` attaches the chat. Pressing twice opens one Ticket.
 - The summary lives in `assistant_handoffs` (status, summary, sent text and source, what the model saw, the Ticket), never on the Ticket, apart from the Staff-facing Ticket summary.
 - This code is outside `lib/assistant/` on purpose: that folder stays read-only (a test enforces it), and this is the one Customer-approved write path.
+
+## Auto-replies on Tickets (owner's decision, 2026-12-04, fjdvm/epic-crms#881)
+
+The same assistant answers a Customer's latest Ticket Message when CREOMS asks it to. CREOMS asks when the team is away (outside working hours, on a holiday, nobody active for 15 minutes, or no Staff reply within 15 minutes), or when Staff switch the Ticket's **Auto** on.
+
+**Endpoint:** `POST /api/internal/ticket-auto-reply` takes a CREOMS credential with audience `brenraphaels-ticket-replies` and scope `tickets:auto-reply`, and the body `{ ticketId, customerMessageId, trigger, teamBackAt? }`.
+
+**Limits:** exactly the Order assistant's, because `answerTicketMessage` (`lib/assistant/ticket-reply.ts`) runs `answerOrderQuestion` on the Message:
+- read-only, and only the Ticket's own Customer's Orders and the shop facts
+- every handoff is decided by our code
+- the fact check runs before anything is sent
+- auto-replies share the daily cap and the model budget
+
+**Handoffs:** a handoff, a fallback or a rejected message gets a fixed "passed to our team" reply, which promises nothing. After it the AI stays quiet on that Ticket until Staff reply.
+
+**What it writes:**
+- The reply is a `ticket_messages` row with `sender = 'assistant'` and `author_name = 'AI assistant'`. Its first reply on a Ticket says it is the AI assistant.
+- `ticket_auto_replies` records one row per Customer Message. It is unique, so a retry never answers twice.
+- These are the only writes, and they live in `lib/support/ticket-auto-reply-store.ts`.
+
+**Notifications:** the Customer is notified as for a Staff reply, and the reply is relayed live through `POST /notifications/conversations/:id/messages`. A failed relay keeps the saved reply.

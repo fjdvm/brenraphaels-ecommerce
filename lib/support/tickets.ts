@@ -39,7 +39,8 @@ export const ticketInput = z.object({
 export type OpenTicketInput = z.input<typeof ticketInput>;
 export type TicketMessage = {
   id: number;
-  sender: "customer" | "staff";
+  /** `assistant` is an AI auto-reply sent while the team was away (fjdvm/epic-crms#881). */
+  sender: "customer" | "staff" | "assistant";
   body: string;
   /** An image stored in Vercel Blob before file-storage; shown on the storefront only. */
   attachmentPathname: string | null;
