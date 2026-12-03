@@ -24,3 +24,8 @@ GRANT SELECT, INSERT ON TABLE ticket_messages TO creoms_tickets;
 -- Ticket rating and Follow-up (fjdvm/epic-crms#387) add columns to tickets (follow_up_of_id, rating, rating_comment,
 -- rated_at). The table-level SELECT, UPDATE above already covers them; CREOMS only reads them. Re-running is harmless:
 GRANT SELECT, UPDATE ON TABLE tickets TO creoms_tickets;
+
+-- Staff open a Ticket on a Customer's behalf from CREOMS ("New ticket"), which inserts the Ticket row.
+-- Applied to production on 2026-12-03; before it, opening failed with "permission denied for table tickets".
+GRANT INSERT ON TABLE tickets TO creoms_tickets;
+GRANT USAGE, SELECT ON SEQUENCE tickets_id_seq TO creoms_tickets;
