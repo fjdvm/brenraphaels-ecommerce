@@ -15,7 +15,7 @@ describe("Hero images", () => {
 
     await user.click(screen.getByRole("button", { name: "View photo: Ube powder in a wooden spoon" }));
     expect(screen.getByRole("dialog", { name: "Life at Bren Raphael's photos" })).toBeTruthy();
-    expect(screen.getAllByText(/4 \/ 4/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/6 \/ 6/).length).toBeGreaterThan(0);
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
