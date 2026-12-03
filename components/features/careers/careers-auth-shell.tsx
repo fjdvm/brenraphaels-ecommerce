@@ -1,34 +1,27 @@
-import { Briefcase, FileText, ShoppingCart, User } from "lucide-react";
-import Image from "next/image";
+import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { CareersAuthMobileHeading } from "@/components/features/careers/careers-auth-mobile-heading";
 import { CareersLogo } from "@/components/features/careers/careers-logo";
+import { PhotoSlides, photoOverlayClass } from "@/components/shared/photo-slides";
 
-const perks = [
-  { icon: User, label: "Save a reusable applicant profile" },
-  { icon: FileText, label: "Upload your résumé once" },
-  { icon: Briefcase, label: "Track every application's status" },
-];
+const slides = [
+  { src: "/images/careers/team.jpg", position: "object-[55%_center]" },
+  { src: "/images/careers/booth-united-ube.webp", position: "object-[center_55%]" },
+  { src: "/images/careers/booth-tatak-pinoy.webp", position: "object-[center_70%]" },
+] as const;
 
-/** Split-screen frame for the applicant sign-in, sign-up and password pages: the team photo and a form. */
+/** Split-screen frame for the applicant sign-in, sign-up and password pages: crossfading team photos and a form. */
 export function CareersAuthShell({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-screen flex-1 lg:grid-cols-[minmax(0,680px)_1fr]">
+    <div className="grid min-h-screen flex-1 lg:grid-cols-[minmax(0,min(45%,860px))_1fr]">
       <aside
         data-theme="dark"
-        className="relative isolate flex flex-col justify-between gap-3 overflow-hidden bg-tertiary px-5 py-7 text-white lg:gap-6 sticky lg:top-0 lg:h-screen lg:px-[60px] lg:py-[50px]"
+        className="relative isolate flex flex-col justify-between gap-3 overflow-hidden bg-tertiary px-5 py-7 text-white lg:sticky lg:top-0 lg:h-screen lg:justify-start lg:gap-6 lg:px-[60px] lg:py-[50px]"
       >
-        <Image
-          src="/images/careers/team.jpg"
-          alt=""
-          fill
-          priority
-          sizes="(min-width: 1024px) 680px, 100vw"
-          className="-z-20 hidden object-cover lg:block object-[60%_center]"
-        />
-        <div aria-hidden className="absolute inset-0 -z-10 hidden bg-gradient-to-b from-tertiary/55 via-tertiary/90 via-65% to-tertiary/[0.97] lg:block" />
+        <PhotoSlides slides={slides} sizes="(min-width: 1024px) 45vw, 100vw" className="absolute inset-0 -z-20 hidden lg:block" />
+        <div aria-hidden className={`absolute inset-0 -z-10 hidden lg:block ${photoOverlayClass}`} />
 
         <div className="flex items-center gap-4">
           <CareersLogo inverse />
@@ -40,6 +33,7 @@ export function CareersAuthShell({ children }: { children: ReactNode }) {
 
         <CareersAuthMobileHeading />
 
+        <div aria-hidden className="hidden flex-[2] lg:block" />
         <div className="hidden flex-col gap-[22px] lg:flex">
           <p className="text-xs font-medium uppercase leading-normal tracking-[0.15em] text-accent">
             Bren Raphael&apos;s Careers
@@ -47,20 +41,8 @@ export function CareersAuthShell({ children }: { children: ReactNode }) {
           <p className="max-w-[560px] font-serif text-[54px] leading-[1.2]">
             Grow with our small-batch kitchen.
           </p>
-          <p className="hidden max-w-[460px] leading-[1.6] tracking-[0.35px] text-white/85 lg:block">
-            Create one applicant profile, then apply to any open role in a few clicks.
-          </p>
-          <ul className="flex flex-col gap-3.5 pt-2.5">
-            {perks.map(({ icon: Icon, label }) => (
-              <li key={label} className="flex items-center gap-3 leading-[1.6] tracking-[0.35px]">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/[0.14]">
-                  <Icon aria-hidden className="size-4" />
-                </span>
-                {label}
-              </li>
-            ))}
-          </ul>
         </div>
+        <div aria-hidden className="hidden flex-1 lg:block" />
 
         <p className="hidden text-xs tracking-[0.35px] text-white/55 lg:block">
           &copy; 2026 Bren Raphael&apos;s Ube Jam &amp; Halaya

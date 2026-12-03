@@ -8,14 +8,14 @@ import { HeroImages } from "../components/features/careers/hero-images";
 afterEach(cleanup);
 
 describe("Hero images", () => {
-  test("each landing photo opens the viewer on that photo", async () => {
+  test("the team photos open the viewer on the first of four", async () => {
     const user = userEvent.setup();
     render(<HeroImages />);
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "View photo: Ube powder in a wooden spoon" }));
+    await user.click(screen.getByRole("button", { name: "View photos of the team" }));
     expect(screen.getByRole("dialog", { name: "Life at Bren Raphael's photos" })).toBeTruthy();
-    expect(screen.getAllByText(/4 \/ 4/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1 \/ 4/).length).toBeGreaterThan(0);
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
