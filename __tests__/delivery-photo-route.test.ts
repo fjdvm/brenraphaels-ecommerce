@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { customers, orders } from "../lib/db/schema";
 import { createTestDatabase } from "./helpers/test-database";
+import { uniqueContactNumber } from "./helpers/contact-number";
 
 const { currentVisitor, getDatabase } = vi.hoisted(() => ({ currentVisitor: vi.fn(), getDatabase: vi.fn() }));
 vi.mock("../lib/customer/current-visitor", () => ({ currentVisitor }));
@@ -29,7 +30,7 @@ beforeEach(async () => {
   await client.exec("TRUNCATE customers CASCADE");
   for (const id of ["c1", "c2"]) {
     await db.insert(customers).values({ id, firstName: "Maria", lastName: id, fullName: `Maria ${id}`,
-      email: `${id}@example.com`, contactNumber: "09171234567", marketingOptIn: false });
+      email: `${id}@example.com`, contactNumber: uniqueContactNumber(), marketingOptIn: false });
   }
   gateway.mockImplementation(async () => Response.json({ id: "file-1", url: "https://files.test/file-1?sig=abc" }));
 });

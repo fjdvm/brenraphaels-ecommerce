@@ -14,12 +14,13 @@ import { chatRetentionDays, dailyMessageCap, maxMessageLength } from "../lib/ass
 import { createOrderReader, createProductReader } from "../lib/assistant/readers";
 import { assistantChats, assistantMessages, customers, orders, products, tickets } from "../lib/db/schema";
 import { createTestDatabase } from "./helpers/test-database";
+import { uniqueContactNumber } from "./helpers/contact-number";
 
 let client: PGlite;
 let db: ReturnType<typeof drizzle>;
 
 const person = (id: string, first: string) => ({
-  id, firstName: first, lastName: "Cruz", fullName: `${first} Cruz`, email: `${id}@example.com`, contactNumber: "09171234567", marketingOptIn: false,
+  id, firstName: first, lastName: "Cruz", fullName: `${first} Cruz`, email: `${id}@example.com`, contactNumber: uniqueContactNumber(), marketingOptIn: false,
 });
 
 async function order(customerId: string, values: Partial<typeof orders.$inferInsert> = {}) {

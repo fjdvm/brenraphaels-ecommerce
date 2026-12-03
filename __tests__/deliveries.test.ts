@@ -6,6 +6,7 @@ import { customers, orderLines, orders } from "../lib/db/schema";
 import { createDeliveryReader, embeddableTrackingUrl } from "../lib/orders/deliveries";
 import type { OrderStatus } from "../lib/orders/orders";
 import { createTestDatabase } from "./helpers/test-database";
+import { uniqueContactNumber } from "./helpers/contact-number";
 
 let client: PGlite;
 let db: ReturnType<typeof drizzle>;
@@ -16,7 +17,7 @@ beforeAll(async () => {
   db = drizzle(client);
   for (const id of ["customer-1", "customer-2"]) {
     await db.insert(customers).values({ id, firstName: "Maria", lastName: "Santos", fullName: "Maria Santos",
-      email: `${id}@example.com`, contactNumber: "09171234567", marketingOptIn: false });
+      email: `${id}@example.com`, contactNumber: uniqueContactNumber(), marketingOptIn: false });
   }
 });
 afterAll(async () => { await client.close(); });

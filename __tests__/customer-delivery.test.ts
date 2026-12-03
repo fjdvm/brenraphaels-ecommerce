@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { createTestDatabase } from "./helpers/test-database";
+import { uniqueContactNumber } from "./helpers/contact-number";
 import { customers, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orders } from "../lib/db/schema";
 import { customerDeliveryDetails } from "../lib/orders/customer-delivery";
 import type { LalamoveClient } from "../lib/couriers/lalamove";
@@ -12,7 +13,7 @@ afterEach(async () => { await Promise.all(clients.splice(0).map((client) => clie
 async function fixture(courier: "Lalamove" | "Grab") {
   const client = await createTestDatabase(); clients.push(client);
   const db = drizzle(client);
-  for (const id of ["c1", "c2"]) await db.insert(customers).values({ id, firstName: "Maria", lastName: "Santos", fullName: "Maria Santos", email: `${id}@example.com`, contactNumber: "09171234567", marketingOptIn: false });
+  for (const id of ["c1", "c2"]) await db.insert(customers).values({ id, firstName: "Maria", lastName: "Santos", fullName: "Maria Santos", email: `${id}@example.com`, contactNumber: uniqueContactNumber(), marketingOptIn: false });
   const [order] = await db.insert(orders).values({
     customerId: "c1", status: "dispatched", fulfillmentMethod: "delivery", paymentMethod: "gcash", subtotalInCentavos: 50000, deliveryFeeInCentavos: 9000,
     totalInCentavos: 59000, paidAt: new Date("2026-12-01T01:00:00Z"), packedAt: new Date("2026-12-01T02:00:00Z"),

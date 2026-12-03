@@ -7,6 +7,7 @@ import { customerRefundDestinations, customers, orders, orderLines, orderReturns
 import { createOrderStore } from "../lib/orders/orders";
 import { listCustomerReturns } from "../lib/returns/customer-reads";
 import { createTestDatabase } from "./helpers/test-database";
+import { uniqueContactNumber } from "./helpers/contact-number";
 
 const { currentVisitor, getDatabase } = vi.hoisted(() => ({ currentVisitor: vi.fn(), getDatabase: vi.fn() }));
 vi.mock("../lib/customer/current-visitor", () => ({ currentVisitor }));
@@ -24,7 +25,7 @@ afterAll(async () => { await client.close(); });
 
 async function customer(id: string) {
   await db.insert(customers).values({ id, firstName: "Maria", lastName: id, fullName: `Maria ${id}`,
-    email: `${id}@example.com`, contactNumber: "09171234567", marketingOptIn: false });
+    email: `${id}@example.com`, contactNumber: uniqueContactNumber(), marketingOptIn: false });
 }
 async function order(customerId: string, extra: Partial<typeof orders.$inferInsert> = {}) {
   const [row] = await db.insert(orders).values({ customerId, status: "delivered", fulfillmentMethod: "pickup",

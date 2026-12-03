@@ -3,6 +3,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import type { AuditEvent } from "../audit/gateway";
 import { addresses, customers, welcomeEmails } from "../db/schema";
+import { ContactNumberTakenError } from "./contact-number";
 import {
   composeFullName,
   customerSignUpSchema,
@@ -34,10 +35,14 @@ export type SaveCustomerOutcome =
   /** This login's own Customer details were already saved; nothing was changed. */
   | "already-saved"
   /** Another login's Customer already has this email; nothing was saved. */
-  | "email-taken";
+  | "email-taken"
+  /** Another Customer already has this contact number; nothing was saved. */
+  | "contact-number-taken";
 
 export type CustomerStore = {
   hasEmail(email: string): Promise<boolean>;
+  /** The email of the Customer holding this contact number (deleted ones included), or null when it is free. */
+  findContactNumberOwner?(contactNumber: string): Promise<string | null>;
   /** The id of the Deleted Customer with this email, if there is one. */
   findDeletedId?(email: string): Promise<string | null>;
   save(details: CustomerDetails): Promise<SaveCustomerOutcome>;
@@ -108,6 +113,14 @@ export function createCustomerStore<
         .limit(1);
       return Boolean(customer);
     },
+    async findContactNumberOwner(contactNumber) {
+      const [customer] = await db
+        .select({ email: customers.email })
+        .from(customers)
+        .where(eq(customers.contactNumber, contactNumber))
+        .limit(1);
+      return customer?.email ?? null;
+    },
     async findDeletedId(email) {
       const [customer] = await db
         .select({ id: customers.id })
@@ -130,7 +143,7 @@ export function createCustomerStore<
           contactNumber: details.contactNumber,
           marketingOptIn: details.marketingOptIn,
           })
-          // No target, so a clash on the id (a double submit) is handled too.
+          // No target, so a clash on the id (a double submit) or the contact number is handled too.
           .onConflictDoNothing()
           .returning({ id: customers.id });
 
@@ -140,7 +153,13 @@ export function createCustomerStore<
             .from(customers)
             .where(eq(customers.id, details.userId))
             .limit(1);
-          return own ? "already-saved" : "email-taken";
+          if (own) return "already-saved";
+          const [sameEmail] = await transaction
+            .select({ id: customers.id })
+            .from(customers)
+            .where(eq(customers.email, details.email))
+            .limit(1);
+          return sameEmail ? "email-taken" : "contact-number-taken";
         }
 
         await transaction.insert(addresses).values({
@@ -197,6 +216,9 @@ export async function signUpCustomer(
   const email = signUp.email.toLowerCase();
   const fullName = composeFullName(signUp);
   const existingCustomer = await dependencies.customerStore.hasEmail(email);
+  // A number held by another Customer is refused before the login is made, so no login is left without details.
+  const numberOwner = await dependencies.customerStore.findContactNumberOwner?.(signUp.contactNumber);
+  if (numberOwner && numberOwner !== email) throw new ContactNumberTakenError();
   const deletedId = dependencies.removeLogin
     ? await dependencies.customerStore.findDeletedId?.(email)
     : null;
@@ -250,6 +272,11 @@ export async function signUpCustomer(
     });
   } catch (error) {
     throw new CustomerDetailsSaveError(error);
+  }
+  // Another sign-up took the number between the check and the save: the login exists, so the Customer
+  // finishes on Complete profile with another number.
+  if (outcome === "contact-number-taken") {
+    throw new CustomerDetailsSaveError(new ContactNumberTakenError());
   }
 
   if (outcome !== "email-taken" && dependencies.audit) {

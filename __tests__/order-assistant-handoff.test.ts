@@ -12,13 +12,14 @@ import { createOrderReader, createProductReader } from "../lib/assistant/readers
 import { assistantChats, assistantHandoffs, customers, orders, ticketMessages, tickets } from "../lib/db/schema";
 import { createTicketStore } from "../lib/support/tickets";
 import { createTestDatabase } from "./helpers/test-database";
+import { uniqueContactNumber } from "./helpers/contact-number";
 
 let client: PGlite;
 let db: ReturnType<typeof drizzle>;
 const now = new Date("2026-11-17T06:00:00Z");
 
 const person = (id: string, first: string) => ({
-  id, firstName: first, lastName: "Cruz", fullName: `${first} Cruz`, email: `${id}@example.com`, contactNumber: "09171234567", marketingOptIn: false,
+  id, firstName: first, lastName: "Cruz", fullName: `${first} Cruz`, email: `${id}@example.com`, contactNumber: uniqueContactNumber(), marketingOptIn: false,
 });
 
 async function order(customerId: string, values: Partial<typeof orders.$inferInsert> = {}) {

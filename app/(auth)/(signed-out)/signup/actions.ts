@@ -16,6 +16,7 @@ import {
   signUpCustomer,
 } from "@/lib/customer/sign-up";
 import { customerSignUpSchema, signUpFormValues } from "@/lib/customer/sign-up-schema";
+import { ContactNumberTakenError } from "@/lib/customer/contact-number";
 import { sendWelcomeEmail } from "@/lib/email/welcome-email";
 import { auditProfileEvent } from "@/lib/customer/profile-audit-server";
 import {
@@ -89,6 +90,9 @@ export async function submitSignUp(formData: FormData): Promise<SignUpResult> {
         formError:
           "We couldn't create your login right now. Please try again in a moment.",
       };
+    }
+    if (error instanceof ContactNumberTakenError) {
+      return { fieldErrors: { contactNumber: [error.message] }, toastError: error.message };
     }
     if (error instanceof CustomerDetailsSaveError) {
       redirect("/complete-profile");

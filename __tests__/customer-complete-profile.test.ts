@@ -194,6 +194,18 @@ describe("Completing a Customer's profile", () => {
     });
   });
 
+  test("refuses a contact number another Customer has, saving nothing for this login", async () => {
+    await complete(validDetails, { ...identity, userId: "neon-user-old", email: "old@example.com" });
+
+    await expect(complete({ ...validDetails, contactNumber: "+63 917 123 4567" })).resolves.toEqual({
+      status: "invalid",
+      fieldErrors: { contactNumber: ["This contact number is already used by another account."] },
+    });
+
+    expect((await client.query("select id from customers")).rows).toEqual([{ id: "neon-user-old" }]);
+    expect((await client.query("select count(*)::int as n from addresses")).rows).toEqual([{ n: 1 }]);
+  });
+
   test("tells the Customer when their email already belongs to another Customer, saving nothing", async () => {
     await complete(validDetails, { ...identity, userId: "neon-user-old" });
 

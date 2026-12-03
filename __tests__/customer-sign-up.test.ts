@@ -9,6 +9,7 @@ import {
   signUpCustomer,
   type CustomerSignUp,
 } from "../lib/customer/sign-up";
+import { ContactNumberTakenError } from "../lib/customer/contact-number";
 import { createTestDatabase } from "./helpers/test-database";
 
 let client: PGlite;
@@ -155,26 +156,35 @@ describe("Customer sign-up", () => {
     expect(auth.createLogin).not.toHaveBeenCalled();
   });
 
-  test("does not require Contact numbers to be unique", async () => {
-    await signUpCustomer(validSignUp, {
-      auth: authStub("neon-user-1"),
-      customerStore: customerStore(),
-    });
-    await signUpCustomer(
-      { ...validSignUp, firstName: "John", email: "john@example.com" },
-      { auth: authStub("neon-user-2"), customerStore: customerStore() },
-    );
+  test("refuses another Customer's contact number before creating a login", async () => {
+    await signUpCustomer(validSignUp, { auth: authStub("neon-user-1"), customerStore: customerStore() });
+    const auth = authStub("neon-user-2");
 
-    expect(
-      await client.query(
-        "select contact_number from customers order by email",
+    await expect(
+      signUpCustomer(
+        { ...validSignUp, firstName: "John", email: "john@example.com", contactNumber: "+63 917 123 4567" },
+        { auth, customerStore: customerStore() },
       ),
-    ).toMatchObject({
-      rows: [
-        { contact_number: "09171234567" },
-        { contact_number: "09171234567" },
-      ],
-    });
+    ).rejects.toBeInstanceOf(ContactNumberTakenError);
+
+    expect(auth.createLogin).not.toHaveBeenCalled();
+    expect((await client.query("select email from customers")).rows).toEqual([{ email: "jane@example.com" }]);
+  });
+
+  test("sends a sign-up that lost the number in a race to Complete profile, saving nothing", async () => {
+    await signUpCustomer(validSignUp, { auth: authStub("neon-user-1"), customerStore: customerStore() });
+    // A store that cannot check first stands in for a sign-up that took the number in between.
+    const racingStore = { ...customerStore(), findContactNumberOwner: undefined };
+
+    await expect(
+      signUpCustomer(
+        { ...validSignUp, firstName: "John", email: "john@example.com" },
+        { auth: authStub("neon-user-2"), customerStore: racingStore },
+      ),
+    ).rejects.toBeInstanceOf(CustomerDetailsSaveError);
+
+    expect((await client.query("select id from customers")).rows).toEqual([{ id: "neon-user-1" }]);
+    expect((await client.query("select count(*)::int as n from addresses")).rows).toEqual([{ n: 1 }]);
   });
 
   test("reuses an unverified Customer's login, sends a fresh confirmation, and saves no duplicate data", async () => {

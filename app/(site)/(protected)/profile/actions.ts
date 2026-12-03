@@ -9,6 +9,7 @@ import { locationErrors } from "@/lib/address/locations";
 import {
   createContactNumberStore,
   customerContactNumberSchema,
+  ContactNumberTakenError,
   updateCustomerContactNumber,
 } from "@/lib/customer/contact-number";
 import {
@@ -83,11 +84,16 @@ export async function saveContactNumber(
     return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
   }
   const customer = await requireCustomer();
-  await updateCustomerContactNumber(parsed.data, {
-    userId: customer.userId,
-    contactNumberStore: createContactNumberStore(getDatabase()),
-    audit: auditProfileEvent,
-  });
+  try {
+    await updateCustomerContactNumber(parsed.data, {
+      userId: customer.userId,
+      contactNumberStore: createContactNumberStore(getDatabase()),
+      audit: auditProfileEvent,
+    });
+  } catch (error) {
+    if (error instanceof ContactNumberTakenError) return { fieldErrors: { contactNumber: [error.message] } };
+    throw error;
+  }
   scheduleStaffListChanged("customers");
   revalidatePath("/profile", "layout");
 
