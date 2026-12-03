@@ -4,7 +4,7 @@ import { OfferDetailsRefusal, createHrmsOfferDetailsGateway, emptyOfferDetails, 
 
 const env = { HRMS_URL: "https://hrms.example.test/", CAREERS_CALLER_KEY: "caller-key" };
 const answer = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
-const full = { birthday: "1995-06-15", sex: "Female", civilStatus: "Single", sss: "34-1234567-8", philhealth: "123456789012", pagibigMid: "987654321012", tin: "123-456-789", emergencyName: "Maria Santos", emergencyRelationship: "Mother", emergencyMobile: "0917 123 4567" };
+const full = { birthday: "1995-06-15", sex: "Female", civilStatus: "Single", sss: "34-1234567-8", philhealth: "123456789012", pagibigMid: "987654321012", tin: "123-456-789", emergencyFirstName: "Maria", emergencyMiddleName: "Dela Cruz", emergencyLastName: "Santos", emergencyRelationship: "Mother", emergencyMobile: "0917 123 4567" };
 
 describe("validating Your details", () => {
   test("everything is optional", () => {
@@ -13,14 +13,35 @@ describe("validating Your details", () => {
 
   test("cleans well-formed answers", () => {
     const result = validateOfferDetails(full);
-    expect(result).toMatchObject({ ok: true, details: { sss: "34-1234567-8", emergencyMobile: "09171234567", emergencyName: "Maria Santos" } });
+    expect(result).toMatchObject({ ok: true, details: { sss: "34-1234567-8", emergencyMobile: "09171234567", emergencyFirstName: "Maria", emergencyMiddleName: "Dela Cruz", emergencyLastName: "Santos" } });
   });
 
   test("rejects malformed answers field by field", () => {
-    const result = validateOfferDetails({ birthday: "2999-01-01", sss: "123", philhealth: "abc", tin: "1234567", emergencyMobile: "12345", emergencyName: "M4ria", sex: "F3male" });
+    const result = validateOfferDetails({ birthday: "2999-01-01", sss: "123", philhealth: "abc", tin: "1234567", emergencyMobile: "12345", emergencyFirstName: "M4ria", sex: "F3male" });
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(Object.keys(result.errors).sort()).toEqual(["birthday", "emergencyMobile", "emergencyName", "philhealth", "sex", "sss", "tin"]);
+    expect(Object.keys(result.errors).sort()).toEqual(["birthday", "emergencyFirstName", "emergencyLastName", "emergencyMobile", "philhealth", "sex", "sss", "tin"]);
+  });
+
+  test("the emergency contact is optional, but one given needs a First and a Last name, never a Middle", () => {
+    const names = { emergencyFirstName: "Maria", emergencyLastName: "Santos" };
+    expect(validateOfferDetails({ ...names })).toMatchObject({ ok: true, details: { emergencyMiddleName: "" } });
+    expect(validateOfferDetails({ ...names, emergencyMiddleName: "Dela Cruz" })).toMatchObject({ ok: true, details: { emergencyMiddleName: "Dela Cruz" } });
+    for (const [given, missing] of [[{ emergencyLastName: "Santos" }, "emergencyFirstName"], [{ emergencyFirstName: "Maria" }, "emergencyLastName"],
+      [{ emergencyMobile: "09171234567" }, "emergencyFirstName"], [{ emergencyRelationship: "Mother", emergencyMiddleName: "Dela Cruz" }, "emergencyLastName"]] as const) {
+      const result = validateOfferDetails(given);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.errors[missing]).toBeTruthy();
+    }
+  });
+
+  test("an invalid character in any name is rejected, not stripped", () => {
+    for (const field of ["emergencyFirstName", "emergencyMiddleName", "emergencyLastName"]) {
+      const result = validateOfferDetails({ emergencyFirstName: "Maria", emergencyLastName: "Santos", [field]: "S4ntos" });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.errors[field as "emergencyFirstName"]).toBeTruthy();
+    }
+    expect(validateOfferDetails({ emergencyFirstName: "x".repeat(101), emergencyLastName: "Santos" }).ok).toBe(false);
   });
 
   test("rejects impossible dates", () => {
@@ -39,16 +60,21 @@ describe("HRMS offer-details gateway", () => {
     expect(JSON.parse(init.body as string)).toEqual({
       applicantId: "applicant-1", birthday: "1995-06-15", sex: "Female", civilStatus: "Single",
       governmentIds: { sss: "34-1234567-8", philhealth: "123456789012", pagibigMid: "987654321012", tin: "123-456-789" },
-      emergencyContact: { name: "Maria Santos", relationship: "Mother", mobile: "09171234567" },
+      emergencyContact: { firstName: "Maria", middleName: "Dela Cruz", lastName: "Santos", relationship: "Mother", mobile: "09171234567" },
     });
   });
 
   test("reads saved answers back, blank where unanswered", async () => {
-    const fetch = answer(200, { details: { birthday: "1995-06-15", sex: null, civilStatus: null, governmentIds: { sss: "3412345678", philhealth: null, pagibigMid: null, tin: null }, emergencyContact: { name: "Maria", relationship: null, mobile: null } } });
+    const fetch = answer(200, { details: { birthday: "1995-06-15", sex: null, civilStatus: null, governmentIds: { sss: "3412345678", philhealth: null, pagibigMid: null, tin: null }, emergencyContact: { firstName: "Maria", middleName: null, lastName: null, name: "Maria", relationship: null, mobile: null } } });
     const details = await createHrmsOfferDetailsGateway({ env, fetch }).read({ offerId: 42, applicantId: "a b" });
     const [url] = fetch.mock.calls[0] as unknown as [string];
     expect(url).toBe("https://hrms.example.test/api/careers/offers/42/details?applicantId=a%20b");
-    expect(details).toEqual({ ...emptyOfferDetails, birthday: "1995-06-15", sss: "3412345678", emergencyName: "Maria" });
+    expect(details).toEqual({ ...emptyOfferDetails, birthday: "1995-06-15", sss: "3412345678", emergencyFirstName: "Maria" });
+  });
+
+  test("an older answer HRMS holds as one name loads as the First name", async () => {
+    const fetch = answer(200, { details: { emergencyContact: { name: "Maria Santos", relationship: "Mother", mobile: null } } });
+    expect(await createHrmsOfferDetailsGateway({ env, fetch }).read({ offerId: 42, applicantId: "a" })).toMatchObject({ emergencyFirstName: "Maria Santos", emergencyMiddleName: "", emergencyLastName: "" });
   });
 
   test("a refusal carries HRMS's message; other failures are plain and never carry the answers", async () => {

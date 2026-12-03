@@ -16,11 +16,13 @@ afterEach(() => {
 
 describe("Your details form", () => {
   test("says it is optional and shows saved answers on return", () => {
-    render(<OfferDetailsForm referenceNumber="REF-1" initial={{ ...emptyOfferDetails, sex: "Female", sss: "3412345678", emergencyName: "Maria Santos" }} />);
+    render(<OfferDetailsForm referenceNumber="REF-1" initial={{ ...emptyOfferDetails, sex: "Female", sss: "3412345678", emergencyFirstName: "Maria", emergencyLastName: "Santos" }} />);
     expect(screen.getByText(/Optional, and you can still be hired without them/)).toBeTruthy();
     expect((screen.getByLabelText("Sex") as HTMLSelectElement).value).toBe("Female");
     expect((screen.getByLabelText("SSS number") as HTMLInputElement).value).toBe("3412345678");
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Maria Santos");
+    expect((screen.getByLabelText("First name") as HTMLInputElement).value).toBe("Maria");
+    expect((screen.getByLabelText("Middle name (optional)") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Last name") as HTMLInputElement).value).toBe("Santos");
   });
 
   test("submits what was typed, with the reference number, through the save action", async () => {
@@ -34,6 +36,16 @@ describe("Your details form", () => {
     const sent = Object.fromEntries(saveOfferDetailsAction.mock.calls[0][0] as FormData);
     expect(sent).toMatchObject({ referenceNumber: "REF-1", philhealth: "123456789012", emergencyMobile: "09171234567", civilStatus: "Married", sss: "" });
     expect(await screen.findByText(/Your details are saved/)).toBeTruthy();
+  });
+
+  test("shows an older First-name-only answer with the Last name empty and editable", async () => {
+    saveOfferDetailsAction.mockResolvedValue({ ok: true });
+    render(<OfferDetailsForm referenceNumber="REF-1" initial={{ ...emptyOfferDetails, emergencyFirstName: "Marites Torres" }} />);
+    expect((screen.getByLabelText("First name") as HTMLInputElement).value).toBe("Marites Torres");
+    await userEvent.type(screen.getByLabelText("Last name"), "Reyes");
+    await userEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(saveOfferDetailsAction).toHaveBeenCalledTimes(1));
+    expect(Object.fromEntries(saveOfferDetailsAction.mock.calls[0][0] as FormData)).toMatchObject({ emergencyFirstName: "Marites Torres", emergencyMiddleName: "", emergencyLastName: "Reyes" });
   });
 
   test("shows field errors and the refusal message, keeping what was typed", async () => {
