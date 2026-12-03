@@ -75,19 +75,23 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
       return { id: orderId, requestId: record.id, status: "cancelled", stockOutcome: record.stockOutcome, refundMethod: record.refundMethod, refundProofFileId: record.refundProofFileId };
     });
   }
-  async function decide(orderId: number, requestId: string, decision: "approved" | "declined", reason: string, staff: { id: string; name: string }) {
+  async function decide(orderId: number, requestId: string, decision: "approved" | "declined", reason: string, _decidedBy: { id: string; name: string }) {
     return db.transaction(async tx => {
       const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
       const [record] = await tx.select().from(orderCancellations).where(and(eq(orderCancellations.id, requestId), eq(orderCancellations.orderId, orderId))).for("update");
       if (!order || !record) throw new CancellationError("Cancellation request was not found.");
       if (record.approvalStatus !== "waiting-manager" && record.approvalStatus !== decision) throw new CancellationError("The cancellation decision already changed.");
       await tx.update(orderCancellations).set({ approvalStatus: decision, declineReason: decision === "declined" ? reason : null }).where(eq(orderCancellations.id, requestId));
-      const [customer] = await tx.select().from(customers).where(eq(customers.id, order.customerId));
-      await tx.insert(stockOutbox).values({ key: `cancellation:${requestId}:decision-email`, kind: "email", payload: {
-        to: customer.email, title: `Order #${orderId}: cancellation request ${decision}`,
-        body: decision === "declined" ? `${staff.name} declined your cancellation request: ${reason}. Your Order has not been cancelled.`
-          : `${staff.name} approved your cancellation request. Staff will finish the stock and refund steps before your Order is cancelled.`,
-      } }).onConflictDoNothing();
+      // A request Staff started is the shop's own and stays in CREOMS: the Customer never asked, so they hear only
+      // "Order #N cancelled" once a Manager settles it. Only a Customer's own request gets an answer, naming no one.
+      if (record.actorType === "customer") {
+        const [customer] = await tx.select().from(customers).where(eq(customers.id, order.customerId));
+        await tx.insert(stockOutbox).values({ key: `cancellation:${requestId}:decision-email`, kind: "email", payload: {
+          to: customer.email, title: `Order #${orderId}: cancellation request ${decision}`,
+          body: decision === "declined" ? `Your cancellation request was declined: ${reason}. Your Order has not been cancelled.`
+            : "Your cancellation request was approved. We'll email you once your Order is cancelled and any refund is on its way.",
+        } }).onConflictDoNothing();
+      }
       return { id: orderId, requestId, status: decision };
     });
   }
