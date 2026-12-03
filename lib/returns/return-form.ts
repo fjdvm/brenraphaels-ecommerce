@@ -37,9 +37,9 @@ export function validateReturnForm(values: ReturnFormValues): ReturnFormErrors {
   else errors.photos = values.photos.map((photo) => evidenceFileError(photo, "photo")).find(Boolean);
   errors.video = values.video ? evidenceFileError(values.video, "video") : "Attach a video that shows the batch code and expiry date.";
   if (!values.preferredResolution) errors.preferredResolution = "Choose a refund or a replacement.";
-  if (!values.batchCode.trim()) errors.batchCode = "Enter the batch code printed on the label.";
+  if (!values.batchCode.trim()) errors.batchCode = "Enter the batch code.";
   else if (!/^[A-Za-z0-9 ./#-]{1,60}$/.test(values.batchCode.trim())) errors.batchCode = "Enter the batch code as printed on the label.";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(values.expiryDate)) errors.expiryDate = "Enter the expiry date printed on the label.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(values.expiryDate)) errors.expiryDate = "Enter the expiry date.";
   for (const key of Object.keys(errors) as (keyof ReturnFormErrors)[]) if (!errors[key]) delete errors[key];
   return errors;
 }

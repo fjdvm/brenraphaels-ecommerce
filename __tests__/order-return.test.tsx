@@ -63,8 +63,8 @@ const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.
 /** The shop's policy: a video of the label, and the batch code and expiry date read off it. */
 async function addLabelInfo(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
   await user.upload(within(dialog).getByLabelText(/^Video/), new File(["v"], "v.mp4", { type: "video/mp4" }));
-  await user.type(within(dialog).getByLabelText("Batch code"), "BR-2611-A");
-  fireEvent.change(within(dialog).getByLabelText("Expiry date"), { target: { value: "2026-12-20" } });
+  await user.type(within(dialog).getByLabelText(/^Batch code/), "BR-2611-A");
+  fireEvent.change(within(dialog).getByLabelText(/^Expiry date/), { target: { value: "2026-12-20" } });
 }
 
 describe("Return button", () => {
@@ -132,9 +132,46 @@ describe("Return form", () => {
     expect(within(dialog).getAllByRole("alert").map((a) => a.textContent)).toContain("Videos must be 25 MB or smaller.");
   });
 
+  test("marks required fields with an asterisk and leaves the Note optional", async () => {
+    const { dialog } = await open();
+    for (const name of ["Items to return", "Reason", "Photos", "Video", "Batch code", "Expiry date", "What would you prefer?"]) {
+      const label = within(dialog).getByText((_, element) => element?.matches("label, legend") === true && element.textContent === `${name}*`);
+      expect(label.querySelector("[aria-hidden]")?.textContent).toBe("*");
+    }
+    expect(within(dialog).getByText("Note (optional)").textContent).toBe("Note (optional)");
+    expect(within(dialog).getByLabelText(/^Batch code/).getAttribute("aria-required")).toBe("true");
+    expect(within(dialog).getByLabelText(/^Note/).getAttribute("aria-required")).toBeNull();
+  });
+
+  test("shows the label hints in neutral text and turns red only after a failed Review", async () => {
+    const { user, dialog } = await open();
+    const batch = within(dialog).getByLabelText(/^Batch code/);
+    const expiry = within(dialog).getByLabelText(/^Expiry date/);
+    expect(within(dialog).getAllByText("As printed on the product label.")).toHaveLength(2);
+    expect(within(dialog).queryAllByRole("alert")).toHaveLength(0);
+    expect(batch.getAttribute("aria-invalid")).toBe("false");
+
+    await user.click(within(dialog).getByRole("button", { name: "Review request" }));
+    const alerts = within(dialog).getAllByRole("alert").map((alert) => alert.textContent);
+    expect(alerts).toEqual(expect.arrayContaining(["Enter the batch code.", "Enter the expiry date."]));
+    expect(batch.getAttribute("aria-invalid")).toBe("true");
+    expect(expiry.getAttribute("aria-invalid")).toBe("true");
+    expect(within(dialog).getAllByText("As printed on the product label.")).toHaveLength(2);
+  });
+
+  test("lists each attached file with its own Remove", async () => {
+    const { user, dialog } = await open();
+    await user.upload(within(dialog).getByLabelText(/^Photos/), [photo, new File(["y"], "label.jpg", { type: "image/jpeg" })]);
+    expect(within(dialog).getByText("defect.png")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Remove defect.png" }));
+    expect(within(dialog).queryByText("defect.png")).toBeNull();
+    expect(within(dialog).getByText("label.jpg")).toBeTruthy();
+    expect(within(dialog).getByText("Add more photos")).toBeTruthy();
+  });
+
   async function fillValid(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
-    await user.selectOptions(within(dialog).getByLabelText("Reason"), "damaged");
+    await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "damaged");
     await user.upload(within(dialog).getByLabelText(/Photos/), photo); await addLabelInfo(user, dialog);
     await user.click(within(dialog).getByRole("radio", { name: "Replacement" }));
   }
@@ -187,7 +224,7 @@ describe("Refund destination", () => {
     await user.click(await screen.findByRole("button", { name: "Return items" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
-    await user.selectOptions(within(dialog).getByLabelText("Reason"), "damaged");
+    await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "damaged");
     await user.upload(within(dialog).getByLabelText(/Photos/), photo); await addLabelInfo(user, dialog);
     await user.click(within(dialog).getByRole("radio", { name: /^Refund/ }));
     return { user, dialog };
@@ -195,20 +232,20 @@ describe("Refund destination", () => {
 
   test("asks for the method, account name and number only when a refund is chosen, never pre-filled from a payment proof", async () => {
     const { user, dialog } = await openForRefund();
-    expect(within(dialog).getByLabelText("Refund method")).toBeTruthy();
-    expect((within(dialog).getByLabelText("Account name") as HTMLInputElement).value).toBe("");
+    expect(within(dialog).getByLabelText(/^Refund method/)).toBeTruthy();
+    expect((within(dialog).getByLabelText(/^Account name/) as HTMLInputElement).value).toBe("");
     expect(within(dialog).queryByLabelText("Bank name")).toBeNull();
-    await user.selectOptions(within(dialog).getByLabelText("Refund method"), "bank-transfer");
-    expect(within(dialog).getByLabelText("Bank name")).toBeTruthy();
+    await user.selectOptions(within(dialog).getByLabelText(/^Refund method/), "bank-transfer");
+    expect(within(dialog).getByLabelText(/^Bank name/)).toBeTruthy();
     await user.click(within(dialog).getByRole("radio", { name: "Replacement" }));
     expect(within(dialog).queryByLabelText("Refund method")).toBeNull();
   });
 
   test("pre-fills only from the details the Customer confirmed before", async () => {
     const { dialog } = await openForRefund(offer({ savedRefundDestination: saved }));
-    expect((within(dialog).getByLabelText("Account name") as HTMLInputElement).value).toBe("Maria Santos");
-    expect((within(dialog).getByLabelText("Account number") as HTMLInputElement).value).toBe("09171234567");
-    expect((within(dialog).getByLabelText("Refund method") as HTMLSelectElement).value).toBe("gcash");
+    expect((within(dialog).getByLabelText(/^Account name/) as HTMLInputElement).value).toBe("Maria Santos");
+    expect((within(dialog).getByLabelText(/^Account number/) as HTMLInputElement).value).toBe("09171234567");
+    expect((within(dialog).getByLabelText(/^Refund method/) as HTMLSelectElement).value).toBe("gcash");
   });
 
   test("names every missing detail and will not review until the Customer confirms them", async () => {
@@ -250,7 +287,7 @@ describe("Refund destination", () => {
     const confirm = within(dialog).getByRole("checkbox", { name: /I confirm these refund details/ }) as HTMLInputElement;
     await user.click(confirm);
     expect(confirm.checked).toBe(true);
-    await user.type(within(dialog).getByLabelText("Account number"), "0");
+    await user.type(within(dialog).getByLabelText(/^Account number/), "0");
     expect(confirm.checked).toBe(false);
   });
 });
@@ -263,7 +300,7 @@ describe("Optimistic request", () => {
     await user.click(await screen.findByRole("button", { name: "Return items" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
-    await user.selectOptions(within(dialog).getByLabelText("Reason"), "damaged");
+    await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "damaged");
     await user.upload(within(dialog).getByLabelText(/Photos/), photo); await addLabelInfo(user, dialog);
     await user.click(within(dialog).getByRole("radio", { name: "Replacement" }));
     await user.click(within(dialog).getByRole("button", { name: "Review request" }));

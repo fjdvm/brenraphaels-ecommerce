@@ -21,8 +21,8 @@ test("the form says what is missing before anything uploads", () => {
   const form = { orderLineIds: [1], reason: "spoiled" as const, note: "", photos: [{ type: "image/jpeg", size: 1 }], video: null, preferredResolution: "refund" as const, batchCode: "", expiryDate: "" };
   expect(validateReturnForm(form)).toEqual({
     video: "Attach a video that shows the batch code and expiry date.",
-    batchCode: "Enter the batch code printed on the label.",
-    expiryDate: "Enter the expiry date printed on the label.",
+    batchCode: "Enter the batch code.",
+    expiryDate: "Enter the expiry date.",
   });
   expect(validateReturnForm({ ...form, video: { type: "video/mp4", size: 1 }, batchCode: "BR-1", expiryDate: "2026-12-20" })).toEqual({});
 });
