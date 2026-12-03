@@ -526,6 +526,13 @@
       "when": 1798387380000,
       "tag": "0074_return_batch_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798387440000,
+      "tag": "0075_contact_number_local_format",
+      "breakpoints": true
     }
   ]
 }
