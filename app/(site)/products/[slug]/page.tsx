@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CreditCard, Store, Truck } from "lucide-react";
+import { CreditCard, Truck } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
@@ -23,9 +23,9 @@ export const dynamic = "force-dynamic";
 type ProductPageProps = { params: Promise<{ slug: string }> };
 
 const fulfilment = [
-  { icon: Store, title: "Store pickup", text: "Block 14 Lot 1A, Marigman St., San Roque, Antipolo" },
-  { icon: Truck, title: "Delivery", text: "Delivery fee is confirmed by our team after you place your order" },
-  { icon: CreditCard, title: "Payment", text: "GCash or Cash on Delivery" },
+  // Store pickup is hidden for now (2026-12-04): checkout offers delivery only.
+  { icon: Truck, title: "Delivery", text: "By Lalamove, with the fee quoted live for your pin at checkout" },
+  { icon: CreditCard, title: "Payment", text: "GCash, Maya or bank transfer through Xendit, or Cash on Delivery" },
 ];
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {

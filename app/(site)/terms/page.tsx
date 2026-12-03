@@ -1,5 +1,11 @@
+import Link from "next/link";
+
 import { ContentPage } from "@/components/shared/content-page";
+
 export const metadata = { title: "Terms of Service" };
+
+const linkClass = "font-semibold text-primary underline";
+
 export default function TermsPage() {
   return (
     <ContentPage eyebrow="Legal" title="Terms of Service">
@@ -11,36 +17,87 @@ export default function TermsPage() {
         </p>
       </section>
       <section>
-        <h2 className="font-serif text-2xl text-primary">
-          2. Products &amp; Orders
-        </h2>
+        <h2 className="font-serif text-2xl text-primary">2. Your Account</h2>
         <p>
-          Products are subject to availability, and orders are subject to
-          confirmation before processing. We may limit quantities per customer
-          or order.
+          You need an account to place an order. Keep your details accurate
+          and your password private. A Senior Citizen or PWD discount is for
+          the ID holder&apos;s personal use, not for bulk purchase or resale.
         </p>
       </section>
       <section>
         <h2 className="font-serif text-2xl text-primary">
-          3. Pricing &amp; Payment
+          3. Products &amp; Orders
         </h2>
         <p>
-          Prices may change without notice. We accept Cash on Delivery (COD)
-          and GCash.
+          Orders are placed on this website. Products are subject to
+          availability, and we may limit quantities per customer or order. An
+          order paid online is confirmed once the payment goes through; a Cash
+          on Delivery order is confirmed by our team before we prepare it.
         </p>
       </section>
       <section>
         <h2 className="font-serif text-2xl text-primary">
-          4. Perishable Product Handling
+          4. Pricing &amp; Payment
         </h2>
         <p>
-          Our ube jam and halaya are perishable. Please ensure someone can
-          receive deliveries promptly, and follow the storage guidance in our
-          FAQ.
+          Prices may change without notice, but your total, including the
+          delivery fee and any verified Senior Citizen or PWD discount, is
+          fixed when you check out. We accept Cash on Delivery, and GCash,
+          Maya and online bank transfer paid on the secure page of our payment
+          provider, Xendit. We never ask you to send a payment screenshot.
         </p>
       </section>
       <section>
-        <h2 className="font-serif text-2xl text-primary">5. Governing Law</h2>
+        <h2 className="font-serif text-2xl text-primary">5. Delivery</h2>
+        <p>
+          We deliver through Lalamove, quoted live for the pin you set at
+          checkout. Please make sure your address and pin are accurate and
+          that someone can receive the order. If a delivery fails, our team
+          contacts you to arrange the next step.
+        </p>
+      </section>
+      <section>
+        <h2 className="font-serif text-2xl text-primary">
+          6. Perishable Product Handling
+        </h2>
+        <p>
+          Our ube jam and halaya are perishable. Please store them as soon as
+          they arrive, following the storage guidance in our{" "}
+          <Link className={linkClass} href="/faq">
+            FAQ
+          </Link>
+          .
+        </p>
+      </section>
+      <section>
+        <h2 className="font-serif text-2xl text-primary">
+          7. Cancellations, Returns &amp; Refunds
+        </h2>
+        <p>
+          You can ask to cancel an order before you pay and before we start
+          preparing it. Damaged, defective or spoiled products may be
+          replaced or refunded if reported within 24 hours of delivery.
+          Refunds are sent through Xendit once approved by our team. The full
+          rules are in our{" "}
+          <Link className={linkClass} href="/returns">
+            Return &amp; Refund Policy
+          </Link>
+          .
+        </p>
+      </section>
+      <section>
+        <h2 className="font-serif text-2xl text-primary">
+          8. Order Assistant
+        </h2>
+        <p>
+          Our Order assistant is an automated helper that answers questions
+          about your own orders and our shop. It can make mistakes, it cannot
+          change, cancel or refund anything, and it makes no promises about
+          refunds, discounts or replacements. Those are decided by our team.
+        </p>
+      </section>
+      <section>
+        <h2 className="font-serif text-2xl text-primary">9. Governing Law</h2>
         <p>
           These terms are governed by the laws of the Republic of the
           Philippines.
