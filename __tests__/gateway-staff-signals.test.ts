@@ -66,14 +66,19 @@ beforeEach(() => {
   deps.message.mockResolvedValue({ messageId: 2 }); deps.request.mockResolvedValue({ id: 1, number: "RMA-1", status: "requested" });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
+/** The bell signal, plus the Staff Orders signal for Payments and Returns, or the Tickets or Clients list signal. */
+const signals = (kind: string) => (["Payment", "Return", "Ticket", "Customer"].includes(kind) ? 2 : 1);
+
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 test.each(events)("$kind action sends exactly one kind-only signal after responding", async ({ run, kind }) => {
   await run();
   expect(fetcher).not.toHaveBeenCalled();
-  expect(deps.after).toHaveBeenCalledTimes(["Payment", "Return"].includes(kind) ? 2 : 1);
+  expect(deps.after).toHaveBeenCalledTimes(signals(kind));
   for (const [callback] of deps.after.mock.calls) await callback();
-  expect(fetcher).toHaveBeenCalledTimes(["Payment", "Return"].includes(kind) ? 2 : 1);
+  expect(fetcher).toHaveBeenCalledTimes(signals(kind));
+  const list = { Ticket: "tickets", Customer: "customers" }[kind as string];
+  if (list) expect(fetcher).toHaveBeenCalledWith("https://gateway.test/notifications/staff/changed", expect.objectContaining({ body: JSON.stringify({ topic: list }) }));
   if (["Payment", "Return"].includes(kind)) expect(fetcher).toHaveBeenCalledWith("https://gateway.test/notifications/orders/changed", expect.objectContaining({ body: "{}" }));
   expect(fetcher).toHaveBeenCalledWith("https://gateway.test/creoms/notifications/signal", expect.objectContaining({
     method: "POST", headers: { Authorization: "Bearer storefront-key", "Content-Type": "application/json" }, body: JSON.stringify({ kind }),
@@ -91,7 +96,7 @@ test.each(events)("$kind action survives gateway, CREOMS, network and configurat
       expect(result.status).toBe(201);
       expect(await result.json()).toEqual(expected);
     } else expect(result).toEqual(expected);
-    expect(deps.after).toHaveBeenCalledTimes(["Payment", "Return"].includes(kind) ? 2 : 1);
+    expect(deps.after).toHaveBeenCalledTimes(signals(kind));
     for (const [callback] of deps.after.mock.calls) await expect(callback()).resolves.toBeUndefined();
   }
 });

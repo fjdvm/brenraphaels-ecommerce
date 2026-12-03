@@ -1,4 +1,5 @@
 import { scheduleStaffSignal } from "../notifications/staff-signal";
+import { scheduleStaffListChanged } from "../notifications/staff-lists";
 import { cleanFileName } from "../validators/sanitize";
 import type { TicketFiles } from "../support/ticket-files";
 import type { SeniorPwdApplication } from "./application-schema";
@@ -44,6 +45,7 @@ export async function submitSeniorPwdApplication(
     });
     // Tells CREOMS at once, so Staff get the alert and its ID reader starts while the photo is still there.
     scheduleStaffSignal("Customer");
+    scheduleStaffListChanged("customers");
     return { status: "submitted" };
   } catch (error) {
     // Nothing was kept for review, so the photos must not linger.

@@ -1,5 +1,6 @@
 "use server";
 
+import { scheduleStaffListChanged } from "@/lib/notifications/staff-lists";
 import { redirect } from "next/navigation";
 
 import { auditProfileEvent } from "@/lib/customer/profile-audit-server";
@@ -27,6 +28,7 @@ export async function requestAccountDeletion(): Promise<DeleteAccountState> {
     console.error("Account deletion failed", error);
     return { error: "We couldn't delete your account. Please try again." };
   }
+  scheduleStaffListChanged("customers");
   await signOutVisitor();
   redirect("/");
 }
