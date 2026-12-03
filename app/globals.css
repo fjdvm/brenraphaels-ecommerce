@@ -303,3 +303,40 @@ body:has(.careers-theme) {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(300%); }
 }
+
+/*
+ * The photos behind the auth brand panels (components/shared/photo-slides.tsx): each holds ~6s of an
+ * 18s cycle, fading in before the previous one fades out. Pure CSS, so no timer runs (ADR-0005).
+ */
+@keyframes brand-slide {
+  0% {
+    opacity: 1;
+  }
+  33.3% {
+    opacity: 1;
+  }
+  38.3% {
+    opacity: 0;
+  }
+  95% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.brand-slide {
+  opacity: 0;
+  animation: brand-slide 18s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-slide {
+    animation: none;
+  }
+
+  .brand-slide:first-child {
+    opacity: 1;
+  }
+}
