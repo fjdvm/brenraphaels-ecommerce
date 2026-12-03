@@ -35,7 +35,24 @@ describe("cancelling from My orders", () => {
   });
 
   test("a dispatched Order with a waiting request still shows its status", () => {
-    render(<OrdersBrowser orders={[{ order: order("dispatched"), feedback: null, returnInProgress: false, cancellation: { status: "waiting-manager", declineReason: null } } as never]} />);
+    render(<OrdersBrowser orders={[{ order: order("dispatched"), feedback: null, returnInProgress: false, cancellation: { status: "waiting-manager", reason: null, declineReason: null } } as never]} />);
     expect(screen.getByText(/Cancellation requested/)).toBeTruthy();
+  });
+
+  test("a cancelled Order shows the reason the shop recorded", () => {
+    render(<OrdersBrowser orders={[{ order: order("cancelled"), feedback: null, returnInProgress: false, cancellation: { status: "cancelled", reason: "Customer unreachable", declineReason: null } }]} />);
+    expect(screen.getByText("Order cancelled.")).toBeTruthy();
+    expect(screen.getByText("Reason: Customer unreachable")).toBeTruthy();
+  });
+
+  test("an Order cancelled before preparing shows its saved reason", () => {
+    render(<OrdersBrowser orders={[{ order: { ...order("cancelled"), cancelReason: "We don't deliver to that area yet" }, feedback: null, returnInProgress: false }]} />);
+    expect(screen.getByText("Order cancelled.")).toBeTruthy();
+    expect(screen.getByText("Reason: We don't deliver to that area yet")).toBeTruthy();
+  });
+
+  test("the Cancelled tab shows how many Orders were cancelled", () => {
+    render(<OrdersBrowser orders={[{ order: order("cancelled"), feedback: null, returnInProgress: false }, { order: { ...order("preparing"), id: 2 }, feedback: null, returnInProgress: false }]} />);
+    expect(screen.getByRole("button", { name: /^Cancelled/ }).textContent).toBe("Cancelled1");
   });
 });

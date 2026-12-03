@@ -10,7 +10,15 @@ export function RequestCancellation({ request }: { request: CancellationStatus |
   const status = request?.status;
   if (status === "waiting-manager") return <p className="text-sm text-body" role="status">Cancellation requested. We&apos;ll email you when a Manager decides.</p>;
   if (status === "approved") return <p className="text-sm text-body" role="status">Cancellation approved. We&apos;re finishing the stock and refund steps.</p>;
-  if (status === "cancelled") return <p className="text-sm font-medium text-primary" role="status">Order cancelled.</p>;
+  if (status === "cancelled") {
+    const reason = request?.reason?.trim();
+    return (
+      <div className="flex flex-col gap-1" role="status">
+        <p className="text-sm font-medium text-primary">Order cancelled.</p>
+        {reason ? <p className="text-sm text-body">Reason: {reason}</p> : null}
+      </div>
+    );
+  }
   if (status === "declined") {
     return <p className="text-sm text-body" role="status">Cancellation request declined{request?.declineReason ? `: ${request.declineReason}` : "."} Your order is still on its way.</p>;
   }
