@@ -6,6 +6,7 @@ import { customers, seniorPwdVerifications } from "../lib/db/schema";
 import { createOrderStore } from "../lib/orders/orders";
 import { capSeniorPwdDiscount, philippinePeriod, philippineWeek } from "../lib/senior-pwd/id-number";
 import { createTestDatabase } from "./helpers/test-database";
+import { uniqueContactNumber } from "./helpers/contact-number";
 
 vi.mock("../lib/email/brevo-transport", () => ({
   createBrevoTransport: () => ({ transport: { sendMail: vi.fn(async () => {}) }, sender: "shop@example.com" }),
@@ -51,7 +52,7 @@ let client: PGlite;
 beforeEach(async () => {
   client = await createTestDatabase();
   const db = drizzle(client);
-  await db.insert(customers).values([1, 2].map((n) => ({ id: `c${n}`, firstName: "A", lastName: "B", fullName: "A B", email: `c${n}@example.com`, contactNumber: "09171234567", marketingOptIn: false })));
+  await db.insert(customers).values([1, 2].map((n) => ({ id: `c${n}`, firstName: "A", lastName: "B", fullName: "A B", email: `c${n}@example.com`, contactNumber: uniqueContactNumber(), marketingOptIn: false })));
 });
 afterEach(async () => { await client.close(); });
 

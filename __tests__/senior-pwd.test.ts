@@ -12,6 +12,7 @@ import { idNumberInUse, submitVerification } from "../lib/senior-pwd/store";
 import { POST } from "../app/api/internal/senior-pwd/[id]/[action]/route";
 import { FakeShopStock } from "./helpers/fake-shop-stock";
 import { createTestDatabase } from "./helpers/test-database";
+import { uniqueContactNumber } from "./helpers/contact-number";
 
 const afterTasks = vi.hoisted(() => [] as Array<() => Promise<void>>);
 vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => { afterTasks.push(task); } }));
@@ -32,7 +33,7 @@ const NUMBER = "ANT-SC-0458721";
 const staff = { staffId: "ana", staffName: "Ana Reyes" };
 
 async function customer(id: string, email: string) {
-  await db.insert(customers).values({ id, firstName: id, lastName: "Test", fullName: `${id} Test`, email, contactNumber: "09171234567", marketingOptIn: false });
+  await db.insert(customers).values({ id, firstName: id, lastName: "Test", fullName: `${id} Test`, email, contactNumber: uniqueContactNumber(), marketingOptIn: false });
 }
 async function cartLine(customerId: string) {
   const [size] = await db.select().from(sizes);

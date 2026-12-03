@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  ContactNumberTakenError,
   createContactNumberStore,
   customerContactNumberSchema,
   updateCustomerContactNumber,
@@ -59,6 +60,34 @@ describe("Customer Contact number", () => {
     expect(
       await client.query("select contact_number from customers where id = 'customer-1'"),
     ).toMatchObject({ rows: [{ contact_number: "09171234567" }] });
+  });
+
+  test.each(["09181112222", "+63 918 111 2222"])(
+    "refuses %s, another Customer's number, and keeps both numbers",
+    async (contactNumber) => {
+      await expect(
+        updateCustomerContactNumber({ contactNumber }, { userId: "customer-1", contactNumberStore: contactNumberStore() }),
+      ).rejects.toBeInstanceOf(ContactNumberTakenError);
+
+      expect((await client.query("select id, contact_number from customers order by id")).rows).toEqual([
+        { id: "customer-1", contact_number: "09171234567" },
+        { id: "customer-2", contact_number: "09181112222" },
+      ]);
+    },
+  );
+
+  test("refuses the number of a deleted account too", async () => {
+    await client.query("update customers set deleted_at = now() where id = 'customer-2'");
+
+    await expect(
+      updateCustomerContactNumber({ contactNumber: "09181112222" }, { userId: "customer-1", contactNumberStore: contactNumberStore() }),
+    ).rejects.toBeInstanceOf(ContactNumberTakenError);
+  });
+
+  test("lets a Customer save their own number again", async () => {
+    await expect(
+      updateCustomerContactNumber({ contactNumber: "09171234567" }, { userId: "customer-1", contactNumberStore: contactNumberStore() }),
+    ).resolves.toBeUndefined();
   });
 
   test("changes only the signed-in Customer's Contact number", async () => {

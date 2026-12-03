@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { locationErrors } from "../address/locations";
 import { completeProfileSchema } from "./complete-profile-schema";
+import { contactNumberTakenMessage } from "./contact-number";
 import { composeFullName } from "./sign-up-schema";
 import type { CustomerStore } from "./sign-up";
 
@@ -63,5 +64,7 @@ export async function completeCustomerProfile(
       return { status: "already-complete" };
     case "email-taken":
       return { status: "email-taken" };
+    case "contact-number-taken":
+      return { status: "invalid", fieldErrors: { contactNumber: [contactNumberTakenMessage] } };
   }
 }

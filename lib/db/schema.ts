@@ -34,7 +34,8 @@ export const customers = pgTable("customers", {
   // The three names joined, kept because Neon Auth and the profile use it.
   fullName: text("full_name").notNull(),
   email: text("email").notNull().unique(),
-  contactNumber: text("contact_number").notNull(),
+  // One Customer per number, deleted accounts included, so a returning Customer always gets theirs back.
+  contactNumber: text("contact_number").notNull().unique("customers_contact_number_unique"),
   marketingOptIn: boolean("marketing_opt_in").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()

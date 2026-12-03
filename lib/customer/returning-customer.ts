@@ -50,10 +50,10 @@ export async function restoreReturningCustomer<
       const lit = (value: string) => `'${value.replaceAll("'", "''")}'`;
       const quote = (name: string) => `"${name}"`;
       const copied = columns.map((c) =>
-        c === "id" ? lit(loginId) : c === "deleted_at" ? "null" : c === "email" ? `replace(email, ${lit(`#replaced:${deleted.id}`)}, '')` : quote(c),
+        c === "id" ? lit(loginId) : c === "deleted_at" ? "null" : c === "email" || c === "contact_number" ? `replace(${quote(c)}, ${lit(`#replaced:${deleted.id}`)}, '')` : quote(c),
       );
-      // The email is unique, so the old row steps aside before the copy is inserted.
-      await tx.execute(sql`update customers set email = email || '#replaced:' || id where id = ${deleted.id}`);
+      // The email and the contact number are unique, so the old row steps aside before the copy is inserted.
+      await tx.execute(sql`update customers set email = email || '#replaced:' || id, contact_number = contact_number || '#replaced:' || id where id = ${deleted.id}`);
       await tx.execute(
         sql.raw(
           `insert into customers (${columns.map(quote).join(", ")}) select ${copied.join(", ")} from customers where id = ${lit(deleted.id)}`,

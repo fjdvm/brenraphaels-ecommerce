@@ -10,6 +10,7 @@ import {
 } from "../lib/customer/unsubscribe";
 import { customers } from "../lib/db/schema";
 import { createTestDatabase } from "./helpers/test-database";
+import { uniqueContactNumber } from "./helpers/contact-number";
 
 let client: PGlite;
 let db: ReturnType<typeof drizzle>;
@@ -34,7 +35,7 @@ function customer(id: string, marketingOptIn: boolean) {
     lastName: "Cruz",
     fullName: "Ana Cruz",
     email: `${id}@example.com`,
-    contactNumber: "09171234567",
+    contactNumber: uniqueContactNumber(),
     marketingOptIn,
   };
 }
