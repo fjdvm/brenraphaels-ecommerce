@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Paperclip, SendHorizontal, X } from "lucide-react";
+import { Loader2, Paperclip, SendHorizontal, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -100,7 +100,12 @@ export function TicketThread({
           if (!Number.isInteger(id)) return;
           const live: TicketMessage = {
             id,
-            sender: event.from.role === "Staff" ? "staff" : "customer",
+            sender:
+              event.from.role === "Staff"
+                ? "staff"
+                : event.from.role === "Assistant"
+                  ? "assistant"
+                  : "customer",
             body: event.text,
             attachmentPathname: null,
             fileId: null,
@@ -245,7 +250,12 @@ export function TicketThread({
   const viewerItems: PhotoViewerItem[] = optimisticMessages.flatMap((entry) => {
     const src = imageOf(entry);
     if (!src) return [];
-    const who = entry.sender === "customer" ? "You" : "Customer Care";
+    const who =
+      entry.sender === "customer"
+        ? "You"
+        : entry.sender === "assistant"
+          ? "AI assistant"
+          : "Customer Care";
     return [
       {
         key: `message-${entry.id}`,
@@ -298,6 +308,7 @@ export function TicketThread({
           ) : null}
           {optimisticMessages.map((threadMessage) => {
             const mine = threadMessage.sender === "customer";
+            const ai = threadMessage.sender === "assistant";
             return (
               <Fragment key={threadMessage.id}>
                 {threadMessage.id === firstStaffId ? (
@@ -319,7 +330,7 @@ export function TicketThread({
                       aria-hidden
                       className="flex size-9 shrink-0 items-center justify-center rounded-full bg-lavender text-[13px] font-medium tracking-[0.35px] text-primary"
                     >
-                      CC
+                      {ai ? <Sparkles className="size-4" /> : "CC"}
                     </span>
                   )}
                   <div
@@ -330,9 +341,9 @@ export function TicketThread({
                   >
                     {mine ? null : (
                       <p className="flex items-center gap-2 text-[13px] font-medium leading-[1.4] tracking-[0.35px] text-ink">
-                        Customer Care
+                        {ai ? "AI assistant" : "Customer Care"}
                         <span className="rounded-full bg-lavender px-2.5 py-0.5 text-xs text-primary">
-                          Staff
+                          {ai ? "AI" : "Staff"}
                         </span>
                       </p>
                     )}

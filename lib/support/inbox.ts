@@ -2,7 +2,7 @@ import type { Ticket } from "./tickets";
 
 /** What the inbox needs of a Ticket; each Message's id and attachment stay on the server. */
 export type InboxTicket = Pick<Ticket, "id" | "subject" | "category" | "orderId" | "status" | "createdAt"> & {
-  messages: { sender: "customer" | "staff"; body: string; createdAt: Date }[];
+  messages: { sender: "customer" | "staff" | "assistant"; body: string; createdAt: Date }[];
 };
 
 export type TicketTab = "open" | "resolved";
@@ -15,7 +15,7 @@ export function categoryLabel(category: string) {
 export function ticketPreview(ticket: InboxTicket): { text: string; at: Date } {
   const last = ticket.messages.at(-1);
   if (!last) return { text: "", at: ticket.createdAt };
-  const who = last.sender === "customer" ? "You" : "Staff";
+  const who = last.sender === "customer" ? "You" : last.sender === "assistant" ? "AI assistant" : "Staff";
   return { text: `${who}: ${last.body.replace(/\s+/g, " ").trim()}`, at: last.createdAt };
 }
 

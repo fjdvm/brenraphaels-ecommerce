@@ -557,6 +557,29 @@ export const ticketMessages = pgTable("ticket_messages", {
     .notNull(),
 });
 
+/**
+ * One AI auto-reply in Conversations, per Customer Message answered (unique, so a retry never answers twice).
+ * The reply is the ticket_messages row `messageId`, sender `assistant`. A `handoff` or `fallback` outcome keeps the AI
+ * quiet on the Ticket until Staff reply.
+ */
+export const ticketAutoReplies = pgTable("ticket_auto_replies", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  ticketId: integer("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
+  customerMessageId: integer("customer_message_id").notNull().unique().references(() => ticketMessages.id, { onDelete: "cascade" }),
+  messageId: integer("message_id").references(() => ticketMessages.id, { onDelete: "set null" }),
+  customerId: text("customer_id").notNull(),
+  /** Why the AI answered: `manual`, `off_hours`, `holiday`, `nobody_online` or `no_reply`. */
+  trigger: text("trigger").notNull(),
+  /** `answered`, `pick_order`, `handoff` or `fallback`. */
+  outcome: text("outcome").notNull(),
+  reason: text("reason"),
+  sentToModel: text("sent_to_model"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("ticket_auto_replies_ticket_idx").on(table.ticketId, table.id),
+  index("ticket_auto_replies_customer_idx").on(table.customerId, table.createdAt),
+]);
+
 /** One row per IP address, holding its most recent submission times so the window truly rolls. */
 export const feedbackRateLimits = pgTable("feedback_rate_limits", {
   ipAddress: text("ip_address").primaryKey(),

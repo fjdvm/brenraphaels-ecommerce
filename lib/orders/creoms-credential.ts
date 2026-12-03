@@ -17,6 +17,8 @@ export const creomsStockCredential = { audience: "brenraphaels-stock", scope: "s
 export const creomsXenditCredential = { audience: "brenraphaels-xendit", scope: "xendit:read" } as const;
 /** CREOMS issues, retries and records refunds after a Manager approved them, and lists them for Transactions. */
 export const creomsRefundCredential = { audience: "brenraphaels-refunds", scope: "refunds:write" } as const;
+/** CREOMS asks the storefront to write an AI auto-reply on a Ticket while the team is away (fjdvm/epic-crms#881). */
+export const creomsTicketReplyCredential = { audience: "brenraphaels-ticket-replies", scope: "tickets:auto-reply" } as const;
 export const creomsPriceSyncCredential = { audience: "brenraphaels-price-sync", scope: "price-sync:approve" } as const;
 const orderCredential = { audience: creomsAudience, scope: creomsOrderStatusScope };
 const minKeyLength = 32;
