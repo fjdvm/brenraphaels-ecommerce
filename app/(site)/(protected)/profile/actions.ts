@@ -1,5 +1,6 @@
 "use server";
 
+import { scheduleStaffListChanged } from "@/lib/notifications/staff-lists";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -65,6 +66,7 @@ export async function saveCustomerName(
     customerNameStore: createCustomerNameStore(getDatabase()),
     audit: auditProfileEvent,
   });
+  scheduleStaffListChanged("customers");
   revalidatePath("/profile", "layout");
   return { saved: true };
 }
@@ -86,6 +88,7 @@ export async function saveContactNumber(
     contactNumberStore: createContactNumberStore(getDatabase()),
     audit: auditProfileEvent,
   });
+  scheduleStaffListChanged("customers");
   revalidatePath("/profile", "layout");
 
   return { saved: true };
@@ -136,6 +139,7 @@ export async function addAddress(
     await setCustomerDefaultAddress(newAddressId, dependencies);
     await recordCustomerAudit(customer, "customer.default_address_set", "Default address changed.", { metadata: { addressId: newAddressId } });
   }
+  scheduleStaffListChanged("customers");
   revalidatePath("/profile", "layout");
   return { message: "Address added." };
 }
@@ -175,6 +179,7 @@ export async function updateAddress(
     }
     throw error;
   }
+  scheduleStaffListChanged("customers");
   revalidatePath("/profile", "layout");
   return { message: "Address updated." };
 }
@@ -201,6 +206,7 @@ export async function makeDefaultAddress(
     }
     throw error;
   }
+  scheduleStaffListChanged("customers");
   revalidatePath("/profile", "layout");
   return { message: "Default address changed." };
 }
@@ -230,6 +236,7 @@ export async function removeAddress(
     }
     throw error;
   }
+  scheduleStaffListChanged("customers");
   revalidatePath("/profile", "layout");
   return { message: "Address deleted." };
 }

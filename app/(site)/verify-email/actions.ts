@@ -1,5 +1,6 @@
 "use server";
 
+import { scheduleStaffListChanged } from "@/lib/notifications/staff-lists";
 import { verifyTurnstile, turnstileErrorMessage } from "@/lib/customer/turnstile";
 
 import { allowAuthAttempt, authRateLimitMessage } from "@/lib/customer/auth-rate-limit";
@@ -33,6 +34,7 @@ export async function confirmVerificationEmail(token: string | undefined) {
   });
   if (result === "verified") {
     scheduleStaffSignal("Customer");
+    scheduleStaffListChanged("customers");
     // A Deleted Customer who signed up again is restored only now, once the
     // email is verified. A failure here must not fail the verification.
     try {
