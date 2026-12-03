@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
 
 import { PhotoSlides } from "@/components/shared/photo-slides";
@@ -14,54 +13,29 @@ const features = [
   { src: "/images/careers/booth-tatak-pinoy.webp", width: 1200, height: 1373, caption: "Team at the Tatak Pinoy booth", alt: "The Bren Raphael's team in purple shirts at the green Tatak Pinoy booth", position: "object-[center_65%]" },
 ];
 
-const tiles = [
-  { src: "/images/careers/kitchen-products.jpg", width: 1600, height: 1067, caption: "Products on the kitchen shelf", alt: "Bren Raphael's ube powder, jam and halaya arranged on a wooden shelf", position: "object-[50%_center]" },
-  { src: "/images/careers/jam-and-powder.jpg", width: 1200, height: 1800, caption: "Ube jam beside ube powder", alt: "Jars of ube jam beside a bowl of ube powder and fresh purple yam", position: "object-center" },
-  { src: "/images/careers/ube-powder.jpg", width: 1200, height: 1800, caption: "Ube powder in a wooden spoon", alt: "A wooden spoon lifting ube powder from a bowl", position: "object-center" },
-];
-
-const photos: PhotoViewerItem[] = [...features, ...tiles];
+const photos: PhotoViewerItem[] = features;
 
 const openerClass =
   "relative block w-full cursor-zoom-in overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
-/** The hero's image block: crossfading team photos over a row of three product shots; each opens the photo viewer. */
+/** The hero's image block: crossfading team photos that fill the hero's height; a click opens the photo viewer. */
 export function HeroImages() {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   return (
     <>
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
-        <button
-          type="button"
-          aria-label="View photos of the team"
-          onClick={() => setOpenIndex(0)}
-          className={cn(openerClass, "col-span-3 aspect-[16/10]")}
-        >
-          <PhotoSlides
-            slides={features.map(({ src, position }) => ({ src, position }))}
-            sizes="(min-width: 1024px) 650px, 100vw"
-            className="absolute inset-0"
-          />
-        </button>
-        {tiles.map((tile, i) => (
-          <button
-            key={tile.src}
-            type="button"
-            aria-label={`View photo: ${tile.caption}`}
-            onClick={() => setOpenIndex(i + features.length)}
-            className={cn(openerClass, "aspect-[4/3]")}
-          >
-            <Image
-              src={tile.src}
-              alt={tile.alt}
-              fill
-              sizes="(min-width: 1024px) 180px, 33vw"
-              className={cn("object-cover", tile.position)}
-            />
-          </button>
-        ))}
-      </div>
+      <button
+        type="button"
+        aria-label="View photos of the team"
+        onClick={() => setOpenIndex(0)}
+        className={cn(openerClass, "aspect-[16/10] lg:aspect-auto lg:h-full lg:min-h-[480px]")}
+      >
+        <PhotoSlides
+          slides={features.map(({ src, position }) => ({ src, position }))}
+          sizes="(min-width: 1024px) 650px, 100vw"
+          className="absolute inset-0"
+        />
+      </button>
       <PhotoViewer label="Life at Bren Raphael's photos" items={photos} index={openIndex} onIndexChange={setOpenIndex} />
     </>
   );
