@@ -1,4 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -172,6 +173,18 @@ describe("placing an Order with the Senior/PWD discount", () => {
     expect(await idNumberInUse(db, NUMBER, "c2")).toBe(true);
     await db.update(seniorPwdVerifications).set({ status: "declined" });
     expect(await idNumberInUse(db, NUMBER, "c2")).toBe(false);
+  });
+
+  test("a lapsed use on another account no longer locks the ID out, and the new check is flagged", async () => {
+    await submitVerification(db, "c1", { idType: "senior", idNumber: NUMBER, photoFileId: "f1" });
+    await db.update(seniorPwdVerifications).set({ submittedAt: new Date(Date.now() - 30 * 86_400_000) });
+    expect(await idNumberInUse(db, NUMBER, "c2")).toBe(false);
+    await db.update(seniorPwdVerifications).set({ status: "approved", expiresOn: "2020-01-01" });
+    expect(await idNumberInUse(db, NUMBER, "c2")).toBe(false);
+    const [first] = await db.select().from(seniorPwdVerifications);
+    const second = await submitVerification(db, "c2", { idType: "senior", idNumber: NUMBER, photoFileId: "f2" });
+    const [row] = await db.select().from(seniorPwdVerifications).where(eq(seniorPwdVerifications.id, second));
+    expect(row.sameIdAsVerificationId).toBe(first.id);
   });
 
   test("keeps only how the number read off the photo compared, never the number", async () => {
