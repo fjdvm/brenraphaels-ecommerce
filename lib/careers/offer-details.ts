@@ -12,12 +12,14 @@ export type OfferDetails = {
   philhealth: string;
   pagibigMid: string;
   tin: string;
-  emergencyName: string;
+  emergencyFirstName: string;
+  emergencyMiddleName: string;
+  emergencyLastName: string;
   emergencyRelationship: string;
   emergencyMobile: string;
 };
 
-export const offerDetailFields = ["birthday", "sex", "civilStatus", "sss", "philhealth", "pagibigMid", "tin", "emergencyName", "emergencyRelationship", "emergencyMobile"] as const satisfies readonly (keyof OfferDetails)[];
+export const offerDetailFields = ["birthday", "sex", "civilStatus", "sss", "philhealth", "pagibigMid", "tin", "emergencyFirstName", "emergencyMiddleName", "emergencyLastName", "emergencyRelationship", "emergencyMobile"] as const satisfies readonly (keyof OfferDetails)[];
 export const emptyOfferDetails: OfferDetails = Object.fromEntries(offerDetailFields.map((field) => [field, ""])) as OfferDetails;
 
 export const sexOptions = ["Female", "Male"] as const;
@@ -48,6 +50,8 @@ const birthdayField = z
 
 const mobileField = optionalPhoneField({ pattern: /^(\+?63|0)9\d{9}$/, patternMessage: "Enter a Philippine mobile number, like 0917 123 4567" });
 
+const emergencyName = () => optionalNameField({ max: 100, pattern: personNameCharacterPattern, patternMessage: personNameCharacterPatternMessage });
+
 const schema = z.object({
   birthday: birthdayField,
   sex: optionalTextField({ ...words, max: 20 }),
@@ -56,9 +60,17 @@ const schema = z.object({
   philhealth: idField("PhilHealth number", [12]),
   pagibigMid: idField("Pag-IBIG MID", [12]),
   tin: idField("TIN", [9, 12]),
-  emergencyName: optionalNameField({ max: 100, pattern: personNameCharacterPattern, patternMessage: personNameCharacterPatternMessage }),
+  emergencyFirstName: emergencyName(),
+  emergencyMiddleName: emergencyName(),
+  emergencyLastName: emergencyName(),
   emergencyRelationship: optionalTextField(words),
   emergencyMobile: mobileField,
+}).superRefine((details, context) => {
+  // The section is optional, but a contact given at all needs a First and a Last name (Middle never).
+  const given = [details.emergencyFirstName, details.emergencyMiddleName, details.emergencyLastName, details.emergencyRelationship, details.emergencyMobile].some(Boolean);
+  if (!given) return;
+  if (!details.emergencyFirstName) context.addIssue({ code: "custom", path: ["emergencyFirstName"], message: "Enter the contact's first name" });
+  if (!details.emergencyLastName) context.addIssue({ code: "custom", path: ["emergencyLastName"], message: "Enter the contact's last name" });
 });
 
 export type OfferDetailsResult = { ok: true; details: OfferDetails } | { ok: false; errors: Partial<Record<keyof OfferDetails, string>> };
@@ -91,19 +103,26 @@ const REQUEST_TIMEOUT_MS = 8_000;
 type HrmsDetails = {
   birthday: string | null; sex: string | null; civilStatus: string | null;
   governmentIds: { sss: string | null; philhealth: string | null; pagibigMid: string | null; tin: string | null };
-  emergencyContact: { name: string | null; relationship: string | null; mobile: string | null };
+  emergencyContact: { firstName: string | null; middleName: string | null; lastName: string | null; name?: string | null; relationship: string | null; mobile: string | null };
 };
 
 const toHrms = (d: OfferDetails) => ({
   birthday: d.birthday, sex: d.sex, civilStatus: d.civilStatus,
   governmentIds: { sss: d.sss, philhealth: d.philhealth, pagibigMid: d.pagibigMid, tin: d.tin },
-  emergencyContact: { name: d.emergencyName, relationship: d.emergencyRelationship, mobile: d.emergencyMobile },
+  emergencyContact: { firstName: d.emergencyFirstName, middleName: d.emergencyMiddleName, lastName: d.emergencyLastName, relationship: d.emergencyRelationship, mobile: d.emergencyMobile },
 });
+
+/** An older answer HRMS holds as one name reads as the First name; the Applicant adds the Last name. */
+const contactNames = (contact: HrmsDetails["emergencyContact"] | undefined) =>
+  contact?.firstName || contact?.middleName || contact?.lastName
+    ? { first: contact.firstName ?? "", middle: contact.middleName ?? "", last: contact.lastName ?? "" }
+    : { first: contact?.name ?? "", middle: "", last: "" };
 
 const fromHrms = (d: HrmsDetails): OfferDetails => ({
   birthday: d.birthday ?? "", sex: d.sex ?? "", civilStatus: d.civilStatus ?? "",
   sss: d.governmentIds?.sss ?? "", philhealth: d.governmentIds?.philhealth ?? "", pagibigMid: d.governmentIds?.pagibigMid ?? "", tin: d.governmentIds?.tin ?? "",
-  emergencyName: d.emergencyContact?.name ?? "", emergencyRelationship: d.emergencyContact?.relationship ?? "", emergencyMobile: d.emergencyContact?.mobile ?? "",
+  emergencyFirstName: contactNames(d.emergencyContact).first, emergencyMiddleName: contactNames(d.emergencyContact).middle, emergencyLastName: contactNames(d.emergencyContact).last,
+  emergencyRelationship: d.emergencyContact?.relationship ?? "", emergencyMobile: d.emergencyContact?.mobile ?? "",
 });
 
 /**

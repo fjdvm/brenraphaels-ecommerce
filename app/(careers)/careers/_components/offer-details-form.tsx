@@ -86,7 +86,11 @@ export function OfferDetailsForm({ referenceNumber, initial }: { referenceNumber
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-3 text-sm font-medium tracking-[0.35px] text-ink">Emergency contact</legend>
           <div className="grid gap-4 sm:grid-cols-3">
-            {text("emergencyName", "Name", { autoComplete: "off" })}
+            {text("emergencyFirstName", "First name")}
+            {text("emergencyMiddleName", "Middle name (optional)")}
+            {text("emergencyLastName", "Last name")}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
             {text("emergencyRelationship", "Relationship", { maxLength: 50 })}
             {text("emergencyMobile", "Mobile number", { inputMode: "tel", maxLength: 20 })}
           </div>
