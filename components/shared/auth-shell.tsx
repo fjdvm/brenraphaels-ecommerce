@@ -43,7 +43,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           </span>
         </Link>
 
-        <div aria-hidden className="hidden flex-1 lg:block" />
+        <div aria-hidden className="hidden flex-[2] lg:block" />
         <div className="hidden flex-col gap-6 lg:flex">
           <p className="text-xs font-medium uppercase leading-normal tracking-[0.15em] text-tertiary-fixed-dim">
             A taste of heritage, a spoonful of love
@@ -55,7 +55,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
             Artisanal Filipino ube jam and halaya, handcrafted for your table.
           </p>
         </div>
-        <div aria-hidden className="hidden flex-[2] lg:block" />
+        <div aria-hidden className="hidden flex-1 lg:block" />
 
         <p className="hidden text-xs tracking-[0.35px] text-white/55 lg:block">
           &copy; 2026 Bren Raphael&apos;s Ube Jam &amp; Halaya
