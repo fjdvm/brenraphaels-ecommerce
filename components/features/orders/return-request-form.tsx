@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { FileImage, FileVideo, Upload } from "lucide-react";
+import { useState, type ChangeEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -19,9 +20,10 @@ import {
 } from "@/lib/returns/refund-destination";
 import type { ReturnOfferLine } from "@/lib/returns/return-offers";
 
-const fieldClass = "w-full border border-line bg-white px-4 py-3 text-sm tracking-[0.35px] outline-none focus:ring-2 focus:ring-ring";
+const fieldClass = "w-full border border-line bg-white px-4 py-3 text-sm tracking-[0.35px] outline-none focus:ring-2 focus:ring-ring aria-invalid:border-red-700";
 const labelClass = "text-[13px] font-medium tracking-[0.35px] text-ink";
 const errorClass = "text-sm text-red-700";
+const hintClass = "text-xs text-muted";
 
 /**
  * The Return request: pick whole line items, a reason, a note, photos, an optional video and a preferred
@@ -171,11 +173,11 @@ export function ReturnRequestForm({
               </DialogDescription>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6 sm:px-10">
+            <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6 pb-10 sm:px-10 [&>*]:shrink-0">
               {message ? <p className={errorClass} role="alert">{message}</p> : null}
 
               <fieldset className="flex flex-col gap-3">
-                <legend className={labelClass}>Items to return</legend>
+                <legend className={labelClass}>Items to return<Req /></legend>
                 <p className="text-xs text-muted">Each item is returned whole, in the quantity you bought.</p>
                 {lines.map((line) => (
                   <label className="flex items-center gap-3 text-sm text-ink" key={line.id}>
@@ -197,8 +199,10 @@ export function ReturnRequestForm({
               </fieldset>
 
               <div className="flex flex-col gap-2">
-                <label className={labelClass} htmlFor={`return-${orderId}-reason`}>Reason</label>
+                <label className={labelClass} htmlFor={`return-${orderId}-reason`}>Reason<Req /></label>
                 <select
+                  aria-invalid={Boolean(shown.reason)}
+                  aria-required="true"
                   className={fieldClass}
                   id={`return-${orderId}-reason`}
                   onChange={(event) => setReason(event.target.value as ReturnReason | "")}
@@ -222,51 +226,62 @@ export function ReturnRequestForm({
               </div>
 
               <div className="flex flex-col gap-2">
-                <label className={labelClass} htmlFor={`return-${orderId}-photos`}>Photos (1 to 3, JPG or PNG, up to 5 MB each)</label>
-                <input
-                  accept="image/jpeg,image/png"
-                  className="text-sm"
-                  id={`return-${orderId}-photos`}
-                  multiple
-                  onChange={addPhotos}
-                  type="file"
-                />
-                <FileList files={photos} onRemove={(index) => setPhotos((current) => current.filter((_, i) => i !== index))} />
+                <label className={labelClass} htmlFor={`return-${orderId}-photos`}>Photos<Req /></label>
+                <UploadBox hint="1 to 3 · JPG or PNG, up to 5 MB each" title={photos.length ? "Add more photos" : "Add photos"}>
+                  <input
+                    accept="image/jpeg,image/png"
+                    aria-invalid={Boolean(shown.photos)}
+                    aria-required="true"
+                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                    id={`return-${orderId}-photos`}
+                    multiple
+                    onChange={addPhotos}
+                    type="file"
+                  />
+                </UploadBox>
+                <FileList files={photos} icon="photo" onRemove={(index) => setPhotos((current) => current.filter((_, i) => i !== index))} />
                 {shown.photos ? <p className={errorClass} role="alert">{shown.photos}</p> : null}
               </div>
 
               <div className="flex flex-col gap-2">
-                <label className={labelClass} htmlFor={`return-${orderId}-video`}>Video (MP4 or MOV, up to 25 MB)</label>
-                <p className="text-xs text-muted">Show the product and the label with its batch code and expiry date.</p>
-                <input
-                  accept="video/mp4,video/quicktime"
-                  className="text-sm"
-                  id={`return-${orderId}-video`}
-                  onChange={(event) => {
-                    setVideo(event.target.files?.[0] ?? null);
-                    event.target.value = "";
-                  }}
-                  type="file"
-                />
-                <FileList files={video ? [video] : []} onRemove={() => setVideo(null)} />
+                <label className={labelClass} htmlFor={`return-${orderId}-video`}>Video<Req /></label>
+                <UploadBox hint="MP4 or MOV, up to 25 MB · show the product and the label with its batch code and expiry date" title={video ? "Replace video" : "Add a video"}>
+                  <input
+                    accept="video/mp4,video/quicktime"
+                    aria-invalid={Boolean(shown.video)}
+                    aria-required="true"
+                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                    id={`return-${orderId}-video`}
+                    onChange={(event) => {
+                      setVideo(event.target.files?.[0] ?? null);
+                      event.target.value = "";
+                    }}
+                    type="file"
+                  />
+                </UploadBox>
+                <FileList files={video ? [video] : []} icon="video" onRemove={() => setVideo(null)} />
                 {shown.video ? <p className={errorClass} role="alert">{shown.video}</p> : null}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
-                  <label className={labelClass} htmlFor={`return-${orderId}-batch`}>Batch code</label>
-                  <input className={fieldClass} id={`return-${orderId}-batch`} maxLength={60} onChange={(event) => setBatchCode(event.target.value)} value={batchCode} />
+                  <label className={labelClass} htmlFor={`return-${orderId}-batch`}>Batch code<Req /></label>
+                  <input aria-describedby={`return-${orderId}-batch-hint`} aria-invalid={Boolean(shown.batchCode)} aria-required="true" className={fieldClass}
+                    id={`return-${orderId}-batch`} maxLength={60} onChange={(event) => setBatchCode(event.target.value)} value={batchCode} />
+                  <p className={hintClass} id={`return-${orderId}-batch-hint`}>As printed on the product label.</p>
                   {shown.batchCode ? <p className={errorClass} role="alert">{shown.batchCode}</p> : null}
                 </div>
                 <div className="flex flex-col gap-2">
-                  <label className={labelClass} htmlFor={`return-${orderId}-expiry`}>Expiry date</label>
-                  <input className={fieldClass} id={`return-${orderId}-expiry`} onChange={(event) => setExpiryDate(event.target.value)} type="date" value={expiryDate} />
+                  <label className={labelClass} htmlFor={`return-${orderId}-expiry`}>Expiry date<Req /></label>
+                  <input aria-describedby={`return-${orderId}-expiry-hint`} aria-invalid={Boolean(shown.expiryDate)} aria-required="true" className={fieldClass}
+                    id={`return-${orderId}-expiry`} onChange={(event) => setExpiryDate(event.target.value)} type="date" value={expiryDate} />
+                  <p className={hintClass} id={`return-${orderId}-expiry-hint`}>As printed on the product label.</p>
                   {shown.expiryDate ? <p className={errorClass} role="alert">{shown.expiryDate}</p> : null}
                 </div>
               </div>
 
               <fieldset className="flex flex-col gap-2">
-                <legend className={labelClass}>What would you prefer?</legend>
+                <legend className={labelClass}>What would you prefer?<Req /></legend>
                 {(["refund", "replacement"] as const).map((value) => (
                   <label className="flex items-center gap-3 text-sm text-ink" key={value}>
                     <input
@@ -296,8 +311,10 @@ export function ReturnRequestForm({
                     {savedRefundDestination ? " We filled in the details you confirmed last time; check them." : ""}
                   </p>
                   <div className="flex flex-col gap-2">
-                    <label className={labelClass} htmlFor={`return-${orderId}-refund-method`}>Refund method</label>
+                    <label className={labelClass} htmlFor={`return-${orderId}-refund-method`}>Refund method<Req /></label>
                     <select
+                      aria-invalid={showErrors && Boolean(destinationErrors.method)}
+                      aria-required="true"
                       className={fieldClass}
                       id={`return-${orderId}-refund-method`}
                       onChange={(event) => { setDestination((current) => ({ ...current, method: event.target.value as RefundMethod | "" })); setDestinationConfirmed(false); }}
@@ -310,23 +327,23 @@ export function ReturnRequestForm({
                   </div>
                   {destination.method === "bank-transfer" ? (
                     <div className="flex flex-col gap-2">
-                      <label className={labelClass} htmlFor={`return-${orderId}-refund-bank`}>Bank name</label>
-                      <input className={fieldClass} id={`return-${orderId}-refund-bank`} maxLength={100}
+                      <label className={labelClass} htmlFor={`return-${orderId}-refund-bank`}>Bank name<Req /></label>
+                      <input aria-invalid={showErrors && Boolean(destinationErrors.bankName)} aria-required="true" className={fieldClass} id={`return-${orderId}-refund-bank`} maxLength={100}
                         onChange={(event) => { setDestination((current) => ({ ...current, bankName: event.target.value })); setDestinationConfirmed(false); }}
                         value={destination.bankName} />
                       {showErrors && destinationErrors.bankName ? <p className={errorClass} role="alert">{destinationErrors.bankName}</p> : null}
                     </div>
                   ) : null}
                   <div className="flex flex-col gap-2">
-                    <label className={labelClass} htmlFor={`return-${orderId}-refund-name`}>Account name</label>
-                    <input autoComplete="name" className={fieldClass} id={`return-${orderId}-refund-name`} maxLength={100}
+                    <label className={labelClass} htmlFor={`return-${orderId}-refund-name`}>Account name<Req /></label>
+                    <input aria-invalid={showErrors && Boolean(destinationErrors.accountName)} aria-required="true" autoComplete="name" className={fieldClass} id={`return-${orderId}-refund-name`} maxLength={100}
                       onChange={(event) => { setDestination((current) => ({ ...current, accountName: event.target.value })); setDestinationConfirmed(false); }}
                       value={destination.accountName} />
                     {showErrors && destinationErrors.accountName ? <p className={errorClass} role="alert">{destinationErrors.accountName}</p> : null}
                   </div>
                   <div className="flex flex-col gap-2">
-                    <label className={labelClass} htmlFor={`return-${orderId}-refund-number`}>Account number</label>
-                    <input autoComplete="off" className={fieldClass} id={`return-${orderId}-refund-number`} inputMode="numeric" maxLength={30}
+                    <label className={labelClass} htmlFor={`return-${orderId}-refund-number`}>Account number<Req /></label>
+                    <input aria-invalid={showErrors && Boolean(destinationErrors.accountNumber)} aria-required="true" autoComplete="off" className={fieldClass} id={`return-${orderId}-refund-number`} inputMode="numeric" maxLength={30}
                       onChange={(event) => { setDestination((current) => ({ ...current, accountNumber: event.target.value })); setDestinationConfirmed(false); }}
                       value={destination.accountNumber} />
                     {showErrors && destinationErrors.accountNumber ? <p className={errorClass} role="alert">{destinationErrors.accountNumber}</p> : null}
@@ -364,14 +381,42 @@ function refundLabel(method: string, chosen: ReturnOfferLine[]) {
   return where ? `Refund to ${where}${amount}` : "Refund";
 }
 
-function FileList({ files, onRemove }: { files: File[]; onRemove: (index: number) => void }) {
-  if (files.length === 0) return null;
+/** The red asterisk on a required field. Hidden from screen readers, which hear the input's aria-required instead. */
+function Req() {
+  return <span aria-hidden className="ml-0.5 text-red-700">*</span>;
+}
+
+/** A dashed drop box; the file input passed in covers it, so a click or a drop anywhere on it picks files. */
+function UploadBox({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
-    <ul className="flex flex-col gap-1 text-xs text-body">
+    <div className="relative flex items-center gap-4 border border-dashed border-primary bg-lavender-soft px-6 py-5 focus-within:ring-2 focus-within:ring-ring">
+      <Upload aria-hidden className="size-5 shrink-0 text-primary" strokeWidth={1.5} />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium tracking-[0.35px] text-primary">{title}</span>
+        <span className="text-xs tracking-[0.35px] text-muted">{hint}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function fileSize(bytes: number) {
+  return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function FileList({ files, icon, onRemove }: { files: File[]; icon: "photo" | "video"; onRemove: (index: number) => void }) {
+  if (files.length === 0) return null;
+  const Icon = icon === "photo" ? FileImage : FileVideo;
+  return (
+    <ul className="flex flex-col gap-2">
       {files.map((file, index) => (
-        <li className="flex items-center justify-between gap-3" key={`${file.name}-${index}`}>
-          <span className="truncate">{file.name}</span>
-          <button className="text-primary underline" onClick={() => onRemove(index)} type="button">Remove</button>
+        <li className="flex items-center gap-3 border border-line bg-white px-3 py-2 text-sm text-ink" key={`${file.name}-${index}`}>
+          <Icon aria-hidden className="size-4 shrink-0 text-primary" strokeWidth={1.5} />
+          <span className="min-w-0 flex-1 truncate">{file.name}</span>
+          <span className="shrink-0 text-xs text-muted">{fileSize(file.size)}</span>
+          <button aria-label={`Remove ${file.name}`} className="shrink-0 px-1 text-xs font-medium text-primary underline underline-offset-2" onClick={() => onRemove(index)} type="button">
+            Remove
+          </button>
         </li>
       ))}
     </ul>
