@@ -6,14 +6,17 @@ import { useRef, useState } from "react";
 import { Field, type FieldErrors } from "@/components/features/auth/customer-details-fields";
 import { Label } from "@/components/ui/label";
 import { idTypes, type IdType } from "@/lib/senior-pwd/id-fields";
-import { findIdExpiry, findIdNumber, readIdPhotoText } from "@/lib/senior-pwd/id-photo-reading";
+import { findIdExpiry, findIdNumber, findIdType, readIdPhotoText } from "@/lib/senior-pwd/id-photo-reading";
+import { readSeniorPwdIdPhoto } from "@/lib/senior-pwd/read-id-photo-action";
 
 const typeLabels: Record<IdType, string> = { senior: "Senior Citizen ID", pwd: "PWD ID" };
 
-function Radio({ id, name, value, label, onChange }: { id: string; name: string; value: string; label: string; onChange?: () => void }) {
+function Radio({ id, name, value, label, onChange, checked }: {
+  id: string; name: string; value: string; label: string; onChange?: () => void; checked?: boolean;
+}) {
   return (
     <Label className="flex min-h-11 items-center gap-2 font-normal" htmlFor={id}>
-      <input className="size-5" id={id} name={name} onChange={onChange} type="radio" value={value} />
+      <input checked={checked} className="size-5" id={id} name={name} onChange={onChange} type="radio" value={value} />
       {label}
     </Label>
   );
@@ -56,16 +59,44 @@ function PhotoPicker({ name, label, hint, required, error, onPick }: {
 type Reading = { state: "idle" } | { state: "reading" } | { state: "read"; number: string } | { state: "unread" };
 type ExpiryReading = "idle" | "reading" | "read" | "unread";
 
+/** What one photo gave: each field, or undefined when it was not on the photo. */
+type PhotoFields = { idType?: IdType; number?: string; expiry?: string; noExpiryPrinted?: boolean };
+
 /**
- * Reads the ID number and the expiry date off a chosen photo in the browser (one pass) and fills each field when it is
- * still empty, so the Customer only checks them. The number read also goes to the server as `idNumberRead`, where it is
- * only compared with the number sent (Staff see "differs"); it is never kept. The expiry is whatever the Customer
- * confirms in the field; Staff still confirm it before approving.
+ * Reads the chosen photo on the server with the ID reader (owner's decision, 2026-12-04), and in the browser (Tesseract)
+ * only when the reader is unavailable. Nothing read is kept before Send.
+ */
+async function readPhoto(file: File): Promise<PhotoFields> {
+  try {
+    const form = new FormData();
+    form.set("photo", file);
+    const read = await readSeniorPwdIdPhoto(form);
+    if (read.ok) {
+      return { idType: read.idType ?? undefined, number: read.idNumber ?? undefined, expiry: read.expiresOn ?? undefined,
+        noExpiryPrinted: read.noExpiryPrinted };
+    }
+  } catch {
+    // Fall through to the browser's own reading.
+  }
+  try {
+    const text = await readIdPhotoText(file);
+    return { idType: findIdType(text), number: findIdNumber(text), expiry: findIdExpiry(text) };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Reads the ID type, number and expiry date off a chosen photo and fills each field when it is still empty, so the
+ * Customer only checks them. The number read also goes to the server as `idNumberRead`, where it is only compared with
+ * the number sent (Staff see "differs"); it is never kept. Staff still confirm the expiry before approving.
  */
 function useIdReading() {
   const container = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState<Reading>({ state: "idle" });
   const [expiryReading, setExpiryReading] = useState<ExpiryReading>("idle");
+  const [idType, setIdType] = useState<IdType>();
+  const [noExpiry, setNoExpiry] = useState(false);
   const latest = useRef(0);
 
   function fill(name: string, value: string) {
@@ -73,21 +104,18 @@ function useIdReading() {
     if (input && !input.value.trim()) input.value = value;
   }
 
+  function emptyField(name: string) {
+    const input = container.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+    return Boolean(input && !input.value.trim());
+  }
+
   async function read(file: File) {
     const attempt = ++latest.current;
     setReading((current) => (current.state === "read" ? current : { state: "reading" }));
     setExpiryReading((current) => (current === "read" ? current : "reading"));
-    let number: string | undefined;
-    let expiry: string | undefined;
-    try {
-      const text = await readIdPhotoText(file);
-      number = findIdNumber(text);
-      expiry = findIdExpiry(text);
-    } catch {
-      number = undefined;
-      expiry = undefined;
-    }
+    const { idType: type, number, expiry, noExpiryPrinted } = await readPhoto(file);
     if (attempt !== latest.current) return;
+    if (type) setIdType((current) => current ?? type);
     if (number) {
       setReading({ state: "read", number });
       fill("idNumber", number);
@@ -99,16 +127,19 @@ function useIdReading() {
       fill("idExpiry", expiry);
     } else {
       setExpiryReading((current) => (current === "read" ? current : "unread"));
+      if (noExpiryPrinted && emptyField("idExpiry")) setNoExpiry(true);
     }
   }
 
-  return { container, reading, expiryReading, read };
+  /** A back photo is read whenever the front left something unread. */
+  const needsMore = reading.state !== "read" || (expiryReading !== "read" && !noExpiry) || !idType;
+
+  return { container, reading, expiryReading, read, idType, setIdType, noExpiry, setNoExpiry, needsMore };
 }
 
 export function SeniorPwdFields({ errors, askFirst = true }: { errors: FieldErrors; askFirst?: boolean }) {
   const [yes, setYes] = useState(!askFirst);
-  const { container, reading, expiryReading, read } = useIdReading();
-  const [noExpiry, setNoExpiry] = useState(false);
+  const { container, reading, expiryReading, read, idType, setIdType, noExpiry, setNoExpiry, needsMore } = useIdReading();
   return (
     <>
       {askFirst ? (
@@ -130,7 +161,17 @@ export function SeniorPwdFields({ errors, askFirst = true }: { errors: FieldErro
           <fieldset className="space-y-2">
             <legend className="font-medium">ID type<span aria-hidden="true" className="ml-0.5 text-red-700">*</span></legend>
             <div className="flex flex-wrap gap-6">
-              {idTypes.map((type) => <Radio id={`senior-pwd-type-${type}`} key={type} label={typeLabels[type]} name="idType" value={type} />)}
+              {idTypes.map((type) => (
+                <Radio
+                  checked={idType === type}
+                  id={`senior-pwd-type-${type}`}
+                  key={type}
+                  label={typeLabels[type]}
+                  name="idType"
+                  onChange={() => setIdType(type)}
+                  value={type}
+                />
+              ))}
             </div>
             {errors.idType?.[0] ? <p className="text-sm text-red-700" role="alert">{errors.idType[0]}</p> : null}
           </fieldset>
@@ -139,16 +180,16 @@ export function SeniorPwdFields({ errors, askFirst = true }: { errors: FieldErro
             <Field autoComplete="off" error={errors.idNumber?.[0]} label="ID number" maxLength={30} name="idNumber" />
             <input name="idNumberRead" type="hidden" value={reading.state === "read" ? reading.number : ""} />
             <p aria-live="polite" className="text-xs text-body">
-              {reading.state === "reading" ? "Reading the number from your ID…"
+              {reading.state === "reading" ? "Reading your ID…"
                 : reading.state === "read" ? "Read from your ID: check it matches the number on the card."
                   : reading.state === "unread" ? "We couldn't read the number from the photo; please type it."
-                    : "Choose a photo of your ID and we'll fill in the number for you to check."}
+                    : "Choose a photo of your ID and we'll fill in the type, number and date for you to check."}
             </p>
           </div>
           <div className="flex flex-col gap-2">
             {noExpiry ? null : <Field error={errors.idExpiry?.[0]} label="ID valid until" maxLength={10} name="idExpiry" type="date" />}
             <Label className="flex min-h-11 items-center gap-2 font-normal" htmlFor="senior-pwd-no-expiry">
-              <input className="size-5" id="senior-pwd-no-expiry" name="noExpiry" onChange={(event) => setNoExpiry(event.target.checked)} type="checkbox" />
+              <input checked={noExpiry} className="size-5" id="senior-pwd-no-expiry" name="noExpiry" onChange={(event) => setNoExpiry(event.target.checked)} type="checkbox" />
               My ID shows no expiry date
             </Label>
             <p aria-live="polite" className="text-xs text-body">
@@ -168,7 +209,7 @@ export function SeniorPwdFields({ errors, askFirst = true }: { errors: FieldErro
               hint="JPEG or PNG up to 5 MB"
               label="Back of ID (if the number is there)"
               name="idBack"
-              onPick={(file) => { if (reading.state !== "read") void read(file); }}
+              onPick={(file) => { if (needsMore) void read(file); }}
             />
           </div>
           <p className="flex items-start gap-3 bg-lavender-soft p-4 text-xs leading-normal tracking-wide text-ink">

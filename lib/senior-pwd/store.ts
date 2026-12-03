@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import { customers, orders, seniorPwdVerifications } from "../db/schema";
@@ -69,10 +69,20 @@ export async function discountUsedThisPeriod(db: Db, verificationId: number, per
   return used?.total ?? 0;
 }
 
-/** Whether the number may be sent for review: pending or approved on another account means it is in use. */
-async function takenElsewhere(db: Db, idHash: string, customerId: string | undefined) {
+/**
+ * Whether the number may be sent for review: one ID, one account. It is in use while another account's check is pending
+ * (and not yet lapsed) or approved and still valid. A lapsed or declined use does not lock out the ID's real owner; it is
+ * accepted and flagged for the Manager instead (`sameIdAsVerificationId`).
+ */
+async function takenElsewhere(db: Db, idHash: string, customerId: string | undefined, now = new Date()) {
+  const reviewOpenSince = new Date(now.getTime() - PHOTO_REVIEW_DAYS * 86_400_000);
   const [taken] = await db.select({ id: seniorPwdVerifications.id }).from(seniorPwdVerifications)
-    .where(and(eq(seniorPwdVerifications.idHash, idHash), inArray(seniorPwdVerifications.status, ["pending", "approved"]),
+    .where(and(eq(seniorPwdVerifications.idHash, idHash),
+      or(
+        and(eq(seniorPwdVerifications.status, "pending"), gt(seniorPwdVerifications.submittedAt, reviewOpenSince)),
+        and(eq(seniorPwdVerifications.status, "approved"),
+          or(isNull(seniorPwdVerifications.expiresOn), gt(seniorPwdVerifications.expiresOn, philippineToday(now)))),
+      ),
       customerId === undefined ? undefined : ne(seniorPwdVerifications.customerId, customerId))).limit(1);
   return Boolean(taken);
 }
@@ -82,8 +92,8 @@ async function takenElsewhere(db: Db, idHash: string, customerId: string | undef
  * any account is made. `customerId` is the signed-in Customer, whose own ID never counts against them; undefined at sign-up.
  * `submitVerification` checks again under a lock, so this is a courtesy, not the guard.
  */
-export async function idNumberInUse(db: Db, idNumber: string, customerId?: string): Promise<boolean> {
-  return takenElsewhere(db, hashIdNumber(idNumber), customerId);
+export async function idNumberInUse(db: Db, idNumber: string, customerId?: string, now = new Date()): Promise<boolean> {
+  return takenElsewhere(db, hashIdNumber(idNumber), customerId, now);
 }
 
 /** How the number the browser read off the photo compares with the one sent. Only this outcome is kept, never either number. */
@@ -108,7 +118,7 @@ export async function submitVerification(
   // One submission of this number at a time, so two accounts sending it together cannot both pass the check below.
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${idHash}))`);
-    if (await takenElsewhere(tx, idHash, customerId)) throw new SeniorPwdConflict("This ID is already used by another account.");
+    if (await takenElsewhere(tx, idHash, customerId, now)) throw new SeniorPwdConflict("This ID is already used by another account.");
     // A number last seen on another account (declined, revoked, expired) is accepted but flagged, so Staff can tell.
     const [before] = await tx.select({ id: seniorPwdVerifications.id }).from(seniorPwdVerifications)
       .where(and(eq(seniorPwdVerifications.idHash, idHash), ne(seniorPwdVerifications.customerId, customerId)))

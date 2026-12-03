@@ -56,6 +56,7 @@ Required application secrets:
 - Email: `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY`,
   `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`.
 - Order assistant (optional): `ASSISTANT_GROQ_API_KEY`, `ASSISTANT_GEMINI_API_KEY`, and optionally `ASSISTANT_GROQ_MODEL`, `ASSISTANT_GEMINI_MODEL`.
+- Senior/PWD ID reader (optional): `ID_READER_GEMINI_API_KEY` and `ID_READER_GEMINI_MODEL`; unset, it uses the `ASSISTANT_GEMINI_*` pair, and with neither the browser reads the photo itself.
 - Existing Cloudflare integration: `GATEWAY_URL`, `GATEWAY_CALLER_KEY`,
   `API_GATEWAY_URL`, `API_GATEWAY_CALLER_KEY`.
 
