@@ -3,7 +3,12 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { orderCancellations, orders } from "../db/schema";
 
 /** What a Customer sees about a cancellation request on their own dispatched Order. */
-export type CancellationStatus = { status: "waiting-manager" | "approved" | "declined" | "cancelled"; declineReason: string | null };
+export type CancellationStatus = {
+  status: "waiting-manager" | "approved" | "declined" | "cancelled";
+  /** Why the Order is being, or was, cancelled; shown once it is cancelled. Null when none was saved. */
+  reason: string | null;
+  declineReason: string | null;
+};
 
 /** The Customer's cancellation requests by Order number; Orders with none are absent. */
 export async function listCustomerCancellations<T extends PgQueryResultHKT, S extends Record<string, unknown>>(
@@ -15,6 +20,7 @@ export async function listCustomerCancellations<T extends PgQueryResultHKT, S ex
   const rows = await db.select().from(orderCancellations).where(inArray(orderCancellations.orderId, ids));
   return new Map(rows.map((r) => [r.orderId, {
     status: (r.status === "waiting-manager" ? r.approvalStatus : r.status === "cancelled" ? "cancelled" : "approved") as CancellationStatus["status"],
+    reason: r.reason?.trim() || null,
     declineReason: r.declineReason,
   }]));
 }

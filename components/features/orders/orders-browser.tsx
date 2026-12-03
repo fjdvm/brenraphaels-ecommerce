@@ -51,7 +51,7 @@ const filters: { id: Tab; label: string; counted: boolean }[] = [
   { id: "processing", label: "Processing", counted: true },
   { id: "on-the-way", label: "Ready / On the way", counted: false },
   { id: "completed", label: "Completed", counted: true },
-  { id: "cancelled", label: "Cancelled", counted: false },
+  { id: "cancelled", label: "Cancelled", counted: true },
   { id: "returns", label: "Returns", counted: true },
 ];
 
@@ -373,8 +373,11 @@ function OrderDetails({
         <CancelOrderForm defaultOpen={openCancel} orderId={order.id} request={cancelRequest} />
       ) : cancellation ? (
         <div className="flex flex-col gap-3">
-          <RequestCancellation request={cancellation} />
+          <RequestCancellation request={cancellation.status === "cancelled" && !cancellation.reason ? { ...cancellation, reason: order.cancelReason ?? null } : cancellation} />
         </div>
+      ) : order.status === "cancelled" ? (
+        // Cancelled before preparing (a Customer's request, or the shop turning it down): the reason is on the Order.
+        <RequestCancellation request={{ status: "cancelled", reason: order.cancelReason ?? null, declineReason: null }} />
       ) : null}
     </div>
   );
