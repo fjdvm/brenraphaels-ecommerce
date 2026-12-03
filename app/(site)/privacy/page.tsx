@@ -6,9 +6,13 @@ export const metadata = { title: "Privacy Policy" };
 const collected = [
   "Contact details (name, address, phone number, email)",
   "Account information (email, password, delivery addresses, marketing preference)",
-  "Payment information",
+  "Delivery details, including the map pin you set for each address",
+  "Payment information: the method, status and reference of each payment. You enter wallet, card and bank details on Xendit's page, not ours",
+  "Refund details you give us, such as the account a refund is paid out to",
+  "Senior Citizen or PWD ID photos you upload for the discount",
   "Transaction information (items viewed, purchased or returned)",
-  "Communications with us",
+  "Photos and videos you send with a return report",
+  "Communications with us, including Support tickets and Order assistant chats",
   "Device information (IP address, browser data)",
   "Usage information (how you interact with the site)",
 ];
@@ -23,10 +27,13 @@ const purposes = [
 ];
 
 const recipients = [
+  "Microsoft Azure, which hosts this website",
   "Neon, which hosts our database and sign-in service",
   "Brevo, which sends our emails",
-  "Vercel, which hosts this website",
-  "Couriers such as Lalamove and GrabExpress, and payment providers such as GCash",
+  "Xendit, which processes online payments and refunds",
+  "Lalamove and other couriers, which receive your name, phone number, address and map pin to deliver your order",
+  "OpenStreetMap and OpenRouteService, which draw our maps and delivery routes",
+  "Groq and Google, whose AI models write Order assistant replies and read Senior Citizen or PWD ID photos for our team",
   "Marketing partners and affiliates, where you have opted in",
   "Third parties, where you have given consent",
   "Legal authorities or in a business transaction, where the law requires it",
@@ -93,7 +100,20 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2 className="font-serif text-2xl text-primary">
-          6. Third-Party Links
+          6. Automated Processing
+        </h2>
+        <p>
+          Some tasks are helped by AI, but a person always makes the decision.
+          The Order assistant answers questions about your own orders and
+          cannot change anything. When you upload a Senior Citizen or PWD ID,
+          an automated check reads the photo and flags anything our team
+          should look at; our team approves or declines it. The AI model gets
+          only the photo, and we never store your ID number.
+        </p>
+      </section>
+      <section>
+        <h2 className="font-serif text-2xl text-primary">
+          7. Third-Party Links
         </h2>
         <p>
           Our site links to other platforms. We do not guarantee and are not
@@ -102,7 +122,7 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2 className="font-serif text-2xl text-primary">
-          7. Children&apos;s Data
+          8. Children&apos;s Data
         </h2>
         <p>
           Our services are not intended for minors, and we do not knowingly
@@ -111,7 +131,7 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2 className="font-serif text-2xl text-primary">
-          8. Security and Retention
+          9. Security and Retention
         </h2>
         <p>
           No security measure is perfect or impenetrable. We keep personal
@@ -120,7 +140,7 @@ export default function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="font-serif text-2xl text-primary">9. Your Rights</h2>
+        <h2 className="font-serif text-2xl text-primary">10. Your Rights</h2>
         <p>Depending on where you live, you may:</p>
         <List items={rights} />
         <p className="mt-2">
@@ -128,7 +148,7 @@ export default function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="font-serif text-2xl text-primary">10. Complaints</h2>
+        <h2 className="font-serif text-2xl text-primary">11. Complaints</h2>
         <p>
           You can contact us with a complaint, or lodge one with your local data
           protection authority.
@@ -136,7 +156,7 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2 className="font-serif text-2xl text-primary">
-          11. International Transfers
+          12. International Transfers
         </h2>
         <p>
           Our service providers may process personal information outside the
@@ -145,7 +165,7 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2 className="font-serif text-2xl text-primary">
-          12. Changes to This Policy
+          13. Changes to This Policy
         </h2>
         <p>
           We may update this Privacy Policy from time to time and will post the
@@ -153,7 +173,7 @@ export default function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="font-serif text-2xl text-primary">13. Contact Us</h2>
+        <h2 className="font-serif text-2xl text-primary">14. Contact Us</h2>
         <p>
           Email{" "}
           <a

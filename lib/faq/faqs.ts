@@ -71,7 +71,8 @@ export const faqGroups: FaqGroup[] = [
             "5% discount per item",
             "1 item per valid ID",
             "For personal consumption only",
-            "Add your Senior Citizen or PWD ID when you sign up, or later in Account settings. Once our team verifies it, the discount is applied automatically at checkout"
+            "Add your Senior Citizen or PWD ID when you sign up, or later in Account settings",
+            "Once our team verifies your ID, the discount is applied automatically at checkout"
           ],
           after: [
             "This policy is aligned with the Expanded Senior Citizens Act of 2010 (Republic Act No. 9994), which ensures that discounts are intended for the exclusive use and benefit of the customer and not for bulk purchase or resale."
@@ -82,9 +83,19 @@ export const faqGroups: FaqGroup[] = [
         question: "How can I place an order?",
         answer: {
           paragraphs: [
-            "You can place your order through our website or by contacting our official social media pages. Simply choose your preferred product, select the quantity, and send us your order details for confirmation.",
-            "Once we have received your payment, our team will process your order immediately and prepare it for dispatch. Delivery will be booked via trusted couriers such as Lalamove, GrabExpress, or other available delivery services.",
-            "You will be notified once your order is ready for pickup and on its way to you."
+            "Orders are placed on this website. Sign in, add the products you want to your cart, choose your delivery address and drop a pin on the map, then pick how you want to pay.",
+            "If you pay online with GCash, Maya or bank transfer, you pay on Xendit's secure page right after checkout. Your order is confirmed as soon as the payment goes through, and we email you a receipt.",
+            "If you choose Cash on Delivery, our team confirms your order before we start preparing it.",
+            "We deliver through Lalamove. You can follow your order, the rider and the map from My orders."
+          ]
+        }
+      },
+      {
+        question: "Can I cancel my order?",
+        answer: {
+          paragraphs: [
+            "Before you pay and before we start preparing it, you can ask to cancel from My orders. Our team confirms the cancellation.",
+            "Once your order is paid, being prepared or on its way, open a Support ticket and our team will review it. If a paid order is cancelled, your payment is refunded through Xendit once a manager approves."
           ]
         }
       }
@@ -101,7 +112,12 @@ export const faqGroups: FaqGroup[] = [
           ],
           bullets: [
             "Cash on Delivery (COD)",
-            "GCash"
+            "GCash, paid on Xendit's secure page",
+            "Maya, paid on Xendit's secure page",
+            "Online bank transfer, paid on Xendit's secure page"
+          ],
+          after: [
+            "Online payments are confirmed automatically, so you never need to send us a payment screenshot. Your total, including the delivery fee and any discount, is fixed at checkout."
           ]
         }
       }
@@ -114,28 +130,49 @@ export const faqGroups: FaqGroup[] = [
         question: "Shipping & Delivery",
         answer: {
           bullets: [
-            "Delivery fees may vary depending on your location",
-            "Orders are subject to confirmation before processing",
-            "For questions or special requests, feel free to contact us"
+            "We deliver through Lalamove to the areas it serves",
+            "The delivery fee is a live Lalamove quote for your pin, shown and fixed at checkout",
+            "Orders above our free-delivery amount ship free; your cart shows how close you are",
+            "Follow the rider on the map from My orders once your order is on its way",
+            "Our products are perishable, so please make sure someone can receive the delivery"
           ]
         }
       }
     ]
   },
   {
-    heading: "Pickup",
+    heading: "Returns & Refunds",
     faqs: [
       {
-        question: "Store Pickup",
+        question: "What if my order arrives damaged or spoiled?",
         answer: {
-          bullets: [
-            "Available for pre-orders and confirmed orders",
-            "For paid orders, simply present your payment confirmation upon pickup",
-            "For Cash on Delivery, payment will be collected upon pickup",
-            "Please present your order confirmation for verification"
+          paragraphs: [
+            "Report it from My orders within 24 hours of delivery, with photos and a short video that show the batch code and expiry date. Once our team verifies it, we send a replacement or refund you through Xendit. You do not need to ship the item back.",
+            "Please check your items before marking your order as received, because that ends the 24-hour window. See our Return & Refund Policy for the details."
           ]
         }
       }
     ]
   }
 ];
+
+/*
+ * Store pickup is hidden for now (2026-12-04): checkout offers delivery only. To bring it back, add this group to faqGroups.
+ *
+ * const pickupFaqGroup: FaqGroup = {
+ *   heading: "Pickup",
+ *   faqs: [
+ *     {
+ *       question: "Store Pickup",
+ *       answer: {
+ *         bullets: [
+ *           "Available for pre-orders and confirmed orders",
+ *           "For paid orders, simply present your payment confirmation upon pickup",
+ *           "For Cash on Delivery, payment will be collected upon pickup",
+ *           "Please present your order confirmation for verification"
+ *         ]
+ *       }
+ *     }
+ *   ]
+ * };
+ */
