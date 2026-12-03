@@ -340,3 +340,40 @@ body:has(.careers-theme) {
     opacity: 1;
   }
 }
+
+/*
+ * The careers hero carousel (PhotoSlides effect="slide"): a track of four photos plus a copy of
+ * the first, each held ~5s, then sliding left for ~1s. The jump from the copy back to the start is
+ * invisible, so it loops forever. Pure CSS, so no timer runs (ADR-0005).
+ */
+@keyframes photo-carousel {
+  0%,
+  21% {
+    transform: translateX(0);
+  }
+  25%,
+  46% {
+    transform: translateX(-20%);
+  }
+  50%,
+  71% {
+    transform: translateX(-40%);
+  }
+  75%,
+  96% {
+    transform: translateX(-60%);
+  }
+  100% {
+    transform: translateX(-80%);
+  }
+}
+
+.photo-carousel-track {
+  animation: photo-carousel 24s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-carousel-track {
+    animation: none;
+  }
+}

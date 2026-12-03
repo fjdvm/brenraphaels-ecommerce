@@ -28,3 +28,16 @@ describe("PhotoSlides", () => {
     expect(images[1].style.animationDelay).toBe("-12s");
   });
 });
+
+describe("PhotoSlides carousel", () => {
+  test("slides a track of the photos plus a copy of the first, so the loop is seamless", () => {
+    const four = [...slides, { src: "/images/careers/team.jpg", position: "object-center" }];
+    const { container } = render(<PhotoSlides slides={four} sizes="650px" effect="slide" />);
+    const track = container.querySelector(".photo-carousel-track") as HTMLElement;
+    expect(track).toBeTruthy();
+
+    const images = track.querySelectorAll("img");
+    expect(images).toHaveLength(5);
+    expect(images[4].getAttribute("src")).toBe(images[0].getAttribute("src"));
+  });
+});
