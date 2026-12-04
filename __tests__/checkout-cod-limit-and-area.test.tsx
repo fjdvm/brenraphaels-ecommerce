@@ -6,6 +6,12 @@ const actions = vi.hoisted(() => ({ addCheckoutAddress: vi.fn(), placeOrder: vi.
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/(site)/(protected)/checkout/actions", () => actions);
+// The pin map builds Leaflet after mount; a stub keeps jsdom from drawing tiles.
+vi.mock("leaflet/dist/leaflet.css", () => ({}));
+vi.mock("leaflet", () => {
+  const chain = (): Record<string, unknown> => new Proxy({}, { get: () => () => chain() });
+  return { default: chain(), ...chain() };
+});
 
 import { CheckoutView } from "@/components/features/orders/checkout";
 import type { Cart } from "@/lib/orders/cart";
@@ -80,6 +86,22 @@ describe("checkout: delivery only to NCR and Rizal", () => {
   test("with only Addresses outside the area, nothing is chosen and placing is blocked", () => {
     view({ cart: cartOf(1), addresses: [cavite] });
     expect(radio("2").checked).toBe(false);
+    expect(submit().disabled).toBe(true);
+  });
+});
+
+describe("checkout: panels and choosing a location", () => {
+  test("the panel titles carry no step numbers", () => {
+    view({ cart: cartOf(1) });
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(titles).toContain("Delivery details");
+    expect(titles).toContain("Payment method");
+    expect(titles.some((title) => /^\d\./.test(title ?? ""))).toBe(false);
+  });
+
+  test("with live quotes, Choose my location shows even with only Addresses outside the area", () => {
+    view({ cart: cartOf(1), addresses: [cavite], liveQuotes: true });
+    expect(screen.getByRole("button", { name: /Choose my location/ })).toBeTruthy();
     expect(submit().disabled).toBe(true);
   });
 });
