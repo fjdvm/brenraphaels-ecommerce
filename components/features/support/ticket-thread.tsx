@@ -16,7 +16,9 @@ import {
   PhotoViewer,
   type PhotoViewerItem,
 } from "@/components/ui/photo-viewer";
+import { LinkedText } from "@/components/ui/linked-text";
 import { AssistantSummaryCard } from "./assistant-summary-card";
+import { MessageAttachment } from "./message-attachment";
 import { connectLive } from "./live-socket";
 import { sendMessage } from "@/app/(site)/(protected)/support/actions";
 import {
@@ -145,6 +147,8 @@ export function TicketThread({
   const imagePreview = picked?.url;
   const [sending, setSending] = useState(false);
   const [viewing, setViewing] = useState<number | null>(null);
+  /** Attachments that turned out to be a video or a document, so the photo viewer skips them. */
+  const [notImages, setNotImages] = useState<ReadonlySet<number>>(new Set());
   const sendingRef = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
   // The preview address is made when the file is picked, not in an effect, so it survives Strict Mode remounts.
@@ -249,7 +253,7 @@ export function TicketThread({
       : undefined);
   const viewerItems: PhotoViewerItem[] = optimisticMessages.flatMap((entry) => {
     const src = imageOf(entry);
-    if (!src) return [];
+    if (!src || notImages.has(entry.id)) return [];
     const who =
       entry.sender === "customer"
         ? "You"
@@ -366,27 +370,27 @@ export function TicketThread({
                       />
                       {threadMessage.body ? (
                         <p className="whitespace-pre-wrap break-words">
-                          {threadMessage.body}
+                          <LinkedText text={threadMessage.body} />
                         </p>
                       ) : null}
                       {imageOf(threadMessage) ? (
-                        <button
-                          aria-label="View image full size"
-                          className="block cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                          onClick={() => openImage(threadMessage.id)}
-                          type="button"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element -- streamed from an authenticated route or a local preview, not optimizable */}
-                          <img
-                            alt={
-                              threadMessage.previewUrl
-                                ? "Being sent with this Message"
-                                : "Attached to this Message"
-                            }
-                            className="max-h-80"
-                            src={imageOf(threadMessage)}
-                          />
-                        </button>
+                        <MessageAttachment
+                          alt={
+                            threadMessage.previewUrl
+                              ? "Being sent with this Message"
+                              : "Attached to this Message"
+                          }
+                          mine={mine}
+                          onKind={(kind) => {
+                            if (kind !== "image")
+                              setNotImages((current) =>
+                                new Set(current).add(threadMessage.id),
+                              );
+                          }}
+                          onOpenImage={() => openImage(threadMessage.id)}
+                          pending={threadMessage.pending}
+                          src={imageOf(threadMessage)!}
+                        />
                       ) : null}
                       <p
                         className={cn(
