@@ -36,7 +36,10 @@ export function CareersHeaderShell({
         aria-controls="careers-header-menu"
         aria-label="Open menu"
         onClick={() => setOpen(true)}
-        className={cn(menuButtonClass, "lg:hidden")}
+        className={cn(
+          menuButtonClass,
+          "lg:hidden group-data-[transparent]/header:bg-white/15 group-data-[transparent]/header:text-white group-data-[transparent]/header:hover:bg-white/25",
+        )}
       >
         <Menu aria-hidden className="size-5" />
       </button>

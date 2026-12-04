@@ -73,6 +73,12 @@ export function parseJobFilter(value: string | string[] | undefined) {
   return parsed.success && parsed.data ? parsed.data : undefined;
 }
 
+/** The Open roles page number from the URL: a positive whole number, otherwise the first page. */
+export function parseJobPage(value: string | string[] | undefined) {
+  if (typeof value !== "string" || !/^[1-9]\d{0,5}$/.test(value)) return 1;
+  return Number(value);
+}
+
 const tokenCharacters = /^[^\s\p{C}]+$/u;
 /** Emailed one-time tokens (verification, password reset) are opaque; reject anything with whitespace or control characters. */
 export const emailedTokenField = z

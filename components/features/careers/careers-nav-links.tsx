@@ -12,7 +12,7 @@ export function CareersNavLinks() {
   return (
     <>
       {links.map(({ href, label }) => (
-        <Link key={label} href={href} className="text-[15px] tracking-[0.35px] text-ink transition hover:text-primary">
+        <Link key={label} href={href} className="text-[15px] tracking-[0.35px] text-ink transition hover:text-primary group-data-[transparent]/header:text-white group-data-[transparent]/header:hover:text-white/75">
           {label}
         </Link>
       ))}

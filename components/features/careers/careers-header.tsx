@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUpRight, LogOut } from "lucide-react";
 import Link from "next/link";
 
 import { signOutApplicantAction } from "@/app/(careers)/careers/actions";
+import { CareersHeaderFrame } from "@/components/features/careers/careers-header-frame";
 import { CareersHeaderShell } from "@/components/features/careers/careers-header-shell";
 import { CareersLogo } from "@/components/features/careers/careers-logo";
 import { CareersDrawerLinks, CareersNavLinks } from "@/components/features/careers/careers-nav-links";
@@ -23,7 +24,7 @@ const shopLink = (
     href="/"
     target="_blank"
     rel="noopener noreferrer"
-    className="flex shrink-0 items-center gap-1.5 text-xs tracking-[0.35px] text-muted hover:text-primary"
+    className="flex shrink-0 items-center gap-1.5 text-xs tracking-[0.35px] text-muted hover:text-primary group-data-[transparent]/header:text-white/80 group-data-[transparent]/header:hover:text-white"
   >
     Visit the shop
     <ArrowUpRight aria-hidden className="size-3.5" />
@@ -33,11 +34,11 @@ const shopLink = (
 function Brand() {
   return (
     <div className={brandClass}>
-      <CareersLogo />
-      <span aria-hidden className="h-8 w-px bg-line max-sm:hidden" />
+      <CareersLogo adaptive />
+      <span aria-hidden className="h-8 w-px bg-line max-sm:hidden group-data-[transparent]/header:bg-white/40" />
       <Link
         href="/careers"
-        className="font-serif text-[22px] leading-[1.3] text-primary max-sm:hidden"
+        className="font-serif text-[22px] leading-[1.3] text-primary max-sm:hidden group-data-[transparent]/header:text-white"
       >
         Careers
       </Link>
@@ -48,7 +49,7 @@ function Brand() {
 /** Sized like the resolved header so the page doesn't shift once the Applicant session loads. */
 export function CareersHeaderFallback() {
   return (
-    <header className="border-b border-line bg-surface" aria-hidden="true">
+    <CareersHeaderFrame hidden>
       <div className={headerClass}>
         <Brand />
         <div className={sideClass}>
@@ -57,7 +58,7 @@ export function CareersHeaderFallback() {
           <Skeleton className="size-10 rounded-full lg:hidden" />
         </div>
       </div>
-    </header>
+    </CareersHeaderFrame>
   );
 }
 
@@ -86,7 +87,7 @@ export async function CareersHeader() {
   const unread = applicant ? await unreadNotifications() : 0;
 
   return (
-    <header className="border-b border-line bg-surface">
+    <CareersHeaderFrame>
       <CareersHeaderShell
         className={headerClass}
         brand={<Brand />}
@@ -103,10 +104,15 @@ export async function CareersHeader() {
             <span className="max-lg:hidden">{shopLink}</span>
             {applicant ? (
               <>
-                <Button asChild variant="pill-outline" size="pill-sm" className="max-lg:hidden">
+                <Button
+                  asChild
+                  variant="pill-outline"
+                  size="pill-sm"
+                  className="max-lg:hidden group-data-[transparent]/header:border-white group-data-[transparent]/header:text-white group-data-[transparent]/header:hover:bg-white/10"
+                >
                   <Link href="/careers/applications">My applications</Link>
                 </Button>
-                <NotificationBell href="/careers/notifications" className="relative flex p-2 text-ink hover:text-primary" size={22} unread={unread} />
+                <NotificationBell href="/careers/notifications" className="relative flex p-2 text-ink hover:text-primary group-data-[transparent]/header:text-white group-data-[transparent]/header:hover:text-white/75" size={22} unread={unread} />
                 <AccountMenu
                   menu="careers"
                   initials={initials(applicant.fullName, applicant.email)}
@@ -122,10 +128,15 @@ export async function CareersHeader() {
               </>
             ) : (
               <>
-                <Button asChild variant="link" size="link-sm">
+                <Button asChild variant="link" size="link-sm" className="group-data-[transparent]/header:text-white">
                   <Link href="/careers/signin">Sign in</Link>
                 </Button>
-                <Button asChild variant="pill" size="pill-sm" className="max-lg:hidden">
+                <Button
+                  asChild
+                  variant="pill"
+                  size="pill-sm"
+                  className="max-lg:hidden group-data-[transparent]/header:bg-white group-data-[transparent]/header:text-primary group-data-[transparent]/header:hover:bg-lavender"
+                >
                   <Link href="/careers/signup">Become an applicant</Link>
                 </Button>
               </>
@@ -162,6 +173,6 @@ export async function CareersHeader() {
           </div>
         }
       />
-    </header>
+    </CareersHeaderFrame>
   );
 }

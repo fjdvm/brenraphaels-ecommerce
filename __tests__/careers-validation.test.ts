@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { applicantProfileSchema, applicantProfileSchemaFor } from "../lib/careers/profile";
 import { resetApplicantPassword, signInApplicant, requestApplicantPasswordReset, type ApplicantAuth } from "../lib/careers/identity";
-import { parseJobFilter } from "../lib/validators/careers";
+import { parseJobFilter, parseJobPage } from "../lib/validators/careers";
 import { cleanList } from "../lib/validators/sanitize";
 import { vi } from "vitest";
 
@@ -102,5 +102,18 @@ describe("Careers sign-in, reset and filters", () => {
 
   test("cleanList trims, drops blanks and case-insensitive duplicates", () => {
     expect(cleanList(" a , ,B,b , c ")).toBe("a, B, c");
+  });
+});
+
+describe("parseJobPage", () => {
+  test("reads a positive whole page number", () => {
+    expect(parseJobPage("2")).toBe(2);
+    expect(parseJobPage("15")).toBe(15);
+  });
+
+  test("falls back to the first page for anything else", () => {
+    for (const value of [undefined, "", "0", "-1", "abc", "1.5", "02", " 2", "99999999", ["2"]]) {
+      expect(parseJobPage(value)).toBe(1);
+    }
   });
 });
