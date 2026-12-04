@@ -15,7 +15,8 @@ import {
   type CheckoutAddressState,
 } from "@/app/(site)/(protected)/checkout/actions";
 import { DeliveryPinMap, type Pin } from "@/components/features/orders/delivery-pin-map";
-import { fetchPsgcOptions, PsgcAddressFields, type LoadOptions } from "@/components/features/address/psgc-address-fields";
+import { fetchPsgcOptions, PsgcAddressFields, type LoadOptions, type PsgcFill } from "@/components/features/address/psgc-address-fields";
+import { UseMyLocation } from "@/components/features/address/use-my-location";
 import {
   sanitizePostalCodeInput,
   sanitizeStreetInput,
@@ -41,7 +42,8 @@ import type { PaymentMethod } from "@/lib/orders/orders";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { PAY_FIRST_NEEDS_QUOTE } from "@/lib/orders/pay-first";
 import { codAllowed, COD_LIMIT_HINT, COD_LIMIT_NOTE, COD_OVER_LIMIT_MESSAGE } from "@/lib/orders/cod-limit";
-import { deliveryAreaOptions, isInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "@/lib/orders/delivery-area";
+import { deliveryAreaOptions, isInDeliveryArea, isPsgcInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "@/lib/orders/delivery-area";
+import type { LocatedAddress } from "@/lib/address/locate";
 import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "@/lib/orders/payment-methods";
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
@@ -449,5 +451,43 @@ function AddAddressDialog({ onAddressAdded }: { onAddressAdded: (id: number) => 
   useEffect(() => { if (state.addressId) { onAddressAdded(state.addressId); router.refresh(); } }, [onAddressAdded, router, state.addressId]);
   const streetError = state.fieldErrors?.street?.[0];
   const postalError = state.fieldErrors?.postalCode?.[0];
-  return <Dialog><DialogTrigger asChild><Button type="button" variant="link" size="link-sm"><Plus aria-hidden className="size-4" />Add an address</Button></DialogTrigger><DialogContent><DialogTitle className="font-serif text-3xl text-primary">Add an Address</DialogTitle><DialogDescription className="mt-2 text-on-surface-variant">Save a new Address and use it for this Delivery Order.</DialogDescription><form action={action} className="mt-6 grid gap-4 sm:grid-cols-2"><div className="sm:col-span-2"><Label htmlFor="checkout-label" required>Label</Label><select className="mt-1 h-11 w-full border border-input bg-white px-3" defaultValue="Home" id="checkout-label" name="label"><option>Home</option><option>Work</option><option>Other</option></select></div><div className="sm:col-span-2"><Label htmlFor="checkout-street" required>Street address</Label><Input aria-describedby={streetError ? "checkout-street-error" : undefined} aria-invalid={Boolean(streetError)} autoComplete="street-address" id="checkout-street" name="street" onInput={sanitizeStreetInput} required />{streetError ? <p className="mt-1 text-sm text-red-700" id="checkout-street-error" role="alert">{streetError}</p> : null}</div><PsgcAddressFields errors={state.fieldErrors ?? {}} loadOptions={loadDeliveryAreaOptions} /><div><Label htmlFor="postalCode-checkout" required>Postal code</Label><Input aria-describedby={postalError ? "postalCode-checkout-error" : undefined} aria-invalid={Boolean(postalError)} autoComplete="postal-code" id="postalCode-checkout" inputMode="numeric" maxLength={4} name="postalCode" onInput={sanitizePostalCodeInput} required />{postalError ? <p className="mt-1 text-sm text-red-700" id="postalCode-checkout-error" role="alert">{postalError}</p> : null}</div><Button disabled={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button></form></DialogContent></Dialog>;
+  const [street, setStreet] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [fill, setFill] = useState<PsgcFill>();
+  // Outside the delivery area nothing is filled: the Customer is told where the shop delivers instead.
+  const fillFromLocation = (found: LocatedAddress) => {
+    if (!found.psgc.regionCode || !isPsgcInDeliveryArea(found.psgc)) return OUTSIDE_DELIVERY_AREA_MESSAGE;
+    setFill(found.psgc);
+    if (found.street) setStreet(found.street);
+    if (found.postalCode) setPostalCode(found.postalCode);
+    return undefined;
+  };
+  return (
+    <Dialog>
+      <DialogTrigger asChild><Button type="button" variant="link" size="link-sm"><Plus aria-hidden className="size-4" />Add an address</Button></DialogTrigger>
+      <DialogContent>
+        <DialogTitle className="font-serif text-3xl text-primary">Add an Address</DialogTitle>
+        <DialogDescription className="mt-2 text-on-surface-variant">Save a new Address in the Philippines and use it for this Delivery Order.</DialogDescription>
+        <form action={action} className="mt-6 grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2"><UseMyLocation onLocated={fillFromLocation} /></div>
+          <div className="sm:col-span-2">
+            <Label htmlFor="checkout-label" required>Label</Label>
+            <select className="mt-1 h-11 w-full border border-input bg-white px-3" defaultValue="Home" id="checkout-label" name="label"><option>Home</option><option>Work</option><option>Other</option></select>
+          </div>
+          <PsgcAddressFields errors={state.fieldErrors ?? {}} fill={fill} loadOptions={loadDeliveryAreaOptions} />
+          <div className="sm:col-span-2">
+            <Label htmlFor="checkout-street" required>Street address</Label>
+            <Input aria-describedby={streetError ? "checkout-street-error" : undefined} aria-invalid={Boolean(streetError)} autoComplete="street-address" id="checkout-street" name="street" onChange={(event) => setStreet(event.target.value)} onInput={sanitizeStreetInput} required value={street} />
+            {streetError ? <p className="mt-1 text-sm text-red-700" id="checkout-street-error" role="alert">{streetError}</p> : null}
+          </div>
+          <div>
+            <Label htmlFor="postalCode-checkout" required>Postal code</Label>
+            <Input aria-describedby={postalError ? "postalCode-checkout-error" : undefined} aria-invalid={Boolean(postalError)} autoComplete="postal-code" id="postalCode-checkout" inputMode="numeric" maxLength={4} name="postalCode" onChange={(event) => setPostalCode(event.target.value)} onInput={sanitizePostalCodeInput} required value={postalCode} />
+            {postalError ? <p className="mt-1 text-sm text-red-700" id="postalCode-checkout-error" role="alert">{postalError}</p> : null}
+          </div>
+          <Button className="sm:col-span-2" disabled={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }

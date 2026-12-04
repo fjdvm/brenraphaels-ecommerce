@@ -16,6 +16,11 @@ export function isInDeliveryArea(address: { region?: string | null; province: st
   return address.region?.trim().toUpperCase() === "NCR" || province === "metro manila" || province === "rizal";
 }
 
+/** Whether PSGC choices (as matched from the Customer's location) are inside the delivery area. */
+export function isPsgcInDeliveryArea({ regionCode, provinceCode }: { regionCode?: string; provinceCode?: string }): boolean {
+  return regionCode === NCR_REGION_CODE || (regionCode === CALABARZON_REGION_CODE && provinceCode === RIZAL_PROVINCE_CODE);
+}
+
 /** Narrows the PSGC Region and Province lists to the delivery area: NCR, and Rizal in CALABARZON. */
 export function deliveryAreaOptions(query: { level: string; region?: string }, options: PsgcOption[]): PsgcOption[] {
   if (query.level === "region") return options.filter((o) => o.code === NCR_REGION_CODE || o.code === CALABARZON_REGION_CODE);

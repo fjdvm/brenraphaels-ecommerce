@@ -12,6 +12,8 @@ import {
   updateAddress,
 } from "@/app/(site)/(protected)/profile/actions";
 import { LocationFields } from "@/components/features/auth/location-fields";
+import { UseMyLocation } from "@/components/features/address/use-my-location";
+import type { LocatedAddress } from "@/lib/address/locate";
 import { Button } from "@/components/ui/button";
 import { fieldClass, fieldLabelClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
@@ -213,6 +215,16 @@ function AddressForm({
   const suffix = address ? `-${address.id}` : "-new";
   const streetError = state.fieldErrors?.street?.[0];
   const postalError = state.fieldErrors?.postalCode?.[0];
+  const [street, setStreet] = useState(address?.street ?? "");
+  const [postalCode, setPostalCode] = useState(address?.postalCode ?? "");
+  const [fill, setFill] = useState<LocatedAddress["profile"]>();
+  const fillFromLocation = (found: LocatedAddress) => {
+    if (!found.profile.province) return "We couldn't match your location to an area. Choose it below.";
+    setFill(found.profile);
+    if (found.street) setStreet(found.street);
+    if (found.postalCode) setPostalCode(found.postalCode);
+    return undefined;
+  };
 
   return (
     <form action={action} className="flex flex-col gap-5 border border-line bg-white p-6 sm:p-10">
@@ -244,21 +256,23 @@ function AddressForm({
           ))}
         </div>
       </fieldset>
+      <UseMyLocation onLocated={fillFromLocation} />
       <FormField error={streetError} id={`street${suffix}`} label="Street address" required>
         <Input
           aria-describedby={streetError ? `street${suffix}-error` : undefined}
           aria-invalid={Boolean(streetError)}
           autoComplete="street-address"
           className={fieldClass}
-          defaultValue={address?.street}
           id={`street${suffix}`}
           name="street"
+          onChange={(event) => setStreet(event.target.value)}
           onInput={sanitizeStreetInput}
           required
+          value={street}
         />
       </FormField>
       <div className="grid gap-4 sm:grid-cols-3">
-        <LocationFields defaults={address} errors={state.fieldErrors ?? {}} idSuffix={suffix} inline provinces={provinces} />
+        <LocationFields defaults={address} errors={state.fieldErrors ?? {}} fill={fill} idSuffix={suffix} inline provinces={provinces} />
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <FormField error={postalError} id={`postalCode${suffix}`} label="Postal code" required>
@@ -267,13 +281,14 @@ function AddressForm({
             aria-invalid={Boolean(postalError)}
             autoComplete="postal-code"
             className={fieldClass}
-            defaultValue={address?.postalCode}
             id={`postalCode${suffix}`}
             inputMode="numeric"
             maxLength={4}
             name="postalCode"
+            onChange={(event) => setPostalCode(event.target.value)}
             onInput={sanitizePostalCodeInput}
             required
+            value={postalCode}
           />
         </FormField>
         <FormField id={`country${suffix}`} label="Country">
