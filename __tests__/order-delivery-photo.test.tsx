@@ -30,7 +30,7 @@ const order = (status: OrderStatus, deliveryPhotoFileId: string | null): Order =
 });
 
 function openOrder(status: OrderStatus, deliveryPhotoFileId: string | null) {
-  render(<OrdersBrowser orders={[{ order: order(status, deliveryPhotoFileId), feedback: null, returnInProgress: false }]} />);
+  render(<OrdersBrowser focusOrderId={7} orders={[{ order: order(status, deliveryPhotoFileId), feedback: null, returnInProgress: false }]} />);
 }
 
 describe("Delivery photo on the Order card", () => {
@@ -57,7 +57,7 @@ describe("Delivery photo on the Order card", () => {
   });
 
   test.each<OrderStatus>(["delivered", "received"])("says the Delivery photo was removed on a %s Order after retention", (status) => {
-    render(<OrdersBrowser orders={[{
+    render(<OrdersBrowser focusOrderId={7} orders={[{
       order: { ...order(status, null), deliveryPhotoRemovedAt: new Date("2026-10-25T06:00:00Z") },
       feedback: null,
       returnInProgress: false,
@@ -82,7 +82,7 @@ describe("Delivery photo on the Order card", () => {
 });
 
 describe("Courier and Track panel on the Order card", () => {
-  const withCourier = (status: OrderStatus, trackingUrl: string | null) => render(<OrdersBrowser orders={[{
+  const withCourier = (status: OrderStatus, trackingUrl: string | null) => render(<OrdersBrowser focusOrderId={7} orders={[{
     order: { ...order(status, null), courier: { name: "Lalamove", trackingUrl } as never }, feedback: null, returnInProgress: false }]} />);
 
   test("a dispatched Order names the courier and links to the booking", () => {

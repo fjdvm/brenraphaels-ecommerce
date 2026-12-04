@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 /** Deliveries shown per page. */
 export const DELIVERIES_PAGE_SIZE = 10;
 
-const statusText: Record<Delivery["status"], string> = { dispatched: "Out for delivery", delivered: "Delivered", received: "Received" };
+const statusText: Record<Delivery["status"], string> = { dispatched: "Out for delivery", delivered: "Delivered", received: "Received", cancelled: "Cancelled" };
 
 /** One card per Order with a courier share link: Track Order while it is on the way, Go to order once delivered. */
 export function DeliveryList({ deliveries }: { deliveries: Delivery[] }) {

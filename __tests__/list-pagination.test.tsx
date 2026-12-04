@@ -50,7 +50,7 @@ describe("ListPagination", () => {
 
 describe("My orders pages", () => {
   test("shows five Orders a page and turns to the next", () => {
-    render(<OrdersBrowser orders={entries(range(7, 1))} />);
+    render(<OrdersBrowser orders={entries(range(7, 1), "preparing")} />);
     expect(shownOrders()).toEqual(["Order #7", "Order #6", "Order #5", "Order #4", "Order #3"]);
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(shownOrders()).toEqual(["Order #2", "Order #1"]);
@@ -59,6 +59,7 @@ describe("My orders pages", () => {
 
   test("a filter chip goes back to page 1", () => {
     render(<OrdersBrowser orders={[...entries(range(12, 7)), ...entries(range(6, 1), "cancelled")]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: /^Cancelled/ }));
     expect(shownOrders()).toEqual(["Order #6", "Order #5", "Order #4", "Order #3", "Order #2"]);

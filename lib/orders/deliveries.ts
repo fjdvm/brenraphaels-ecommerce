@@ -2,10 +2,13 @@ import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import { orderLines, orders } from "../db/schema";
+import type { OrderFilter } from "./order-view";
 
 /** Statuses an Order with a courier booking passes through: on the way, then delivered, then received by the Customer. */
 export const DELIVERY_STATUSES = ["dispatched", "delivered", "received"] as const;
-export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+/** The Delivery list also shows a booked Order that was cancelled, under Cancelled; Track Order never opens one. */
+const LISTED_STATUSES = [...DELIVERY_STATUSES, "cancelled"] as const;
+export type DeliveryStatus = (typeof LISTED_STATUSES)[number];
 
 /** One of the Customer's Delivery Orders that has the courier's booking share link. Rider details are never part of it. */
 export type Delivery = {
@@ -21,13 +24,19 @@ export type Delivery = {
 /** True once the rider has handed the Order over: the Customer goes to the Order instead of the map. */
 export const isDelivered = (delivery: Pick<Delivery, "status">) => delivery.status !== "dispatched";
 
+/** The Delivery page's status chip for a card: on the way is Ongoing, delivered or received is Completed. */
+export function deliveryFilterOf(delivery: Pick<Delivery, "status">): OrderFilter {
+  if (delivery.status === "cancelled") return "cancelled";
+  return delivery.status === "dispatched" ? "ongoing" : "completed";
+}
+
 /** Where Go to order leads: the My orders card for this Order, opened. */
 export const orderHref = (id: number) => `/profile/orders?order=${id}`;
 export const trackHref = (id: number) => `/profile/delivery/${id}`;
 
 /** The Customer's Orders shown in the Delivery tab: only their own, only with a share link, newest first. */
 export function createDeliveryReader<TQueryResult extends PgQueryResultHKT, TSchema extends Record<string, unknown>>(db: PgDatabase<TQueryResult, TSchema>) {
-  async function read(customerId: string, orderId?: number): Promise<Delivery[]> {
+  async function read(customerId: string, statuses: readonly DeliveryStatus[], orderId?: number): Promise<Delivery[]> {
     const rows = await db
       .select({ id: orders.id, status: orders.status, courier: orders.courier, trackingUrl: orders.courierTrackingUrl, deliveredAt: orders.deliveredAt })
       .from(orders)
@@ -35,7 +44,7 @@ export function createDeliveryReader<TQueryResult extends PgQueryResultHKT, TSch
         eq(orders.customerId, customerId),
         isNotNull(orders.courier),
         isNotNull(orders.courierTrackingUrl),
-        inArray(orders.status, [...DELIVERY_STATUSES]),
+        inArray(orders.status, [...statuses]),
         ...(orderId === undefined ? [] : [eq(orders.id, orderId)]),
       ))
       .orderBy(desc(orders.createdAt), desc(orders.id));
@@ -56,9 +65,9 @@ export function createDeliveryReader<TQueryResult extends PgQueryResultHKT, TSch
   }
 
   return {
-    listForCustomer: (customerId: string) => read(customerId),
+    listForCustomer: (customerId: string) => read(customerId, LISTED_STATUSES),
     /** Null unless the Order is the Customer's own and has a share link. */
-    getForCustomer: async (customerId: string, orderId: number) => (await read(customerId, orderId))[0] ?? null,
+    getForCustomer: async (customerId: string, orderId: number) => (await read(customerId, DELIVERY_STATUSES, orderId))[0] ?? null,
   };
 }
 

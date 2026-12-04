@@ -55,7 +55,7 @@ const offer = (patch: Partial<ReturnOffer> = {}): ReturnOffer => ({
   deliveredAtMs: now - 60 * 60_000, windowExtended: false, paymentMethod: "gcash", lines: [line(1), line(2), line(3, false)], requested: null, declined: null, savedRefundDestination: null, refundable: true, ...patch,
 });
 const renderOrder = (returnOffer: ReturnOffer | null, returnInProgress = false) =>
-  render(<OrdersBrowser orders={[{ order, feedback: null, returnInProgress, returnOffer }]} />);
+  render(<OrdersBrowser focusOrderId={7} orders={[{ order, feedback: null, returnInProgress, returnOffer }]} />);
 
 const photo = new File(["x"], "defect.png", { type: "image/png" });
 const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));

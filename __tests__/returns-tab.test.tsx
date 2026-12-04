@@ -54,12 +54,12 @@ const orders = [2, 1].map((id) => ({ order: order(id), feedback: null, returnInP
 const openReturnsTab = () => fireEvent.click(screen.getByRole("button", { name: /^Returns/ }));
 
 describe("Returns tab", () => {
-  test("sits after Cancelled and counts Returns the Customer did not cancel", () => {
+  test("sits last, after All, and counts Returns the Customer did not cancel", () => {
     const returns = [aReturn(3, 2), aReturn(2, 1, { status: "cancelled" }), aReturn(1, 1, { status: "declined" })];
     render(<OrdersBrowser orders={orders} returns={returns} />);
 
     const labels = screen.getAllByRole("button", { pressed: false }).map((button) => button.textContent);
-    expect(labels.findIndex((label) => label?.startsWith("Returns"))).toBe(labels.findIndex((label) => label?.startsWith("Cancelled")) + 1);
+    expect(labels.findIndex((label) => label?.startsWith("Returns"))).toBe(labels.findIndex((label) => label?.startsWith("All")) + 1);
     expect(screen.getByRole("button", { name: /^Returns\s*2$/ })).toBeTruthy();
   });
 
@@ -142,6 +142,7 @@ describe("Returns tab", () => {
 describe("Order Return badge", () => {
   test("links an Order card to its Return and opens the Returns tab", () => {
     render(<OrdersBrowser orders={orders} returns={[aReturn(3, 2)]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
 
     const badge = screen.getByRole("link", { name: /RMA-3/ });
     expect(badge.getAttribute("href")).toBe("#return-3");
@@ -152,6 +153,7 @@ describe("Order Return badge", () => {
 
   test("shows no badge on an Order without a Return", () => {
     render(<OrdersBrowser orders={orders} returns={[aReturn(3, 2)]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
 
     expect(screen.getAllByRole("link", { name: /RMA-/ })).toHaveLength(1);
   });
