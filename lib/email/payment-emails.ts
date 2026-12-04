@@ -28,11 +28,9 @@ export function renderPaymentVerifiedEmail(order: Order, orderUrl: string) {
 /** The receipt rows, shared by the email and the receipt page so both always show the same figures. */
 export function receiptRows(order: Order) {
   const items = order.lines.map((line) => ({ label: `${line.productName} — ${line.sizeLabel} × ${line.quantity}`, value: formatPeso(line.priceInCentavos * line.quantity) }));
-  const discount = order.approvedDiscountInCentavos ?? 0;
   const fee = order.deliveryFeeInCentavos ?? 0;
   const totals = [
     { label: "Subtotal", value: formatPeso(order.subtotalInCentavos) },
-    ...(discount > 0 ? [{ label: "Senior/PWD discount", value: `−${formatPeso(discount)}` }] : []),
     { label: "Delivery fee", value: fee === 0 && order.freeDelivery ? "Free" : formatPeso(fee) },
     { label: "Total paid", value: formatPeso(order.onlinePayment?.amountInCentavos ?? orderAmountPaidInCentavos(order)), strong: true },
   ];

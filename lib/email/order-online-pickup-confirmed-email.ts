@@ -8,7 +8,6 @@ import { deadlineNotice, pickupBlock, totalPayableAtPickup, viewOrderUrl } from 
 
 /** Builds the subject, HTML and plain text of the Online payment + Pickup confirmation, so tests can render it without sending. */
 export function renderOnlinePickupConfirmedEmail(order: Order, orderUrl: string, instructions: PickupInstructions | null = null) {
-  const discount = order.approvedDiscountInCentavos ?? 0;
   const total = totalPayableAtPickup(order);
   const deadline = deadlineNotice(order);
   const items = order.lines.map((l) => ({ name: `${l.productName} — ${l.sizeLabel} × ${l.quantity}`, amount: formatPeso(l.priceInCentavos * l.quantity) }));
@@ -23,10 +22,9 @@ export function renderOnlinePickupConfirmedEmail(order: Order, orderUrl: string,
       emailRows(items.map((i) => ({ label: i.name, value: i.amount }))),
       emailRows([
         { label: "Subtotal", value: formatPeso(order.subtotalInCentavos) },
-        ...(discount > 0 ? [{ label: "Senior/PWD discount", value: `-${formatPeso(discount)}` }] : []),
         { label: "Total amount to pay", value: formatPeso(total), strong: true },
       ]),
-      pickupBlock(instructions, order),
+      pickupBlock(instructions),
       deadline?.html ?? "",
     ].join("\n"),
     button: { label: "Pay for Your Order", href: orderUrl },
@@ -40,10 +38,9 @@ export function renderOnlinePickupConfirmedEmail(order: Order, orderUrl: string,
     ...items.map((i) => `${i.name}: ${i.amount}`),
     "",
     `Subtotal: ${formatPeso(order.subtotalInCentavos)}`,
-    ...(discount > 0 ? [`Senior/PWD discount: -${formatPeso(discount)}`] : []),
     `Total amount to pay: ${formatPeso(total)}`,
     "",
-    ...pickupInstructionLines(instructions, order),
+    ...pickupInstructionLines(instructions),
     ...(deadline ? ["", deadline.text] : []),
     "",
     `Pay for Your Order: ${orderUrl}`,

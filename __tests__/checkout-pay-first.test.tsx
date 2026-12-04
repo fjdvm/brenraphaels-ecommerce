@@ -60,12 +60,6 @@ describe("checkout pays first online", () => {
     expect(submit().disabled).toBe(false);
   });
 
-  test("an ID still being checked is told the Order is charged full price", () => {
-    view({ seniorPwdPending: true });
-    chooseGcash();
-    expect(screen.getByTestId("senior-pwd-pending-note").textContent).toMatch(/full price/);
-  });
-
   test("confirming goes straight to Xendit's page", async () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });

@@ -151,7 +151,6 @@ export function TrackOrder({ delivery }: { delivery: CustomerDelivery }) {
             <dl className="mt-3 flex flex-col gap-1 border-t border-line pt-3 text-sm">
               <div className="flex justify-between"><dt className="text-muted">Subtotal</dt><dd>{formatPeso(delivery.subtotalInCentavos)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Delivery fee</dt><dd>{delivery.deliveryFeeInCentavos === null ? "—" : delivery.deliveryFeeInCentavos === 0 ? "Free" : formatPeso(delivery.deliveryFeeInCentavos)}</dd></div>
-              {delivery.discountInCentavos > 0 ? <div className="flex justify-between"><dt className="text-muted">Discount</dt><dd>−{formatPeso(delivery.discountInCentavos)}</dd></div> : null}
               {delivery.totalInCentavos !== null ? <div className="flex justify-between font-medium"><dt>Total</dt><dd>{formatPeso(delivery.totalInCentavos)}</dd></div> : null}
               <div className="flex justify-between"><dt className="text-muted">Payment</dt><dd>{delivery.paymentMethod === "cash-on-delivery" ? "Cash on Delivery" : delivery.paid ? "Paid online" : "Awaiting payment"}</dd></div>
             </dl>

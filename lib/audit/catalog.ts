@@ -6,14 +6,14 @@
 export const ecommerceActions = [
   // Kept so earlier events stay valid.
   "customer.address_changed", "order.cancelled", "order.packed", "order.stock_reserved", "order.stock_released",
-  "feedback.request_sent",
+  "feedback.request_sent", "senior_pwd.id_uploaded",
   // Account and sign-in.
   "customer.signed_up", "customer.welcome_email_sent", "customer.returned", "customer.welcome_back_email_sent",
   "customer.signed_in", "customer.sign_in_failed", "customer.signed_out",
   "customer.password_changed", "customer.password_reset_requested", "customer.password_reset_completed",
   "customer.email_verified", "customer.verification_resent", "customer.profile_completed", "customer.profile_updated",
   "customer.address_added", "customer.address_updated", "customer.address_removed", "customer.default_address_set",
-  "customer.account_deleted", "senior_pwd.id_uploaded",
+  "customer.account_deleted",
   // Orders and payment.
   "order.placed", "order.expired", "order.cancel_requested", "order.cancel_request_withdrawn",
   "order.received_confirmed", "order.feedback_submitted",

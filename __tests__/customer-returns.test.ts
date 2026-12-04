@@ -81,8 +81,8 @@ test("accepts paid GCash, delivered Pickup, and the last millisecond of the wind
   expect(await service().request("customer-1", orderId, request())).toMatchObject({ amountInCentavos: 25000 });
 });
 
-test("the refund is what was paid after discounts, spread over the lines, with no Delivery fee", async () => {
-  await db.update(orders).set({ approvedDiscountInCentavos: 5000 }).where(eq(orders.id, orderId));
+test("an older Order whose saved total took off the online Senior/PWD discount refunds only what its items paid, with no Delivery fee", async () => {
+  await db.update(orders).set({ totalInCentavos: 25000 - 5000 + 5000 }).where(eq(orders.id, orderId));
   expect(await service().request("customer-1", orderId, request())).toMatchObject({ amountInCentavos: 20000 });
 });
 

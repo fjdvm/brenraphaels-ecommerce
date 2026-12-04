@@ -13,7 +13,7 @@ import { renderOnlineDeliveryConfirmedEmail, sendOrderOnlineDeliveryConfirmedEma
 
 const base = {
   id: 9, fulfillmentMethod: "delivery", paymentMethod: "gcash", status: "confirmed",
-  subtotalInCentavos: 50000, deliveryFeeInCentavos: 8000, approvedDiscountInCentavos: 2500, totalInCentavos: 55500,
+  subtotalInCentavos: 50000, deliveryFeeInCentavos: 8000, totalInCentavos: 58000,
   deliveryAddress: { label: "Home", street: "12 Main St", barangay: "Poblacion", city: "Makati", province: "", postalCode: "1210", country: "PH" },
   lines: [{ productName: "Ube Halaya", sizeLabel: "250g", priceInCentavos: 25000, quantity: 2 }],
 };
@@ -21,16 +21,16 @@ const order = base as never;
 const url = "https://shop.test/profile/orders?order=9&action=pay";
 
 describe("Online payment + Delivery confirmation email", () => {
-  test("shows items, discount, Delivery fee, total amount to pay, address and Pay order, with no Cancel order", () => {
+  test("shows items, Delivery fee, total amount to pay, address and Pay order, with no Cancel order", () => {
     const { html, text, subject } = renderOnlineDeliveryConfirmedEmail(order, url);
     expect(subject).toBe("Order #9 confirmed");
     for (const body of [html, text]) {
       expect(body).toContain("Ube Halaya — 250g × 2");
-      expect(body).toContain("Senior/PWD discount");
+      expect(body).not.toContain("discount");
       expect(body).toContain("Delivery fee");
       expect(body).toContain("₱80");
       expect(body).toContain("Total amount to pay");
-      expect(body).toContain("₱555");
+      expect(body).toContain("₱580");
       expect(body).toContain("12 Main St, Poblacion, Makati 1210");
       expect(body).toContain("Pay order");
       expect(body).not.toContain("Cancel order");
@@ -44,7 +44,7 @@ describe("Online payment + Delivery confirmation email", () => {
   });
 
   test("shows a ₱0 Delivery fee as Free Delivery — ₱0 and omits the discount line without one", () => {
-    const free = { ...base, deliveryFeeInCentavos: 0, approvedDiscountInCentavos: 0, totalInCentavos: 50000 } as never;
+    const free = { ...base, deliveryFeeInCentavos: 0, totalInCentavos: 50000 } as never;
     const { html, text } = renderOnlineDeliveryConfirmedEmail(free, url);
     for (const body of [html, text]) {
       expect(body).toContain("Free Delivery — ₱0");

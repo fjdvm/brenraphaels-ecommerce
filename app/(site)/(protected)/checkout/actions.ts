@@ -119,7 +119,7 @@ export type PlacedOrder = {
 };
 
 /**
- * Cash on Delivery places the Order for the shop to confirm. An online method (Xendit) is pay first: the fee, discount and
+ * Cash on Delivery places the Order for the shop to confirm. An online method (Xendit) is pay first: the fee and
  * total are fixed now and the Customer goes straight to Xendit's page, with no wait for Staff.
  */
 export async function placeOrder(input: unknown): Promise<PlacedOrder> {

@@ -20,8 +20,8 @@ export class OnlinePaymentError extends Error {
 }
 
 /** What the Customer owes: the total fixed at checkout (or by Staff, for older Orders), never a figure from the browser. */
-export function amountDue(order: Pick<typeof orders.$inferSelect, "totalInCentavos" | "subtotalInCentavos" | "approvedDiscountInCentavos" | "deliveryFeeInCentavos">) {
-  return order.totalInCentavos ?? order.subtotalInCentavos - (order.approvedDiscountInCentavos ?? 0) + (order.deliveryFeeInCentavos ?? 0);
+export function amountDue(order: Pick<typeof orders.$inferSelect, "totalInCentavos" | "subtotalInCentavos" | "deliveryFeeInCentavos">) {
+  return order.totalInCentavos ?? order.subtotalInCentavos + (order.deliveryFeeInCentavos ?? 0);
 }
 
 /**

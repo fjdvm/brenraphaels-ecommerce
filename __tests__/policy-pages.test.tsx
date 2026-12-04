@@ -26,10 +26,12 @@ describe("customer policy pages follow the current workflow", () => {
   });
 
   it("names Xendit payments in the Terms and Azure hosting, not Vercel, in the Privacy Policy", () => {
-    expect(text(renderToStaticMarkup(<TermsPage />))).toContain("Xendit");
+    const terms = text(renderToStaticMarkup(<TermsPage />));
+    expect(terms).toContain("Xendit");
+    expect(terms).toContain("only for walk-in purchases at our store, not on");
     const privacy = text(renderToStaticMarkup(<PrivacyPage />));
     expect(privacy).toContain("Microsoft Azure");
     expect(privacy).not.toContain("Vercel");
-    expect(privacy).toContain("we never store your ID number");
+    expect(privacy).not.toContain("PWD ID");
   });
 });

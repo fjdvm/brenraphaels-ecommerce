@@ -27,7 +27,6 @@ export type CustomerDelivery = Delivery & {
   lines: { product: string; size: string; quantity: number; priceInCentavos: number }[];
   subtotalInCentavos: number;
   deliveryFeeInCentavos: number | null;
-  discountInCentavos: number;
   totalInCentavos: number | null;
   paymentMethod: string;
   paid: boolean;
@@ -94,7 +93,6 @@ export async function customerDeliveryDetails(
     lines: lines.map((line) => ({ product: line.productName, size: line.sizeLabel, quantity: line.quantity, priceInCentavos: line.priceInCentavos })),
     subtotalInCentavos: order.subtotalInCentavos,
     deliveryFeeInCentavos: order.deliveryFeeInCentavos,
-    discountInCentavos: (order.seniorPwdDiscountInCentavos ?? 0) + (order.approvedDiscountInCentavos ?? 0),
     totalInCentavos: order.totalInCentavos,
     paymentMethod: order.paymentMethod,
     paid: Boolean(order.paidAt),

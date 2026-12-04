@@ -49,7 +49,7 @@ describe("the Delivery list", () => {
 const details = (overrides: Partial<CustomerDelivery> = {}): CustomerDelivery => ({
   ...delivery(), courierStatus: "PICKED_UP", live: true, liveMapUrl: null,
   lines: [{ product: "Ube Jam", size: "250g", quantity: 2, priceInCentavos: 25000 }],
-  subtotalInCentavos: 50000, deliveryFeeInCentavos: 9000, discountInCentavos: 0, totalInCentavos: 59000,
+  subtotalInCentavos: 50000, deliveryFeeInCentavos: 9000, totalInCentavos: 59000,
   paymentMethod: "gcash", paid: true, address: "10 Main St, San Jose, Antipolo, Rizal",
   shop: { lat: 14.56, lng: 121.16 }, dropOff: { lat: 14.6, lng: 121.1 },
   rider: { name: "Juan Dela Cruz", phone: "09171234567", plate: "ABC 1234", photo: "https://img.lalamove.com/r.jpg", location: { lat: 14.58, lng: 121.13, updatedAt: "2026-12-01T03:00:00Z" } },

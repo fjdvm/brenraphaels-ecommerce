@@ -16,7 +16,8 @@ const statusUpdate = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("confirmed"),
     subtotalInCentavos: z.number().int().nonnegative(),
-    approvedDiscountInCentavos: z.number().int().nonnegative(),
+    /** Ignored: the online Senior/PWD discount is gone, but CREOMS builds from before its removal still send it. */
+    approvedDiscountInCentavos: z.number().int().nonnegative().optional(),
     /** Null for Pickup; ₱0 is a valid entered fee for Delivery. */
     deliveryFeeInCentavos: z.number().int().nonnegative().nullable(),
     totalInCentavos: z.number().int().nonnegative(),
@@ -63,7 +64,6 @@ export function parseInternalOrderStatusUpdate(payload: unknown) {
   if (update.status === "confirmed") return {
     status: update.status,
     subtotalInCentavos: update.subtotalInCentavos,
-    approvedDiscountInCentavos: update.approvedDiscountInCentavos,
     deliveryFeeInCentavos: update.deliveryFeeInCentavos,
     totalInCentavos: update.totalInCentavos,
     ...(update.paymentAccountId === undefined ? {} : { paymentAccountId: update.paymentAccountId }),

@@ -49,14 +49,13 @@ Required application secrets:
   `NODE_ENV` (production), `NEXT_TELEMETRY_DISABLED` (1), `HOSTNAME` (0.0.0.0),
   `PORT` (3000).
 - Storefront: `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`,
-  `UNSUBSCRIBE_SECRET`, `CREOMS_SERVICE_SECRET`, `CREOMS_URL` (CREOMS's address, https://creoms.buildwrite.me; checkout asks it which payment methods are on, and without it only Cash on Delivery is offered), `SENIOR_PWD_ID_SECRET`, `CRON_SECRET`,
+  `UNSUBSCRIBE_SECRET`, `CREOMS_SERVICE_SECRET`, `CREOMS_URL` (CREOMS's address, https://creoms.buildwrite.me; checkout asks it which payment methods are on, and without it only Cash on Delivery is offered), `CRON_SECRET`,
   `CUSTOMER_NOTIFICATION_CRON_SECRET`, `PRODUCT_IMAGE_ORIGIN`, `TURNSTILE_SECRET_KEY`.
 - Careers: `CAREERS_DATABASE_URL`, `CAREERS_NEON_AUTH_BASE_URL`,
   `CAREERS_NEON_AUTH_COOKIE_SECRET`.
 - Email: `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY`,
   `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`.
 - Order assistant (optional): `ASSISTANT_GROQ_API_KEY`, `ASSISTANT_GEMINI_API_KEY`, and optionally `ASSISTANT_GROQ_MODEL`, `ASSISTANT_GEMINI_MODEL`.
-- Senior/PWD ID reader (optional): `ID_READER_GEMINI_API_KEY` and `ID_READER_GEMINI_MODEL`; unset, it uses the `ASSISTANT_GEMINI_*` pair, and with neither the browser reads the photo itself.
 - Existing Cloudflare integration: `GATEWAY_URL`, `GATEWAY_CALLER_KEY`,
   `API_GATEWAY_URL`, `API_GATEWAY_CALLER_KEY`.
 

@@ -179,64 +179,11 @@ export const cartMerges = pgTable("cart_merges", {
     .notNull(),
 });
 
-/**
- * A Customer's Senior Citizen or PWD ID check. The ID number is never stored: only `idHash`, an HMAC of it under
- * a server secret, so the same number cannot verify a second account. The photo is deleted right after review.
- */
-export const seniorPwdVerifications = pgTable("senior_pwd_verifications", {
-  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-  customerId: text("customer_id").notNull().references(() => customers.id, { onDelete: "restrict" }),
-  idType: text("id_type").notNull(),
-  status: text("status").notNull().default("pending"),
-  idHash: text("id_hash").notNull(),
-  /** Private File id of the ID photo (front); cleared once reviewed or after 7 days. */
-  photoFileId: text("photo_file_id"),
-  /** Private File id of the back of the ID, when the number is there. */
-  photoBackFileId: text("photo_back_file_id"),
-  submittedAt: timestamp("submitted_at", { withTimezone: true }).defaultNow().notNull(),
-  decidedAt: timestamp("decided_at", { withTimezone: true }),
-  /** Opaque br-auth-service Staff id and name snapshot; never a foreign key. */
-  decidedById: text("decided_by_id"),
-  decidedByName: text("decided_by_name"),
-  declineReason: text("decline_reason"),
-  /** The ID's expiry date; the discount stops on it. */
-  expiresOn: date("expires_on"),
-  /**
-   * The other account's verification that carries the same ID number, when there is one. A number in use (pending or
-   * approved) is refused outright, so this is set only for a number last seen declined, revoked or expired, or if a
-   * clash ever got past the check. CREOMS cannot read `idHash`, so this is how Staff learn the number was used before.
-   */
-  sameIdAsVerificationId: integer("same_id_as_verification_id"),
-  /**
-   * How the number the browser read off the photo compared with the number the Customer sent: "matched", "differs" or
-   * "unread". Neither number is kept; CREOMS flags "differs" for Staff.
-   */
-  idNumberRead: text("id_number_read"),
-  /**
-   * The date the Customer said the ID is valid until (the browser's reading, confirmed or corrected by them); null when
-   * the ID shows none. Only a suggestion for Staff: `expiresOn` is the date Staff confirm, and the only one the discount follows.
-   */
-  expiryDeclared: date("expiry_declared"),
-  /** The account's full name when the ID was approved, kept beside the hash. */
-  verifiedName: text("verified_name"),
-}, (table) => [
-  index("senior_pwd_verifications_customer").on(table.customerId),
-  index("senior_pwd_verifications_hash").on(table.idHash),
-  check("senior_pwd_verifications_id_number_read", sql`${table.idNumberRead} in ('matched', 'differs', 'unread')`),
-]);
-
 export const orders = pgTable("orders", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   customerId: text("customer_id")
     .notNull()
     .references(() => customers.id, { onDelete: "restrict" }),
-  /** The approved ID check this Order's discount comes from. */
-  seniorPwdVerificationId: integer("senior_pwd_verification_id").references(() => seniorPwdVerifications.id, { onDelete: "restrict" }),
-  /** The CREOMS rule's discount on one unit of the Order's priciest item, in centavos; counts only while the verification is approved. */
-  seniorPwdDiscountInCentavos: integer("senior_pwd_discount_in_centavos"),
-  /** The most one ID could get per period under the rule this Order was placed with; null on Orders placed before the rule was configurable (₱125 per week). */
-  seniorPwdLimitInCentavos: integer("senior_pwd_limit_in_centavos"),
-  seniorPwdLimitPer: text("senior_pwd_limit_per"),
   fulfillmentMethod: text("fulfillment_method").notNull(),
   paymentMethod: text("payment_method").notNull(),
   status: text("status").notNull(),
@@ -251,17 +198,12 @@ export const orders = pgTable("orders", {
   freeDelivery: boolean("free_delivery").default(false).notNull(),
   freeDeliveryThresholdInCentavos: integer("free_delivery_threshold_in_centavos"),
   /** The final amounts Staff confirmed, saved once at confirmation and never recalculated. Empty on Orders not yet confirmed by Staff. */
-  approvedDiscountInCentavos: integer("approved_discount_in_centavos"),
   totalInCentavos: integer("total_in_centavos"),
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   /** Why the Order was cancelled before preparing: the Customer's reason, or the reason Staff gave when they rejected it. Null otherwise. */
   cancelReason: text("cancel_reason"),
   /** When an unpaid Online payment Order is cancelled; saved with `confirmedAt` in the same write and never moved by email delay, failure, retry or Resend. Null on Orders confirmed before this existed (24 hours after `confirmedAt`). */
   paymentDeadlineAt: timestamp("payment_deadline_at", { withTimezone: true }),
-  /** How much of the ID's limit for the period other Orders had used when this one was confirmed, in centavos. */
-  seniorPwdAllowanceUsedInCentavos: integer("senior_pwd_allowance_used_in_centavos"),
-  /** Why the Senior/PWD discount was reduced at confirmation; null when it was not. */
-  seniorPwdReductionReason: text("senior_pwd_reduction_reason"),
   // GCash Payment proof: a reference number and optional screenshot the Customer
   // submits once the Order is confirmed. This app stores it but never verifies
   // it or marks the Order paid itself — that happens via the internal API.

@@ -16,7 +16,7 @@ export async function sendOrderPlacedEmail(recipient: string, order: Order) {
     `${line.productName} — ${line.sizeLabel} × ${line.quantity}: ${formatPeso(line.priceInCentavos * line.quantity)}`
   ));
 
-  const pickup = order.fulfillmentMethod === "pickup" ? pickupInstructionLines(await loadPickupInstructions(), order) : [];
+  const pickup = order.fulfillmentMethod === "pickup" ? pickupInstructionLines(await loadPickupInstructions()) : [];
 
   const delivery = order.fulfillmentMethod === "delivery";
   const status = delivery
@@ -74,12 +74,10 @@ async function sendCompletePaymentEmail(recipient: string, order: Order) {
   const deadline = formatPlacedAt(paymentDeadline(order));
   const orderUrl = `${requiredEnvironment("NEXT_PUBLIC_SITE_URL")}/checkout/placed/${order.id}`;
   const line = `Your Order is saved. Pay ${total} on Xendit's secure page by ${deadline} and it goes straight to the shop. We'll email your receipt once it's paid.`;
-  const discount = order.approvedDiscountInCentavos ?? 0;
   const fee = order.deliveryFeeInCentavos ?? 0;
   const items = order.lines.map((item) => ({ label: `${item.productName} — ${item.sizeLabel} × ${item.quantity}`, value: formatPeso(item.priceInCentavos * item.quantity) }));
   const totals = [
     { label: "Subtotal", value: formatPeso(order.subtotalInCentavos) },
-    ...(discount > 0 ? [{ label: "Senior/PWD discount", value: `−${formatPeso(discount)}` }] : []),
     { label: "Delivery fee", value: fee === 0 && order.freeDelivery ? "Free" : formatPeso(fee) },
     { label: "Total to pay", value: total, strong: true },
   ];

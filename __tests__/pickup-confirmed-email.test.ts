@@ -15,26 +15,25 @@ import { EMAIL_TOKENS } from "@/lib/email/layout";
 const instructions = { address: "12 Main St, Makati", hours: "Mon-Sat 9am-5pm", note: "Ring the bell." };
 const order = {
   id: 7, fulfillmentMethod: "pickup", paymentMethod: "cash-on-delivery", status: "confirmed",
-  subtotalInCentavos: 50000, deliveryFeeInCentavos: null, approvedDiscountInCentavos: 2500, totalInCentavos: 47500,
+  subtotalInCentavos: 50000, deliveryFeeInCentavos: null, totalInCentavos: 50000,
   lines: [{ productName: "Ube Halaya", sizeLabel: "250g", priceInCentavos: 25000, quantity: 2 }],
 } as never;
-const noDiscount = { ...(order as object), approvedDiscountInCentavos: 0, totalInCentavos: 50000 } as never;
+const noDiscount = { ...(order as object), totalInCentavos: 50000 } as never;
 const url = "https://shop.test/profile/orders?order=7";
 
 describe("COD + Pickup confirmation email", () => {
-  test("shows items, discount, total payable upon pickup, instructions and View Order", () => {
+  test("shows items, total payable upon pickup, instructions and View Order", () => {
     const { html, text, subject } = renderPickupConfirmedEmail(order, instructions, url);
     expect(subject).toBe("Order #7 confirmed");
     for (const body of [html, text]) {
       expect(body).toContain("Ube Halaya — 250g × 2");
       expect(body).toContain("₱500");
-      expect(body).toContain("Senior/PWD discount");
-      expect(body).toContain("₱25");
+      expect(body).not.toContain("discount");
       expect(body).toContain("Total payable upon pickup");
-      expect(body).toContain("₱475");
+      expect(body).toContain("₱500");
       expect(body).toContain("12 Main St, Makati");
       expect(body).toContain("Mon-Sat 9am-5pm");
-      expect(body).toContain("original Senior Citizen or PWD ID");
+      expect(body).not.toContain("Senior Citizen or PWD ID");
       expect(body).toContain(url);
     }
     expect(html).toContain(`href="${url}"`);
@@ -50,9 +49,8 @@ describe("COD + Pickup confirmation email", () => {
     expect(html).toMatch(/src="https:\/\/[^"]+\/images\/email\/logo\.png"/);
   });
 
-  test("leaves out the discount line and ID reminder without a discount, and escapes the note", () => {
+  test("escapes the note", () => {
     const { html, text } = renderPickupConfirmedEmail(noDiscount, { ...instructions, note: "<b>Hi</b>" }, url);
-    expect(html).not.toContain("Senior/PWD discount");
     expect(text).not.toContain("original");
     expect(html).toContain("&lt;b&gt;Hi&lt;/b&gt;");
     expect(html).not.toContain("<b>Hi</b>");
@@ -64,8 +62,8 @@ describe("COD + Pickup confirmation email", () => {
     expect(html).not.toContain("Pickup instructions");
   });
 
-  test("total falls back to subtotal less discount before one is saved", () => {
-    expect(totalPayableAtPickup({ ...(order as object), totalInCentavos: null } as never)).toBe(47500);
+  test("total falls back to the subtotal before one is saved", () => {
+    expect(totalPayableAtPickup({ ...(order as object), totalInCentavos: null } as never)).toBe(50000);
   });
 
   test("sends HTML, text and the logo, linking the Customer's own Order", async () => {

@@ -89,11 +89,14 @@ export function createCustomerReturns<TQueryResult extends PgQueryResultHKT, TSc
       const { lines, selected } = await selectedLines(tx, orderId, parsed.orderLineIds);
       const destination = refundDestinationFor(order, parsed);
       const [customer] = await tx.select({ name: customers.fullName }).from(customers).where(eq(customers.id, customerId));
-      // The refund is what was paid for the approved whole line items after discounts (#611): the Order's discount is spread over all
+      // The refund is what was paid for the approved whole line items (#611): what was paid for the items is spread over all
       // its lines once, in stable id order, so disjoint Returns cannot each claim the same cap. The Delivery fee is never part of it;
-      // a Manager may add it at refund time. No channel fee is deducted.
+      // a Manager may add it at refund time. No channel fee is deducted. Older Orders that got the online Senior/PWD discount
+      // saved a total below subtotal plus fee, so the saved total still caps what their items paid.
       const total = lines.reduce((sum, line) => sum + BigInt(line.quantity) * BigInt(line.priceInCentavos), BigInt(0));
-      const net = BigInt(Math.max(0, order.subtotalInCentavos - (order.approvedDiscountInCentavos ?? 0)));
+      const itemsPaid = order.totalInCentavos === null ? order.subtotalInCentavos
+        : Math.min(order.subtotalInCentavos, order.totalInCentavos - (order.deliveryFeeInCentavos ?? 0));
+      const net = BigInt(Math.max(0, itemsPaid));
       const paid = net < total ? net : total;
       let cumulative = BigInt(0);
       let amountInCentavos = 0;

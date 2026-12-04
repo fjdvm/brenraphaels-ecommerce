@@ -64,18 +64,8 @@ export const faqGroups: FaqGroup[] = [
         question: "Do you accept Senior Citizen and PWD discounts?",
         answer: {
           paragraphs: [
-            "Yes, we offer a 5% discount for Senior Citizens and PWD customers as a goodwill gesture. However, our products (Ube Jam and Ube Halaya) are not included under Basic Necessities and Prime Commodities (BNPC) based on the Price Act (Republic Act No. 7581) and DTI guidelines.",
-            "Our discount policy is as follows:"
-          ],
-          bullets: [
-            "5% discount per item",
-            "1 item per valid ID",
-            "For personal consumption only",
-            "Add your Senior Citizen or PWD ID when you sign up, or later in Account settings",
-            "Once our team verifies your ID, the discount is applied automatically at checkout"
-          ],
-          after: [
-            "This policy is aligned with the Expanded Senior Citizens Act of 2010 (Republic Act No. 9994), which ensures that discounts are intended for the exclusive use and benefit of the customer and not for bulk purchase or resale."
+            "Yes, but only for walk-in purchases at our store. Senior Citizen and PWD discounts are not available on online orders.",
+            "To get the discount, buy in person and show your original Senior Citizen or PWD ID at the counter. Our products (Ube Jam and Ube Halaya) are not included under Basic Necessities and Prime Commodities (BNPC) based on the Price Act (Republic Act No. 7581) and DTI guidelines, so the discount is a goodwill gesture for personal consumption only."
           ]
         }
       },

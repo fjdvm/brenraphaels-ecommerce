@@ -14,9 +14,7 @@ import {
   AuthHeading,
   authLinkClass,
 } from "@/components/features/auth/auth-card";
-import { SeniorPwdFields } from "@/components/features/auth/senior-pwd-fields";
 import { showErrorToast } from "@/components/shared/storefront-toast";
-import { checkSeniorPwdIdNumber } from "@/lib/senior-pwd/check-id-action";
 import { Button } from "@/components/ui/button";
 import {
   DeliveryFields,
@@ -62,13 +60,10 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [email, setEmail] = useState<string>();
-  const [notice, setNotice] = useState<string>();
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string>();
   const [pending, startTransition] = useTrackedTransition();
-  const [checkingId, startIdCheck] = useTrackedTransition();
   const lastStep = signUpSteps.length - 1;
-  const seniorPwdStep = signUpSteps.findIndex((candidate) => candidate.fields.includes("idNumber"));
 
   function goToStep(next: number) {
     setStep(next);
@@ -99,19 +94,6 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
     if (Object.keys(stepErrors).length > 0) {
       return;
     }
-    if (step === seniorPwdStep && formData.get("seniorPwd") === "yes") {
-      // An ID already used by another account stops sign-up here, before any login is made.
-      startIdCheck(async () => {
-        const check = await checkSeniorPwdIdNumber(String(formData.get("idNumber") ?? ""));
-        if (!check.ok) {
-          showErrorToast(check.message);
-          if (check.field) setErrors({ [check.field]: [check.message] });
-          return;
-        }
-        goToStep(step + 1);
-      });
-      return;
-    }
     if (step < lastStep) {
       goToStep(step + 1);
       return;
@@ -125,7 +107,6 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
         return;
       }
       if (outcome.email) {
-        setNotice(outcome.notice);
         setEmail(outcome.email);
         return;
       }
@@ -149,7 +130,6 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
           We&apos;ve sent a confirmation link to <strong>{email}</strong>.
           Please use it to verify your email before signing in.
         </AuthHeading>
-        {notice ? <p className="text-sm text-body" role="status">{notice}</p> : null}
         <Button asChild variant="pill" size="pill-lg" className="w-full">
           <Link href="/signin">Go to sign in</Link>
         </Button>
@@ -214,10 +194,6 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
         </div>
 
         <div data-step="2" hidden={step !== 2} className="flex flex-col gap-[22px]">
-          <SeniorPwdFields errors={errors} />
-        </div>
-
-        <div data-step="3" hidden={step !== 3} className="flex flex-col gap-[22px]">
           <PreferenceFields errors={errors} />
         </div>
 
@@ -231,7 +207,7 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
               type="button"
               variant="pill-outline"
               size="pill-lg"
-              disabled={pending || checkingId}
+              disabled={pending}
               onClick={() => {
                 setErrors({});
                 goToStep(step - 1);
@@ -240,9 +216,9 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
               Back
             </Button>
           ) : null}
-          <Button variant="pill" size="pill-lg" className="flex-1" disabled={pending || checkingId} type="submit">
-            {checkingId ? "Checking your ID…" : step < lastStep ? "Continue" : pending ? "Creating your login…" : "Sign up"}
-            {pending || checkingId ? null : <ArrowRight aria-hidden className="size-5" />}
+          <Button variant="pill" size="pill-lg" className="flex-1" disabled={pending} type="submit">
+            {step < lastStep ? "Continue" : pending ? "Creating your login…" : "Sign up"}
+            {pending ? null : <ArrowRight aria-hidden className="size-5" />}
           </Button>
         </div>
       </form>

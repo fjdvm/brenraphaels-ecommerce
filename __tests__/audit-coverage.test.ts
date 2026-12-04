@@ -33,8 +33,6 @@ const exempt: Record<string, string> = {
   "app/api/webhooks/careers-neon-auth/route.ts#POST": "careers: HRMS owns the Careers pages and their trail",
   "app/api/webhooks/hr-ats/route.ts#POST": "careers: HRMS owns the Careers pages and their trail",
   "app/(site)/(protected)/checkout/actions.ts#quoteCheckoutDelivery": "read-only: a delivery fee quote; nothing is saved",
-  "lib/senior-pwd/check-id-action.ts#checkSeniorPwdIdNumber": "read-only: checks whether an ID number is free",
-  "lib/senior-pwd/read-id-photo-action.ts#readSeniorPwdIdPhoto": "read-only: reads a chosen ID photo to fill the form; nothing is saved",
   "app/(site)/(protected)/profile/notifications/actions.ts#notificationsLiveUrl": "read-only: returns a socket URL",
   "app/(site)/(protected)/profile/orders/actions.ts#ordersLiveUrl": "read-only: returns a socket URL",
   "app/(site)/(protected)/support/actions.ts#ticketLiveUrl": "read-only: returns a socket URL",
@@ -55,7 +53,6 @@ const exempt: Record<string, string> = {
   "app/api/internal/price-sync/route.ts#POST": "creoms: CREOMS records product_price.changed",
   "app/api/internal/returns/[id]/refund-destination/route.ts#POST": "creoms: CREOMS records return.refund_destination_changed",
   "app/api/internal/returns/[id]/status/route.ts#POST": "creoms: CREOMS records the Return decision (return.*)",
-  "app/api/internal/senior-pwd/[id]/[action]/route.ts#POST": "creoms: CREOMS records pwd.approved, pwd.declined and pwd.revoked",
 };
 
 const units = writeUnits();

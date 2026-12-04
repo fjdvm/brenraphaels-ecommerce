@@ -1,4 +1,4 @@
-/** Cash on Delivery is only for Orders whose items, after discounts, come to ₱1,000 or less. The delivery fee is not counted: it is often still pending at placement. */
+/** Cash on Delivery is only for Orders whose items come to ₱1,000 or less. The delivery fee is not counted: it is often still pending at placement. */
 export const COD_LIMIT_IN_CENTAVOS = 100000;
 
 const limitLabel = "₱1,000";
@@ -12,7 +12,7 @@ export const COD_LIMIT_HINT = `For orders ${limitLabel} and below.`;
 /** Why an Order over the limit cannot be Cash on Delivery. */
 export const COD_OVER_LIMIT_MESSAGE = `Cash on Delivery is only for orders ${limitLabel} and below. Please pay online.`;
 
-/** Amounts are centavos, after discounts and without the delivery fee. A subtotal equal to the limit is allowed. */
-export function codAllowed(subtotalAfterDiscountsInCentavos: number): boolean {
-  return subtotalAfterDiscountsInCentavos <= COD_LIMIT_IN_CENTAVOS;
+/** Amounts are centavos, without the delivery fee. A subtotal equal to the limit is allowed. */
+export function codAllowed(subtotalInCentavos: number): boolean {
+  return subtotalInCentavos <= COD_LIMIT_IN_CENTAVOS;
 }

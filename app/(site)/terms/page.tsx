@@ -20,8 +20,7 @@ export default function TermsPage() {
         <h2 className="font-serif text-2xl text-primary">2. Your Account</h2>
         <p>
           You need an account to place an order. Keep your details accurate
-          and your password private. A Senior Citizen or PWD discount is for
-          the ID holder&apos;s personal use, not for bulk purchase or resale.
+          and your password private.
         </p>
       </section>
       <section>
@@ -41,8 +40,9 @@ export default function TermsPage() {
         </h2>
         <p>
           Prices may change without notice, but your total, including the
-          delivery fee and any verified Senior Citizen or PWD discount, is
-          fixed when you check out. We accept Cash on Delivery, and GCash,
+          delivery fee, is fixed when you check out. Senior Citizen and PWD
+          discounts are given only for walk-in purchases at our store, not on
+          online orders. We accept Cash on Delivery, and GCash,
           Maya and online bank transfer paid on the secure page of our payment
           provider, Xendit. We never ask you to send a payment screenshot.
         </p>

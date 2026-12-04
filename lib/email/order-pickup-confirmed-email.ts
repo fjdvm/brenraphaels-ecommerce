@@ -1,6 +1,6 @@
 import { formatPeso } from "../catalog/currency";
 import type { Order } from "../orders/orders";
-import { loadPickupInstructions, pickupInstructionLines, type PickupInstructions, pickupReminder } from "../pickup/instructions";
+import { loadPickupInstructions, pickupInstructionLines, type PickupInstructions } from "../pickup/instructions";
 import { formatPlacedAt, paymentDeadline } from "../orders/order-view";
 import { createBrevoTransport, requiredEnvironment } from "./brevo-transport";
 import { stableMessageId } from "./stable-message-id";
@@ -21,9 +21,9 @@ export function viewOrderUrl(orderId: number) {
   return `${requiredEnvironment("NEXT_PUBLIC_SITE_URL")}/profile/orders?order=${orderId}`;
 }
 
-/** The amount to pay at the counter: the confirmed total, or the subtotal less the approved discount before it is saved. */
+/** The amount to pay at the counter: the confirmed total, or the subtotal before it is saved. */
 export function totalPayableAtPickup(order: Order) {
-  return order.totalInCentavos ?? order.subtotalInCentavos - (order.approvedDiscountInCentavos ?? 0);
+  return order.totalInCentavos ?? order.subtotalInCentavos;
 }
 
 /** The Delivery fee line: "Free Delivery — ₱0" when it is nothing, otherwise the amount. */
@@ -43,19 +43,16 @@ export function deadlineNotice(order: Pick<Order, "createdAt">) {
   return { text: `Pay by ${deadline}, or the order will be cancelled.`, html: `<p style="margin:16px 0 0;font-family:${t.sans};font-size:14px;line-height:21px;color:${t.body};"><span style="font-weight:500;color:${t.ink};">Pay by ${escapeHtml(deadline)}</span>, or the order will be cancelled.</p>` };
 }
 
-export function pickupBlock(instructions: PickupInstructions | null, order: Order) {
-  const reminder = pickupReminder(order);
-  if (!instructions && !reminder) return "";
+export function pickupBlock(instructions: PickupInstructions | null) {
+  if (!instructions) return "";
   const line = (label: string, value: string) => `${emailStrong(label)} ${escapeHtml(value)}`;
   return emailPanel("Pickup instructions", [
-    ...(instructions ? [line("Address:", instructions.address), line("Hours:", instructions.hours), ...(instructions.note ? [line("Note:", instructions.note)] : [])] : []),
-    ...(reminder ? [line("Please bring:", reminder)] : []),
+    line("Address:", instructions.address), line("Hours:", instructions.hours), ...(instructions.note ? [line("Note:", instructions.note)] : []),
   ]);
 }
 
 /** Builds the subject, HTML and plain text of the COD + Pickup confirmation, so tests can render it without sending. */
 export function renderPickupConfirmedEmail(order: Order, instructions: PickupInstructions | null, orderUrl: string) {
-  const discount = order.approvedDiscountInCentavos ?? 0;
   const total = totalPayableAtPickup(order);
   const items = order.lines.map((l) => ({ name: `${l.productName} — ${l.sizeLabel} × ${l.quantity}`, amount: formatPeso(l.priceInCentavos * l.quantity) }));
 
@@ -69,10 +66,9 @@ export function renderPickupConfirmedEmail(order: Order, instructions: PickupIns
       emailRows(items.map((i) => ({ label: i.name, value: i.amount }))),
       emailRows([
         { label: "Subtotal", value: formatPeso(order.subtotalInCentavos) },
-        ...(discount > 0 ? [{ label: "Senior/PWD discount", value: `-${formatPeso(discount)}` }] : []),
         { label: "Total payable upon pickup", value: formatPeso(total), strong: true },
       ]),
-      pickupBlock(instructions, order),
+      pickupBlock(instructions),
     ].join("\n"),
     button: { label: "View Order", href: orderUrl },
   });
@@ -85,10 +81,9 @@ export function renderPickupConfirmedEmail(order: Order, instructions: PickupIns
     ...items.map((i) => `${i.name}: ${i.amount}`),
     "",
     `Subtotal: ${formatPeso(order.subtotalInCentavos)}`,
-    ...(discount > 0 ? [`Senior/PWD discount: -${formatPeso(discount)}`] : []),
     `Total payable upon pickup: ${formatPeso(total)}`,
     "",
-    ...pickupInstructionLines(instructions, order),
+    ...pickupInstructionLines(instructions),
     "",
     `View Order: ${orderUrl}`,
   ].join("\n");

@@ -63,8 +63,6 @@ export function CheckoutView({
   cart,
   sizeIds,
   addresses,
-  seniorPwdDiscount = null,
-  seniorPwdPending = false,
   freeDeliveryThresholdInCentavos = null,
   availability = ALL_PAYMENT_METHODS_AVAILABLE,
   liveQuotes = false,
@@ -75,13 +73,6 @@ export function CheckoutView({
   sizeIds?: number[];
   addresses: CustomerAddress[];
   /** Where each prepaid method is paid, as the shop set it. */
-  /**
-   * The Senior/PWD discount a Customer with an approved ID gets automatically, as the CREOMS rule prices it on this Cart:
-   * `label` is the rule ("5% off"), `discountInCentavos` is what it takes off one unit of the priciest item.
-   */
-  seniorPwdDiscount?: { label: string; discountInCentavos: number } | null;
-  /** The Customer's Senior/PWD ID is still waiting for a Manager: no discount yet, so an online Order is charged full price. */
-  seniorPwdPending?: boolean;
   /** The shop's current Free delivery threshold; null when it could not be read, so no promise is made. */
   freeDeliveryThresholdInCentavos?: number | null;
   /** Which payment methods the shop has on right now; an off method cannot be chosen. */
@@ -98,9 +89,8 @@ export function CheckoutView({
   // Delivery is automatic: the Customer is not asked how to get the Order.
   const fulfillmentMethod = "delivery" as const;
   const [chosenPayment, setPaymentMethod] = useState<PaymentMethod>("cash-on-delivery");
-  const discount = seniorPwdDiscount?.discountInCentavos ?? 0;
-  // Cash on Delivery is only for items, after discounts, of ₱1,000 or less; the server judges the same amount.
-  const codOk = codAllowed(cart.subtotalInCentavos - discount);
+  // Cash on Delivery is only for items of ₱1,000 or less; the server judges the same amount.
+  const codOk = codAllowed(cart.subtotalInCentavos);
   const usable = (method: PaymentMethod) => method === "cash-on-delivery" ? codOk : availability[method];
   // A method that can't be used (switched off by the shop, or COD over the limit) falls back to COD, then to the first online method.
   const fallbackPayment = codOk ? "cash-on-delivery" : ONLINE_PREPAID.map(({ method }) => method).find((method) => availability[method]);
@@ -118,12 +108,12 @@ export function CheckoutView({
   const [quote, setQuote] = useState<QuoteState>({ state: "idle" });
   const quoteRequest = useRef(0);
 
-  // Judged on the subtotal after discounts, exactly as on the server.
+  // Judged on the subtotal, exactly as on the server.
   const freeDelivery = fulfillmentMethod === "delivery"
-    && qualifiesForFreeDelivery(cart.subtotalInCentavos - discount, freeDeliveryThresholdInCentavos);
+    && qualifiesForFreeDelivery(cart.subtotalInCentavos, freeDeliveryThresholdInCentavos);
   const quotedFee = !freeDelivery && quote.state === "ok" ? quote.priceInCentavos : null;
   const feeUnknown = fulfillmentMethod === "delivery" && !freeDelivery && quotedFee === null;
-  const total = cart.subtotalInCentavos - discount + (quotedFee ?? 0);
+  const total = cart.subtotalInCentavos + (quotedFee ?? 0);
 
   // Each pin move or Address change is a user action that asks for one new quote; a slower older answer is ignored.
   const requestQuote = useCallback((nextPin: Pin, nextAddressId: number | undefined) => {
@@ -248,7 +238,6 @@ export function CheckoutView({
             {noPaymentMethod ? <p className="text-sm font-medium tracking-[0.35px] text-warning" data-testid="no-payment-method-note">Online payment can&apos;t be used right now. Please try again shortly.</p> : null}
             {payFirst ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pay-first-note">You&apos;ll go to Xendit&apos;s secure page to pay. Once paid, your Order goes straight to the shop and we email your receipt.</p> : null}
             {paymentMethod !== "cash-on-delivery" && !onlinePayments ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pending-confirmation-note">Your Order will show Pending Confirmation. Once the shop confirms it, we show where to pay.</p> : null}
-            {payFirst && seniorPwdPending ? <p className="text-sm tracking-[0.35px] text-warning" data-testid="senior-pwd-pending-note">Your Senior/PWD ID is still being checked, so this Order is charged full price. The discount applies to Orders placed after it is approved.</p> : null}
           </Panel>
         </div>
         <aside
@@ -273,12 +262,6 @@ export function CheckoutView({
             <span>Subtotal</span>
             <span>{formatPeso(cart.subtotalInCentavos)}</span>
           </div>
-          {discount > 0 ? (
-            <div className="flex items-center justify-between text-sm tracking-wide text-body">
-              <span>Senior/PWD {seniorPwdDiscount?.label} · 1 item</span>
-              <span className="text-success">−{formatPeso(discount)}</span>
-            </div>
-          ) : null}
           <div className="flex items-center justify-between text-sm tracking-wide text-body">
             <span>{fulfillmentMethod === "delivery" ? "Delivery" : "Pickup"}</span>
             {fulfillmentMethod === "delivery" ? <span className={freeDelivery ? "text-success" : quotedFee === null ? "text-warning" : undefined}>{feeText}</span> : <span>Free</span>}
@@ -340,12 +323,6 @@ export function CheckoutView({
             <dd className="text-right text-ink">{PAYMENT_LABELS[paymentMethod]}</dd>
             <dt className="text-muted">Subtotal</dt>
             <dd className="text-right text-ink">{formatPeso(cart.subtotalInCentavos)}</dd>
-            {discount > 0 ? (
-              <>
-                <dt className="text-muted">Senior/PWD {seniorPwdDiscount?.label}</dt>
-                <dd className="text-right text-success">−{formatPeso(discount)}</dd>
-              </>
-            ) : null}
             {fulfillmentMethod === "delivery" ? (
               <>
                 <dt className="text-muted">Delivery</dt>
