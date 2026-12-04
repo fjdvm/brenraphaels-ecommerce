@@ -40,7 +40,7 @@ The same assistant answers a Customer's latest Ticket Message when CREOMS asks i
 - the fact check runs before anything is sent
 - auto-replies share the daily cap and the model budget
 
-**Handoffs:** a handoff, a fallback or a rejected message gets a fixed "passed to our team" reply, which promises nothing. After it the AI stays quiet on that Ticket until Staff reply.
+**Handoffs:** a handoff, a fallback or a rejected message gets a fixed "passed to our team" reply, which promises nothing. The AI still answers every later Customer Message at once (2026-12-05); while that handoff waits for a teammate, a further handoff is a short "I've added this to your request" note instead of the full reply.
 
 **What it writes:**
 - The reply is a `ticket_messages` row with `sender = 'assistant'` and `author_name = 'AI assistant'`. Its first reply on a Ticket says it is the AI assistant.

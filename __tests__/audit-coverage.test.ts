@@ -50,6 +50,7 @@ const exempt: Record<string, string> = {
   "app/api/webhooks/neon-auth/route.ts#POST": "transport: sends the verification or reset email whose request is already recorded",
   "app/api/internal/orders/[id]/cod-collection/route.ts#POST": "creoms: CREOMS records order.cod_collected",
   "app/api/internal/orders/[id]/lalamove/route.ts#POST": "creoms: CREOMS records the booking (order.dispatched)",
+  "app/api/internal/ticket-auto-reply/route.ts#POST": "creoms: CREOMS records ticket.ai_auto_replied",
   "app/api/internal/price-sync/route.ts#POST": "creoms: CREOMS records product_price.changed",
   "app/api/internal/returns/[id]/refund-destination/route.ts#POST": "creoms: CREOMS records return.refund_destination_changed",
   "app/api/internal/returns/[id]/status/route.ts#POST": "creoms: CREOMS records the Return decision (return.*)",
