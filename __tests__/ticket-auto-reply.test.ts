@@ -55,14 +55,18 @@ describe("AI auto-replies on a Ticket", () => {
     expect(saved[0].body).not.toMatch(/refund(ed)? (will|is)/i);
   });
 
-  test("stays quiet after a handoff until Staff reply", async () => {
+  test("keeps answering after a handoff, and a repeated handoff is a short follow-up", async () => {
     const thread = [customer(1, "refund please"), { id: 2, sender: "assistant", body: "passed", internal: false }, customer(3, "hello?")];
-    const quiet = setup(thread, { last: { customerMessageId: 1, outcome: "handoff" } });
-    expect(await answerTicketMessage({ ticketId: 7, customerMessageId: 3, trigger: "no_reply" }, quiet.deps))
-      .toEqual({ replied: false, skipped: "waiting_for_staff" });
-    const afterStaff = setup([...thread.slice(0, 2), { id: 3, sender: "staff", body: "Hi!", internal: false }, customer(4, "thanks, hello")],
+    const greeting = setup(thread, { last: { customerMessageId: 1, outcome: "handoff" } });
+    expect(await answerTicketMessage({ ticketId: 7, customerMessageId: 3, trigger: "off_hours" }, greeting.deps))
+      .toMatchObject({ replied: true, outcome: "answered" });
+    const again = setup([...thread.slice(0, 2), customer(3, "I want a refund now")], { last: { customerMessageId: 1, outcome: "handoff" } });
+    await answerTicketMessage({ ticketId: 7, customerMessageId: 3, trigger: "off_hours", teamBackAt: "today at 9:00 AM" }, again.deps);
+    expect(again.saved[0].body).toBe("I've added this to your request for our team. They'll reply from today at 9:00 AM.");
+    const afterStaff = setup([...thread.slice(0, 2), { id: 3, sender: "staff", body: "Hi!", internal: false }, customer(4, "refund please again")],
       { last: { customerMessageId: 1, outcome: "handoff" } });
-    expect(await answerTicketMessage({ ticketId: 7, customerMessageId: 4, trigger: "manual" }, afterStaff.deps)).toMatchObject({ replied: true });
+    await answerTicketMessage({ ticketId: 7, customerMessageId: 4, trigger: "manual" }, afterStaff.deps);
+    expect(afterStaff.saved[0].body).toContain("passed it to our team");
   });
 
   test("never answers twice, an older Message, a Staff-answered Message or a closed Ticket", async () => {

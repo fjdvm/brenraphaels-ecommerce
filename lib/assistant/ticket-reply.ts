@@ -72,7 +72,7 @@ export type TicketReplyInput = {
 
 export type TicketReplyResult =
   | { replied: true; messageId: number; outcome: AssistantReply["outcome"]; reason?: string }
-  | { replied: false; skipped: "no_ticket" | "closed" | "not_latest" | "already_answered" | "waiting_for_staff" };
+  | { replied: false; skipped: "no_ticket" | "closed" | "not_latest" | "already_answered" };
 
 const awayTriggers: AutoReplyTrigger[] = ["off_hours", "holiday", "nobody_online", "no_reply"];
 
@@ -82,8 +82,10 @@ function introFor(trigger: AutoReplyTrigger): string {
     : "Hi! I'm Bren Raphael's AI assistant.";
 }
 
-function handoffText(teamBackAt?: string): string {
+function handoffText(teamBackAt?: string, repeat = false): string {
   const when = teamBackAt ? ` They'll reply from ${teamBackAt}.` : " They'll reply here as soon as they can.";
+  // Already handed off and no teammate has replied yet: say so briefly instead of repeating the whole handoff.
+  if (repeat) return `I've added this to your request for our team.${when}`;
   return `Thanks for your message. This one needs a teammate, so I've passed it to our team.${when}`;
 }
 
@@ -94,7 +96,7 @@ function withCard(reply: AssistantReply): string {
   return `${reply.text}\n\n${reply.card.title}\n${lines}`;
 }
 
-function wordsFor(reply: AssistantReply, teamBackAt?: string): string {
+function wordsFor(reply: AssistantReply, teamBackAt?: string, handedOff = false): string {
   switch (reply.outcome) {
     case "answered":
       return withCard(reply);
@@ -105,7 +107,7 @@ function wordsFor(reply: AssistantReply, teamBackAt?: string): string {
       ].join("\n");
     default:
       // Handoffs, fallbacks and rejected messages: a person takes it from here, and nothing is promised.
-      return handoffText(teamBackAt);
+      return handoffText(teamBackAt, handedOff);
   }
 }
 
@@ -123,11 +125,12 @@ export async function answerTicketMessage(input: TicketReplyInput, deps: TicketR
 
   const last = await deps.store.lastAutoReply(ticket.id);
   if (last?.customerMessageId === latest.id) return { replied: false, skipped: "already_answered" };
+  // Every Customer Message gets an answer at once, even after a handoff (2026-12-05): the AI answers what it can, and
+  // while a handoff still waits for a teammate it says briefly that the team has it.
+  let handedOff = false;
   if (last && (last.outcome === "handoff" || last.outcome === "fallback")) {
-    // After a handoff the AI stays quiet on the Ticket until Staff reply.
     const lastHandoffAt = thread.findIndex((turn) => turn.id === last.customerMessageId);
-    const staffSince = thread.slice(lastHandoffAt + 1).some((turn) => turn.sender === "staff");
-    if (!staffSince) return { replied: false, skipped: "waiting_for_staff" };
+    handedOff = !thread.slice(lastHandoffAt + 1).some((turn) => turn.sender === "staff");
   }
 
   const earlier = thread.slice(0, -1).slice(-historyTurns);
@@ -150,7 +153,7 @@ export async function answerTicketMessage(input: TicketReplyInput, deps: TicketR
   );
 
   const firstAutoReply = !thread.some((turn) => turn.sender === "assistant");
-  const words = wordsFor(reply, input.teamBackAt);
+  const words = wordsFor(reply, input.teamBackAt, handedOff);
   const body = firstAutoReply ? `${introFor(input.trigger)} ${words}` : words;
   const outcome = reply.outcome === "rejected" ? "handoff" : reply.outcome;
 
