@@ -5,6 +5,8 @@ export type CustomerAddress = {
   barangay: string;
   city: string;
   province: string;
+  /** Set when the Address was picked from the PSGC lists; older Addresses have none. */
+  region?: string | null;
   postalCode: string;
   country: string;
   isDefault: boolean;

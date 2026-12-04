@@ -35,6 +35,7 @@ export function createVisitorStore<
           barangay: addresses.barangay,
           city: addresses.city,
           province: addresses.province,
+          region: addresses.region,
           postalCode: addresses.postalCode,
           country: addresses.country,
           isDefault: addresses.isDefault,

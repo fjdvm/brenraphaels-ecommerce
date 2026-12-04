@@ -14,6 +14,7 @@ import { sendOrderPlacedSignal } from "@/lib/notifications/gateway";
 import { fetchPaymentAvailability } from "@/lib/orders/payment-availability";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { isPrepaid } from "@/lib/orders/payment-methods";
+import { isInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "@/lib/orders/delivery-area";
 import { createCartStore } from "@/lib/orders/cart";
 import { onlySizes } from "@/lib/orders/cart-selection";
 import { deliveryPin, quoteDelivery, type DeliveryPin } from "@/lib/orders/delivery-quote";
@@ -59,6 +60,7 @@ export async function quoteCheckoutDelivery(input: unknown): Promise<DeliveryQuo
 async function liveQuote(customer: Awaited<ReturnType<typeof requireCustomer>>, addressId: number, pin: DeliveryPin, sizeIds?: number[]) {
   const address = customer.addresses.find((saved) => saved.id === addressId);
   if (!address) return { ok: false as const, reason: "failed" as const, message: "Choose one of your saved Addresses for Delivery." };
+  if (!isInDeliveryArea(address)) return { ok: false as const, reason: "failed" as const, message: OUTSIDE_DELIVERY_AREA_MESSAGE };
   const cart = onlySizes(await createCartStore(getDatabase()).get(customer.userId), sizeIds);
   const quantity = cart.lines.reduce((sum, line) => sum + line.quantity, 0);
   return quoteDelivery(pin, formatAddressLine(address), quantity);
@@ -95,6 +97,9 @@ export async function addCheckoutAddress(
   });
   if (!resolved.ok) {
     return { fieldErrors: { address: [resolved.message] } };
+  }
+  if (!isInDeliveryArea(resolved.address)) {
+    return { fieldErrors: { address: [OUTSIDE_DELIVERY_AREA_MESSAGE] } };
   }
 
   const customer = await requireCustomer();

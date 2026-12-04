@@ -35,7 +35,7 @@ describe("checkout pays first online", () => {
   test("Cash on Delivery shows the shop's COD note, and an online method hides it", () => {
     view();
     const note = screen.getByTestId("cod-note").textContent;
-    expect(note).toMatch(/We accept Cash on Delivery \(COD\) for orders ₱1,000 and below\. For orders above ₱1,000, we require GCash payment\./);
+    expect(note).toMatch(/We accept Cash on Delivery \(COD\) for orders ₱1,000 and below\. For orders above ₱1,000, we require Online payment\./);
     expect(note).toMatch(/Please prepare the exact amount for COD .* Thank you!/);
     chooseGcash();
     expect(screen.queryByTestId("cod-note")).toBeNull();

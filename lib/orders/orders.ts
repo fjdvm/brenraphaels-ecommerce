@@ -17,6 +17,8 @@ import { fileIdField } from "../validators/file-id";
 import { staffAttribution } from "../validators/staff";
 import { createCartStore } from "./cart";
 import { onlySizes } from "./cart-selection";
+import { codAllowed, COD_OVER_LIMIT_MESSAGE } from "./cod-limit";
+import { isInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "./delivery-area";
 import { discountedLine, loadDiscountRule, ruleDiscount, type DiscountRule, type LimitPeriod } from "../senior-pwd/discount-rule";
 import { capSeniorPwdDiscount, philippinePeriod } from "../senior-pwd/id-number";
 import { activeVerification } from "../senior-pwd/store";
@@ -926,6 +928,7 @@ export function createOrderStore<
         if (!chosenAddress) {
           throw new Error("Choose one of your saved Addresses for Delivery.");
         }
+        if (!isInDeliveryArea(chosenAddress)) throw new Error(OUTSIDE_DELIVERY_AREA_MESSAGE);
         deliveryAddress = chosenAddress;
       }
 
@@ -938,6 +941,11 @@ export function createOrderStore<
       if (approved && discounted) {
         seniorPwdVerificationId = approved.id;
         seniorPwdDiscountInCentavos = ruleDiscount(discountRule, discounted.priceInCentavos);
+      }
+
+      // Cash on Delivery is judged on the same amount: the items after discounts, without the delivery fee.
+      if (input.paymentMethod === "cash-on-delivery" && !codAllowed(cart.subtotalInCentavos - (seniorPwdDiscountInCentavos ?? 0))) {
+        throw new Error(COD_OVER_LIMIT_MESSAGE);
       }
 
       // Free delivery is judged once, on the subtotal after discounts, and saved with the threshold.
