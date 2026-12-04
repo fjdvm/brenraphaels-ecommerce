@@ -25,6 +25,7 @@ type FieldProps = {
   optional?: boolean;
   defaultValue?: string;
   error?: string;
+  disabled?: boolean;
   onInput?: FormEventHandler<HTMLInputElement>;
 };
 
@@ -37,6 +38,7 @@ export function Field({
   optional,
   defaultValue,
   error,
+  disabled,
   onInput,
 }: FieldProps) {
   const errorId = `${name}-error`;
@@ -57,6 +59,7 @@ export function Field({
         autoComplete={autoComplete}
         maxLength={maxLength}
         defaultValue={defaultValue}
+        disabled={disabled}
         inputMode={type === "tel" ? "tel" : undefined}
         autoCapitalize={type === "email" ? "none" : undefined}
         spellCheck={type === "text" ? undefined : false}

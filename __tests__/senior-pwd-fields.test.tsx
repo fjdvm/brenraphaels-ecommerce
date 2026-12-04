@@ -46,7 +46,7 @@ describe("the Senior/PWD fields", () => {
     expect((container.querySelector('input[name="idNumberRead"]') as HTMLInputElement).value).toBe("0458721");
   });
 
-  test("never overwrite a number the Customer typed, and ask them to type it when the photo can't be read", async () => {
+  test("keep a typed number and ask them to type it when the photo can't be read", async () => {
     readIdPhotoText.mockRejectedValueOnce(new Error("no worker"));
     render(<SeniorPwdFields askFirst={false} errors={{}} />);
     const number = screen.getByLabelText(/ID number/) as HTMLInputElement;
@@ -56,9 +56,37 @@ describe("the Senior/PWD fields", () => {
     expect(number.value).toBe("TYPED-123");
   });
 
-  test("fill the expiry date from the same photo, never overwrite one the Customer typed, and let them say the ID has none", async () => {
+  test("replace a typed number with the one read off the card", async () => {
+    readIdPhotoText.mockResolvedValueOnce("ID No.: 8764");
+    render(<SeniorPwdFields askFirst={false} errors={{}} />);
+    const number = screen.getByLabelText(/ID number/) as HTMLInputElement;
+    fireEvent.change(number, { target: { value: "1212" } });
+    fireEvent.change(screen.getByLabelText(/Front of ID \(required\)/), { target: { files: [new File(["x"], "front.jpg", { type: "image/jpeg" })] } });
+    await waitFor(() => expect(number.value).toBe("8764"));
+  });
+
+  test("disable the number and date fields while the photo is being read, then enable them filled in", async () => {
+    let finish: (text: string) => void = () => {};
+    readIdPhotoText.mockImplementationOnce(() => new Promise<string>((resolve) => { finish = resolve; }));
+    render(<SeniorPwdFields askFirst={false} errors={{}} />);
+    const number = screen.getByLabelText(/ID number/) as HTMLInputElement;
+    const expiry = screen.getByLabelText(/ID valid until/) as HTMLInputElement;
+    fireEvent.change(screen.getByLabelText(/Front of ID \(required\)/), { target: { files: [new File(["x"], "front.jpg", { type: "image/jpeg" })] } });
+    await waitFor(() => expect(number.disabled).toBe(true));
+    expect(expiry.disabled).toBe(true);
+    expect(screen.getByText(/Reading your ID/)).toBeTruthy();
+
+    finish("ID No.: 8764\nVALID UNTIL: 15 March 2099");
+    await waitFor(() => expect(number.disabled).toBe(false));
+    expect(expiry.disabled).toBe(false);
+    expect(number.value).toBe("8764");
+    expect(expiry.value).toBe("2099-03-15");
+  });
+
+  test("fill the expiry date from the same photo, replacing one the Customer typed, and let them say the ID has none", async () => {
     readIdPhotoText.mockResolvedValueOnce("OSCA ID No.: 0458721\nVALID UNTIL: 15 March 2099");
     render(<SeniorPwdFields askFirst={false} errors={{}} />);
+    fireEvent.change(screen.getByLabelText(/ID valid until/), { target: { value: "2098-01-01" } });
     fireEvent.change(screen.getByLabelText(/Front of ID \(required\)/), { target: { files: [new File(["x"], "front.jpg", { type: "image/jpeg" })] } });
     await waitFor(() => expect((screen.getByLabelText(/ID valid until/) as HTMLInputElement).value).toBe("2099-03-15"));
     expect(screen.getByText(/check it matches the date on the card/)).toBeTruthy();
