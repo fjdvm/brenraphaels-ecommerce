@@ -17,6 +17,7 @@ import {
 } from "@/lib/orders/visitor-cart";
 import { cartLineQuantityLimit } from "@/lib/orders/quantity";
 import type { Cart, CartLine } from "@/lib/orders/cart";
+import { checkoutHref } from "@/lib/orders/cart-selection";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 
 type DisplayLine = Pick<CartLine, "id" | "sizeId" | "productSlug" | "productName" | "sizeLabel" | "imageUrl" | "priceInCentavos" | "quantity" | "available" | "left" | "blockedReason">;
@@ -34,6 +35,8 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
   const [ready, setReady] = useState(customerHasCart);
   const [message, setMessage] = useState<string>();
   const [pendingLineId, setPendingLineId] = useState<number>();
+  // Ticks the Customer changed, by Size. Untouched lines are ticked when they can be ordered, so new lines start ticked.
+  const [choices, setChoices] = useState<ReadonlyMap<number, boolean>>(new Map());
   const [isPending, startTransition] = useTrackedTransition();
 
   useEffect(() => {
@@ -124,6 +127,17 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
   }
 
   const itemCount = cart.lines.reduce((count, line) => count + line.quantity, 0);
+  const isChosen = (line: DisplayLine) => line.available && (choices.get(line.sizeId) ?? true);
+  const choosable = cart.lines.filter((line) => line.available);
+  const chosen = cart.lines.filter(isChosen);
+  const allChosen = choosable.length > 0 && chosen.length === choosable.length;
+  const chosenCount = chosen.reduce((count, line) => count + line.quantity, 0);
+  const chosenSubtotal = chosen.reduce((subtotal, line) => subtotal + line.priceInCentavos * line.quantity, 0);
+  const choose = (sizeIds: number[], value: boolean) => setChoices((current) => {
+    const next = new Map(current);
+    for (const sizeId of sizeIds) next.set(sizeId, value);
+    return next;
+  });
 
   return (
     <section className="mx-auto flex max-w-[1440px] flex-col gap-10 px-5 pb-[100px] pt-10 sm:px-10 lg:pt-[60px]">
@@ -135,16 +149,34 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
       />
       <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
-          <div className="hidden items-center gap-[30px] pb-4 text-xs font-medium uppercase tracking-[0.15em] text-muted sm:flex">
-            <span className="flex-1">Product</span>
-            <span className="w-[140px] text-center">Quantity</span>
-            <span className="w-[120px] text-right">Total</span>
+          <div className="flex items-center gap-[30px] pb-4 text-xs font-medium uppercase tracking-[0.15em] text-muted">
+            <label className="flex flex-1 cursor-pointer items-center gap-4">
+              <input
+                type="checkbox"
+                className="size-5 shrink-0 accent-primary"
+                checked={allChosen}
+                disabled={choosable.length === 0}
+                onChange={(event) => choose(choosable.map((line) => line.sizeId), event.target.checked)}
+              />
+              <span className="sm:hidden">Select all</span>
+              <span className="hidden sm:inline">Product</span>
+            </label>
+            <span className="hidden w-[140px] text-center sm:inline">Quantity</span>
+            <span className="hidden w-[120px] text-right sm:inline">Total</span>
           </div>
           <ul className="divide-y divide-line border-y border-line">
             {cart.lines.map((line) => {
               const pending = isPending && pendingLineId === line.id;
               return (
                 <li key={line.id} className="flex flex-wrap items-center gap-x-6 gap-y-4 py-7">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${line.productName} (${line.sizeLabel})`}
+                    className="size-5 shrink-0 accent-primary"
+                    checked={isChosen(line)}
+                    disabled={!line.available}
+                    onChange={(event) => choose([line.sizeId], event.target.checked)}
+                  />
                   <CartThumbnail url={line.imageUrl} size={120} />
                   <div className="flex min-w-[140px] flex-1 flex-col items-start gap-1.5">
                     <Link
@@ -205,8 +237,8 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
         >
           <h2 id="order-summary-heading" className="font-serif text-[28px] leading-tight text-primary">Order summary</h2>
           <div className="flex items-center justify-between text-sm tracking-wide text-body">
-            <span>Subtotal</span>
-            <span>{formatPeso(cart.subtotalInCentavos)}</span>
+            <span>Subtotal ({chosenCount} {chosenCount === 1 ? "item" : "items"})</span>
+            <span>{formatPeso(chosenSubtotal)}</span>
           </div>
           <div className="flex items-center justify-between text-sm tracking-wide text-body">
             <span>Delivery</span>
@@ -214,14 +246,24 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
           </div>
           <div className="flex items-center justify-between border-t border-line pt-6">
             <span className="text-sm font-medium tracking-wide text-ink">Total</span>
-            <span className="font-serif text-[22px] leading-[1.3] text-primary">{formatPeso(cart.subtotalInCentavos)}</span>
+            <span className="font-serif text-[22px] leading-[1.3] text-primary">{formatPeso(chosenSubtotal)}</span>
           </div>
-          <Button asChild variant="pill" size="pill-lg" className="w-full">
-            <Link href="/checkout">
-              Checkout
-              <ArrowRight aria-hidden className="size-5" />
-            </Link>
-          </Button>
+          {chosen.length > 0 ? (
+            <Button asChild variant="pill" size="pill-lg" className="w-full">
+              <Link href={checkoutHref(chosen.map((line) => line.sizeId), chosen.length === cart.lines.length)}>
+                Checkout
+                <ArrowRight aria-hidden className="size-5" />
+              </Link>
+            </Button>
+          ) : (
+            <>
+              <Button type="button" variant="pill" size="pill-lg" className="w-full" disabled aria-describedby="cart-nothing-chosen">
+                Checkout
+                <ArrowRight aria-hidden className="size-5" />
+              </Button>
+              <p id="cart-nothing-chosen" className="text-sm tracking-wide text-warning">Select at least one item to check out.</p>
+            </>
+          )}
           <p className="flex items-center gap-2.5 text-xs tracking-wide text-muted">
             <Wallet aria-hidden className="size-[18px] shrink-0" />
             Pay thru Online or Cash on Delivery at the next step.

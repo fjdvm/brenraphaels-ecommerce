@@ -491,6 +491,43 @@ describe("Order", () => {
     await expect(cart.get("customer-1")).resolves.toMatchObject({ lines: [], subtotalInCentavos: 0 });
   });
 
+  test("orders only the chosen Cart lines and leaves the rest in the Cart", async () => {
+    const database = drizzle(client);
+    const cart = createCartStore(database);
+    const sizeId = await firstSizeId();
+    const [other] = await database.insert(sizes).values({ productSlug: "ube-jam", label: "500g", priceInCentavos: 40000, available: true }).returning();
+    await cart.addSize("customer-1", sizeId, 2);
+    await cart.addSize("customer-1", other.id, 1);
+
+    const order = await createOrderStore(database).place("customer-1", {
+      fulfillmentMethod: "pickup",
+      paymentMethod: "cash-on-delivery",
+      sizeIds: [sizeId],
+    });
+
+    expect(order).toMatchObject({
+      subtotalInCentavos: 43800,
+      lines: [{ sizeLabel: "250g", quantity: 2 }],
+    });
+    await expect(cart.get("customer-1")).resolves.toMatchObject({ lines: [{ sizeId: other.id, quantity: 1 }], subtotalInCentavos: 40000 });
+  });
+
+  test("an unchosen unavailable line does not block the chosen ones", async () => {
+    const database = drizzle(client);
+    const cart = createCartStore(database);
+    const sizeId = await firstSizeId();
+    const [gone] = await database.insert(sizes).values({ productSlug: "ube-jam", label: "1kg", priceInCentavos: 70000, available: true }).returning();
+    await cart.addSize("customer-1", sizeId, 1);
+    await cart.addSize("customer-1", gone.id, 1);
+    await client.query("update sizes set available = false where id = $1", [gone.id]);
+
+    await expect(createOrderStore(database).place("customer-1", {
+      fulfillmentMethod: "pickup",
+      paymentMethod: "cash-on-delivery",
+      sizeIds: [sizeId],
+    })).resolves.toMatchObject({ lines: [{ sizeLabel: "250g", quantity: 1 }] });
+  });
+
   test("does not place an Order when a Cart Size is no longer available", async () => {
     const database = drizzle(client);
     const cart = createCartStore(database);

@@ -16,6 +16,7 @@ import { courierBooking, type CourierBooking } from "../validators/courier";
 import { fileIdField } from "../validators/file-id";
 import { staffAttribution } from "../validators/staff";
 import { createCartStore } from "./cart";
+import { onlySizes } from "./cart-selection";
 import { discountedLine, loadDiscountRule, ruleDiscount, type DiscountRule, type LimitPeriod } from "../senior-pwd/discount-rule";
 import { capSeniorPwdDiscount, philippinePeriod } from "../senior-pwd/id-number";
 import { activeVerification } from "../senior-pwd/store";
@@ -149,6 +150,8 @@ export type PlaceOrderInput = {
   pin?: { lat: number; lng: number };
   /** The live Lalamove fee the server quoted for that pin at checkout. Absent when Lalamove could not quote. */
   lalamoveQuoteInCentavos?: number;
+  /** Only these Cart lines, by Size, are ordered; the rest stay in the Cart. Absent orders the whole Cart. */
+  sizeIds?: number[];
   /**
    * Pay first: an online (Xendit) Order skips Staff confirmation. Its fee, discount and total are fixed at placement,
    * so the Customer goes straight to Xendit. It needs a live Lalamove quote unless delivery is free.
@@ -878,7 +881,7 @@ export function createOrderStore<
     input: PlaceOrderInput,
   ): Promise<Order> {
     // Read stock before any lock is taken, so a slow IMS never holds Customer or Cart rows. The reserve below stays authoritative.
-    const checked = await createCartStore(db, files, stock).get(customerId);
+    const checked = onlySizes(await createCartStore(db, files, stock).get(customerId), input.sizeIds);
     const blocked = checked.lines.find((line) => !line.available);
     if (blocked) {
       // Say which item and why, so the Customer knows what to change.
@@ -898,7 +901,7 @@ export function createOrderStore<
       await transaction.select({ id: customers.id }).from(customers).where(eq(customers.id, customerId)).for("update");
       await transaction.select({ id: cartLines.id }).from(cartLines).where(eq(cartLines.customerId, customerId)).for("update");
       const transactionalCart = createCartStore(transaction, files, unread);
-      const cart = await transactionalCart.get(customerId);
+      const cart = onlySizes(await transactionalCart.get(customerId), input.sizeIds);
       if (cart.lines.length === 0) {
         throw new Error("Your Cart is empty.");
       }

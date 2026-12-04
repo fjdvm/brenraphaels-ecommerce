@@ -56,6 +56,7 @@ const initialAddressState: CheckoutAddressState = {};
 
 export function CheckoutView({
   cart,
+  sizeIds,
   addresses,
   seniorPwdDiscount = null,
   seniorPwdPending = false,
@@ -65,6 +66,8 @@ export function CheckoutView({
   onlinePayments = false,
 }: {
   cart: Cart;
+  /** The Cart lines (by Size) the Customer chose to check out; absent for the whole Cart. */
+  sizeIds?: number[];
   addresses: CustomerAddress[];
   /** Where each prepaid method is paid, as the shop set it. */
   /**
@@ -115,13 +118,13 @@ export function CheckoutView({
     if (!liveQuotes || !nextAddressId) return;
     const request = ++quoteRequest.current;
     setQuote({ state: "loading" });
-    quoteCheckoutDelivery({ addressId: nextAddressId, pin: nextPin })
+    quoteCheckoutDelivery({ addressId: nextAddressId, pin: nextPin, ...(sizeIds ? { sizeIds } : {}) })
       .then((result) => {
         if (request !== quoteRequest.current) return;
         setQuote(result.ok ? { state: "ok", priceInCentavos: result.priceInCentavos } : { state: "failed", message: result.message });
       })
       .catch(() => { if (request === quoteRequest.current) setQuote({ state: "failed", message: "We couldn't get a delivery quote. The shop will confirm your delivery fee." }); });
-  }, [liveQuotes]);
+  }, [liveQuotes, sizeIds]);
   const onPinChange = useCallback((next: Pin) => { setPin(next); requestQuote(next, addressId); }, [addressId, requestQuote]);
 
   function submitOrder() {
@@ -133,6 +136,7 @@ export function CheckoutView({
           paymentMethod,
           addressId,
           ...(liveQuotes && pin ? { pin } : {}),
+          ...(sizeIds ? { sizeIds } : {}),
         });
         // Xendit's page is another site; the spinner stays until the browser leaves.
         if (invoiceUrl) window.location.assign(invoiceUrl);

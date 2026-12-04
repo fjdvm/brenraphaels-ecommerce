@@ -15,6 +15,7 @@ import { fetchPaymentAvailability } from "@/lib/orders/payment-availability";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { isPrepaid } from "@/lib/orders/payment-methods";
 import { createCartStore } from "@/lib/orders/cart";
+import { onlySizes } from "@/lib/orders/cart-selection";
 import { deliveryPin, quoteDelivery, type DeliveryPin } from "@/lib/orders/delivery-quote";
 import { formatAddressLine } from "@/lib/address/format";
 import { OnlinePaymentError, startOnlinePayment } from "@/lib/orders/online-payment";
@@ -27,14 +28,18 @@ import {
   placeOrderAndNotify,
 } from "@/lib/orders/orders";
 
+/** The Cart lines, by Size, the Customer chose to check out; absent for the whole Cart. */
+const sizeSelection = z.array(z.number().int().positive()).min(1).max(100).optional();
+
 const checkoutInput = z.object({
   fulfillmentMethod: z.literal("delivery"),
   paymentMethod: z.enum(paymentMethods),
   addressId: z.number().int().positive().optional(),
   pin: deliveryPin.optional(),
+  sizeIds: sizeSelection,
 });
 
-const quoteInput = z.object({ addressId: z.number().int().positive(), pin: deliveryPin });
+const quoteInput = z.object({ addressId: z.number().int().positive(), pin: deliveryPin, sizeIds: sizeSelection });
 
 export type DeliveryQuoteState =
   | { ok: true; priceInCentavos: number; expiresAt: string }
@@ -45,16 +50,16 @@ export async function quoteCheckoutDelivery(input: unknown): Promise<DeliveryQuo
   const customer = await requireCustomer();
   const parsed = quoteInput.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Drop the pin on your delivery spot." };
-  const result = await liveQuote(customer, parsed.data.addressId, parsed.data.pin);
+  const result = await liveQuote(customer, parsed.data.addressId, parsed.data.pin, parsed.data.sizeIds);
   return result.ok
     ? { ok: true, priceInCentavos: result.quote.priceInCentavos, expiresAt: result.quote.expiresAt.toISOString() }
     : { ok: false, message: result.message };
 }
 
-async function liveQuote(customer: Awaited<ReturnType<typeof requireCustomer>>, addressId: number, pin: DeliveryPin) {
+async function liveQuote(customer: Awaited<ReturnType<typeof requireCustomer>>, addressId: number, pin: DeliveryPin, sizeIds?: number[]) {
   const address = customer.addresses.find((saved) => saved.id === addressId);
   if (!address) return { ok: false as const, reason: "failed" as const, message: "Choose one of your saved Addresses for Delivery." };
-  const cart = await createCartStore(getDatabase()).get(customer.userId);
+  const cart = onlySizes(await createCartStore(getDatabase()).get(customer.userId), sizeIds);
   const quantity = cart.lines.reduce((sum, line) => sum + line.quantity, 0);
   return quoteDelivery(pin, formatAddressLine(address), quantity);
 }
@@ -131,7 +136,7 @@ export async function placeOrder(input: unknown): Promise<PlacedOrder> {
   // The fee is quoted again here, on the server, so a Customer can never set their own.
   let lalamoveQuoteInCentavos: number | undefined;
   if (parsed.pin) {
-    const quoted = await liveQuote(customer, parsed.addressId, parsed.pin);
+    const quoted = await liveQuote(customer, parsed.addressId, parsed.pin, parsed.sizeIds);
     if (quoted.ok) lalamoveQuoteInCentavos = quoted.quote.priceInCentavos;
   }
   const order = await placeOrderAndNotify(customer.userId, customer.email, { ...parsed, lalamoveQuoteInCentavos, payFirst }, {
