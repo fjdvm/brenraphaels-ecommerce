@@ -58,3 +58,23 @@ describe("Session navigation", () => {
     expect(markup).toContain('href="/cart"');
   });
 });
+
+describe("Session navigation at the foot of the small-screen menu", () => {
+  test("a signed-out Visitor gets Sign in and Create an account, and no cart", () => {
+    const markup = renderToStaticMarkup(<SessionNav visitor={{ state: "signed-out" }} showCart={false} />);
+
+    expect(markup).toContain('href="/signin"');
+    expect(markup).toContain('href="/signup"');
+    expect(markup).toContain("Create an account");
+    expect(markup).not.toContain('href="/cart"');
+  });
+
+  test("a Visitor who needs details is sent to finish their profile", () => {
+    const markup = renderToStaticMarkup(
+      <SessionNav visitor={{ state: "needs-details", userId: "login-1", email: "jane@example.com", fullName: "Jane Doe" }} showCart={false} />,
+    );
+
+    expect(markup).toContain('href="/profile"');
+    expect(markup).toContain("Finish your profile");
+  });
+});

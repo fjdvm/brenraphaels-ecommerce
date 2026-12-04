@@ -4,9 +4,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Menu, Search, X } from "lucide-react";
+import {
+  BookOpen,
+  Briefcase,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  House,
+  Menu,
+  Search,
+  ShoppingBag,
+  type LucideIcon,
+} from "lucide-react";
 
 import { SearchOverlay, prefetchSearchResults } from "@/components/features/catalog/search-overlay";
+import { MenuDrawer, menuButtonClass } from "@/components/shared/menu-drawer";
 
 
 /** Pages that open on a full-bleed photo; their header floats over it until the visitor scrolls. */
@@ -39,15 +51,46 @@ const aboutLinks = [
 ];
 
 type NavLink = { href: string; label: string; newTab?: boolean };
-type NavItem = NavLink | { label: string; children: NavLink[] };
+/** `icon` marks the row in the small-screen menu; the desktop bar shows the label alone. */
+type NavItem = (NavLink | { label: string; children: NavLink[] }) & { icon: LucideIcon };
 
 const links: NavItem[] = [
-  { href: "/", label: "Home" },
-  { href: "/products", label: "Shop" },
-  { label: "About Us", children: aboutLinks },
-  { href: "/faq", label: "FAQ" },
-  { href: "/careers", label: "Careers", newTab: true },
+  { href: "/", label: "Home", icon: House },
+  { href: "/products", label: "Shop", icon: ShoppingBag },
+  { label: "About Us", children: aboutLinks, icon: BookOpen },
+  { href: "/faq", label: "FAQ", icon: CircleHelp },
+  { href: "/careers", label: "Careers", newTab: true, icon: Briefcase },
 ];
+
+const drawerRowClass =
+  "flex w-full items-center gap-3 px-4 py-3.5 text-left text-[15px] tracking-[0.35px] text-ink transition hover:bg-lavender";
+
+/** The shop's name and logo, at the top of the header and of the small-screen menu. */
+function Brand({ light = false }: { light?: boolean }) {
+  return (
+    <>
+      <Image
+        src="/logo.jpeg"
+        alt="Bren Raphael's Ube Jam & Halaya"
+        width={42}
+        height={42}
+        className="h-11 w-11 rounded-[14px] object-cover"
+      />
+      <span>
+        <strong
+          className={`block font-serif text-lg leading-tight transition-colors duration-300 ${light ? "text-white" : "text-primary"}`}
+        >
+          Bren Raphael&apos;s
+        </strong>
+        <small
+          className={`block text-[10px] font-medium uppercase tracking-[.18em] transition-colors duration-300 ${light ? "text-primary-fixed-dim" : "text-on-surface-variant/70"}`}
+        >
+          Ube Jam &amp; Halaya
+        </small>
+      </span>
+    </>
+  );
+}
 
 /** The About Us menu: opens on hover (or click, for touch and keyboard), closes on Escape or a click away. */
 function AboutMenu({ label, items }: { label: string; items: NavLink[] }) {
@@ -111,45 +154,29 @@ function AboutMenu({ label, items }: { label: string; items: NavLink[] }) {
   );
 }
 
-/** The About Us group in the mobile menu: a toggle that expands its links beneath it. */
-function MobileAboutMenu({
-  label,
-  items,
-  onNavigate,
-}: {
-  label: string;
-  items: NavLink[];
-  onNavigate: () => void;
-}) {
+/** The About Us group in the small-screen menu: a row that expands its links beneath it. */
+function MobileAboutMenu({ label, icon: Icon, items }: { label: string; icon: LucideIcon; items: NavLink[] }) {
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div>
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-center justify-between py-3 text-sm font-semibold text-on-surface hover:text-primary"
-      >
-        {label}
-        <ChevronDown
-          aria-hidden
-          size={16}
-          className={expanded ? "rotate-180 transition" : "transition"}
-        />
+    <>
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className={drawerRowClass}>
+        <Icon aria-hidden className="size-5" />
+        <span className="flex-1">{label}</span>
+        <ChevronDown aria-hidden className={`size-4 text-muted transition ${expanded ? "rotate-180" : ""}`} />
       </button>
-      {expanded &&
-        items.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            className="block py-2.5 pl-4 text-sm font-semibold text-on-surface-variant hover:text-primary"
-          >
-            {item.label}
-          </Link>
-        ))}
-    </div>
+      {expanded && (
+        <ul className="flex flex-col">
+          {items.map((item) => (
+            <li key={item.href}>
+              <Link href={item.href} className="block py-2.5 pl-12 pr-4 text-sm tracking-[0.35px] text-body transition hover:bg-lavender hover:text-primary">
+                {item.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -210,25 +237,7 @@ export function Header({
     >
       <div className="flex h-[88px] items-center px-5 sm:px-10">
         <Link href="/" className="flex items-center gap-3 md:w-80">
-          <Image
-            src="/logo.jpeg"
-            alt="Bren Raphael's Ube Jam & Halaya"
-            width={42}
-            height={42}
-            className="h-11 w-11 rounded-[14px] object-cover"
-          />
-          <span>
-            <strong
-              className={`block font-serif text-lg leading-tight transition-colors duration-300 ${transparent ? "text-white" : "text-primary"}`}
-            >
-              Bren Raphael&apos;s
-            </strong>
-            <small
-              className={`block text-[10px] font-medium uppercase tracking-[.18em] transition-colors duration-300 ${transparent ? "text-primary-fixed-dim" : "text-on-surface-variant/70"}`}
-            >
-              Ube Jam &amp; Halaya
-            </small>
-          </span>
+          <Brand light={transparent} />
         </Link>
         <nav className="hidden flex-1 items-center justify-center gap-9 text-[15px] md:flex">
           {links.map((link) =>
@@ -285,41 +294,46 @@ export function Header({
           </div>
           <button
             type="button"
-            className="p-2"
-            aria-label="Toggle navigation"
+            className={`${menuButtonClass} ml-1`}
+            aria-label="Open menu"
+            aria-controls="shop-header-menu"
             aria-expanded={open}
-            onClick={() => setOpen(!open)}
+            onClick={() => setOpen(true)}
           >
-            {open ? <X /> : <Menu />}
+            <Menu aria-hidden className="size-5" />
           </button>
         </div>
       </div>
-      {open && (
-        <nav className="border-t border-outline-variant/60 bg-surface px-5 py-4 md:hidden">
-          {links.map((link) =>
-            "children" in link ? (
-              <MobileAboutMenu
-                key={link.label}
-                label={link.label}
-                items={link.children}
-                onNavigate={() => setOpen(false)}
-              />
-            ) : (
-              <Link
-                key={link.href}
-                href={link.href}
-                {...(link.newTab && { target: "_blank", rel: "noopener noreferrer" })}
-                onClick={() => setOpen(false)}
-                className="block py-3 text-sm font-semibold text-on-surface hover:text-primary"
-              >
-                {link.label}
-              </Link>
-            ),
-          )}
-          {mobileSession}
-        </nav>
-      )}
     </header>
+    <MenuDrawer id="shop-header-menu" label="Shop menu" open={open} onOpenChange={setOpen} hideFrom="md">
+      <div className="flex flex-1 flex-col">
+        <Link href="/" className="flex items-center gap-3 px-5 pb-6 pr-20 pt-5">
+          <Brand />
+        </Link>
+        <nav aria-label="Shop" className="flex-1 px-3">
+          <ul className="flex flex-col gap-1">
+            {links.map((link) => (
+              <li key={link.label}>
+                {"children" in link ? (
+                  <MobileAboutMenu label={link.label} icon={link.icon} items={link.children} />
+                ) : (
+                  <Link
+                    href={link.href}
+                    {...(link.newTab && { target: "_blank", rel: "noopener noreferrer" })}
+                    className={drawerRowClass}
+                  >
+                    <link.icon aria-hidden className="size-5" />
+                    <span className="flex-1">{link.label}</span>
+                    <ChevronRight aria-hidden className="size-4 text-muted" />
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="border-t border-line p-5">{mobileSession}</div>
+      </div>
+    </MenuDrawer>
     <SearchOverlay open={searching} onOpenChange={setSearching} />
     </>
   );

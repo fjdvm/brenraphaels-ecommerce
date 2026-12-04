@@ -4,6 +4,7 @@ import { LogOut, User } from "lucide-react";
 import { signOut } from "@/app/actions";
 import { AccountMenu, MobileAccountMenu } from "@/components/shared/account-menu";
 import { SignOutButton } from "@/components/shared/sign-out-button";
+import { Button } from "@/components/ui/button";
 import { CartLink } from "@/components/shared/cart-link";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { initialsOf } from "@/lib/customer/initials";
@@ -24,6 +25,28 @@ export function SessionNav({
       }
     />
   );
+  // Without the cart, this is the foot of the small-screen menu: full-width calls to action, as on Careers.
+  if (!showCart && visitor.state !== "customer") {
+    const cta = "justify-center whitespace-nowrap px-6";
+    return (
+      <div className={className}>
+        {visitor.state === "signed-out" ? (
+          <>
+            <Button asChild variant="pill" size="pill-lg" className={cta}>
+              <Link href="/signin">Sign in</Link>
+            </Button>
+            <Button asChild variant="pill-outline" size="pill-lg" className={cta}>
+              <Link href="/signup">Create an account</Link>
+            </Button>
+          </>
+        ) : (
+          <Button asChild variant="pill-outline" size="pill-lg" className={cta}>
+            <Link href="/profile">Finish your profile</Link>
+          </Button>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={className}>
       {showCart && (

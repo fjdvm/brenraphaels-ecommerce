@@ -24,8 +24,7 @@ import { unreadInboxCount } from "@/lib/notifications/inbox";
 /** While the saved amount loads, the banner shows the shop's standing amount, so it never jumps or goes blank. */
 const freeShippingFallback = `₱${freeShippingThreshold.toLocaleString("en-PH")}`;
 const desktopSessionClass = "flex items-center gap-5";
-const mobileSessionClass =
-  "flex flex-col gap-3 border-t border-outline-variant/60 pt-3 text-sm font-semibold text-on-surface";
+const mobileSessionClass = "flex flex-col gap-3 text-sm font-semibold text-on-surface";
 
 async function CartSessionSyncGate() {
   const visitor = await currentVisitor();
@@ -68,9 +67,18 @@ async function LiveNotificationsGate() {
 
 /** Mirrors SessionNav's cart icon plus profile-icon/"Sign in" slot so the header doesn't reflow once resolved. */
 function SessionNavFallback({ className, showCart = true }: { className: string; showCart?: boolean }) {
+  if (!showCart) {
+    // The small-screen menu's foot: two full-width buttons.
+    return (
+      <div className={className} aria-hidden="true">
+        <Skeleton className="h-[60px] w-full rounded-full" />
+        <Skeleton className="h-[60px] w-full rounded-full" />
+      </div>
+    );
+  }
   return (
     <div className={className} aria-hidden="true">
-      {showCart && <Skeleton className="size-5 shrink-0 rounded-full" />}
+      <Skeleton className="size-5 shrink-0 rounded-full" />
       <Skeleton className="h-4 w-14" />
     </div>
   );
