@@ -35,19 +35,25 @@ export function ProductQuickOrder({
 
   if (availableSizes.length === 0) return null;
 
+  const failed = () => setMessage("We couldn't add that Size to your Cart. Please try again.");
+
   function commit(size: Size, action: Intent) {
+    if (action === "cart") {
+      // The badge and the message show on the click; the save runs behind them.
+      setOpen(false);
+      setMessage("Added to your Cart.");
+      addProductSizeToCart({ customerHasCart, product, size, quantity: 1 }).catch(failed);
+      return;
+    }
+
+    // Buy now waits for the save, so the Cart page it opens already has the line.
     setMessage(undefined);
     startTransition(async () => {
       try {
         await addProductSizeToCart({ customerHasCart, product, size, quantity: 1 });
-        if (action === "buy") {
-          router.push("/cart");
-          return;
-        }
-        setOpen(false);
-        setMessage("Added to your Cart.");
+        router.push("/cart");
       } catch {
-        setMessage("We couldn't add that Size to your Cart. Please try again.");
+        failed();
       }
     });
   }

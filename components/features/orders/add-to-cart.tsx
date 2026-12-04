@@ -25,7 +25,6 @@ export function AddToCart({
   const [sizeId, setSizeId] = useState(availableSizes[0]?.id ?? 0);
   const [quantity, setQuantity] = useState(1);
   const [message, setMessage] = useState<string>();
-  const [pendingAction, setPendingAction] = useState<"cart" | "buy">();
   const [pending, startTransition] = useTrackedTransition();
   const selectedSize = availableSizes.find((size) => size.id === sizeId);
 
@@ -41,17 +40,16 @@ export function AddToCart({
     }
   }
 
+  // The badge and the message show on the click; the save runs behind them and only
+  // replaces the message if it fails, so adding never waits on the server.
   function handleAddToCart() {
-    setMessage(undefined);
-    setPendingAction("cart");
-    startTransition(async () => {
-      if (await addToCart()) setMessage("Added to your Cart.");
-    });
+    setMessage("Added to your Cart.");
+    void addToCart();
   }
 
+  // Buy now waits for the save, so the Cart page it opens already has the line.
   function handleBuyNow() {
     setMessage(undefined);
-    setPendingAction("buy");
     startTransition(async () => {
       if (await addToCart()) router.push("/cart");
     });
@@ -127,17 +125,11 @@ export function AddToCart({
           onClick={handleAddToCart}
           disabled={pending}
         >
-          {pending && pendingAction === "cart"
-            ? "Adding…"
-            : (
-              <>
-                Add to cart
-                <span className="hidden sm:inline">
-                  {" — "}
-                  {formatPeso((selectedSize?.priceInCentavos ?? 0) * quantity)}
-                </span>
-              </>
-            )}
+          Add to cart
+          <span className="hidden sm:inline">
+            {" — "}
+            {formatPeso((selectedSize?.priceInCentavos ?? 0) * quantity)}
+          </span>
         </Button>
       </div>
       <Button
@@ -148,7 +140,7 @@ export function AddToCart({
         onClick={handleBuyNow}
         disabled={pending}
       >
-        {pending && pendingAction === "buy" ? "Adding…" : "Buy now"}
+        {pending ? "Adding…" : "Buy now"}
       </Button>
       {message && <p role="status" className="-mt-4 text-sm font-medium text-body">{message}</p>}
     </section>

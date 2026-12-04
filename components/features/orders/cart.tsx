@@ -2,7 +2,8 @@
 
 import { ArrowRight, Minus, Plus, ShoppingCart, Wallet } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { getPersistedCart, removeCartLine, updateCartLine } from "@/app/(site)/cart/actions";
 import { Breadcrumb } from "@/components/shared/breadcrumb";
@@ -18,7 +19,8 @@ import {
 import { cartLineQuantityLimit } from "@/lib/orders/quantity";
 import type { Cart, CartLine } from "@/lib/orders/cart";
 import { checkoutHref } from "@/lib/orders/cart-selection";
-import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import { setCustomerCartCount } from "@/lib/orders/customer-cart-count";
+import { trackLoading } from "@/lib/loading-bar/store";
 
 type DisplayLine = Pick<CartLine, "id" | "sizeId" | "productSlug" | "productName" | "sizeLabel" | "imageUrl" | "priceInCentavos" | "quantity" | "available" | "left" | "blockedReason">;
 
@@ -30,14 +32,38 @@ function visitorCart(): Cart {
   };
 }
 
+/** How long the Cart waits after the last + / − on a line before saving it, so quick clicks send one save. */
+export const cartSaveDelayMs = 300;
+
+const unitsIn = (cart: Cart) => cart.lines.reduce((count, line) => count + line.quantity, 0);
+
+/** A quantity the Customer chose that the server has not confirmed yet; null means removed. */
+type LocalChange = { quantity: number | null; version: number };
+
 export function CartView({ customerHasCart, initialCart }: { customerHasCart: boolean; initialCart: Cart }) {
+  const router = useRouter();
   const [cart, setCart] = useState<Cart>(initialCart);
   const [ready, setReady] = useState(customerHasCart);
   const [message, setMessage] = useState<string>();
-  const [pendingLineId, setPendingLineId] = useState<number>();
   // Ticks the Customer changed, by Size. Untouched lines are ticked when they can be ordered, so new lines start ticked.
   const [choices, setChoices] = useState<ReadonlyMap<number, boolean>>(new Map());
-  const [isPending, startTransition] = useTrackedTransition();
+  // A Customer's Cart changes on screen at once; the server's copy and the unsaved changes are kept apart.
+  const confirmed = useRef(initialCart);
+  const localChanges = useRef(new Map<number, LocalChange>());
+  const saveTimers = useRef(new Map<number, { timer: number; save: () => Promise<void> }>());
+  const saving = useRef(new Set<Promise<void>>());
+
+  /** The server's Cart with the Customer's unsaved changes on top: what the page and the badge show. */
+  const showCart = useCallback(() => {
+    const lines = confirmed.current.lines.flatMap((line) => {
+      const change = localChanges.current.get(line.id);
+      if (!change) return [line];
+      return change.quantity === null ? [] : [{ ...line, quantity: change.quantity }];
+    });
+    const shown = { lines, subtotalInCentavos: lines.reduce((subtotal, line) => subtotal + line.priceInCentavos * line.quantity, 0) };
+    setCart(shown);
+    setCustomerCartCount(unitsIn(shown));
+  }, []);
 
   useEffect(() => {
     if (!customerHasCart) {
@@ -48,60 +74,95 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
       return () => window.clearTimeout(timer);
     }
 
+    // The page arrives with the Cart already read; only a sign-in merge changes it behind our back.
     const loadCart = () => {
-      void getPersistedCart().then(setCart).catch(() => undefined);
+      void getPersistedCart().then((next) => {
+        confirmed.current = next;
+        showCart();
+      }).catch(() => undefined);
     };
-    loadCart();
     window.addEventListener("cart-merged", loadCart);
     return () => window.removeEventListener("cart-merged", loadCart);
-  }, [customerHasCart]);
+  }, [customerHasCart, showCart]);
+
+  /** Sends every waiting save now and resolves once all saves have landed. */
+  const flushSaves = useCallback(async () => {
+    for (const [lineId, { timer, save }] of saveTimers.current) {
+      window.clearTimeout(timer);
+      saveTimers.current.delete(lineId);
+      void save();
+    }
+    await Promise.all(saving.current);
+  }, []);
+
+  // Leaving the page mid-wait still saves the last quantity.
+  useEffect(() => () => { void flushSaves(); }, [flushSaves]);
+
+  function saveLine(lineId: number, change: LocalChange) {
+    const work = (async () => {
+      try {
+        confirmed.current = change.quantity === null
+          ? await removeCartLine(lineId)
+          : await updateCartLine(lineId, change.quantity);
+      } catch {
+        setMessage(change.quantity === null
+          ? "We couldn't remove that Cart line. Please try again."
+          : "We couldn't update that Cart line. Please try again.");
+      }
+      // A newer change to this line is still on its way; keep showing it.
+      if (localChanges.current.get(lineId)?.version === change.version) localChanges.current.delete(lineId);
+      showCart();
+    })();
+    saving.current.add(work);
+    void work.finally(() => saving.current.delete(work));
+    return work;
+  }
+
+  function changeCustomerLine(line: DisplayLine, quantity: number | null) {
+    const change = { quantity, version: (localChanges.current.get(line.id)?.version ?? 0) + 1 };
+    localChanges.current.set(line.id, change);
+    setMessage(undefined);
+    showCart();
+
+    const waiting = saveTimers.current.get(line.id);
+    if (waiting) window.clearTimeout(waiting.timer);
+    saveTimers.current.delete(line.id);
+    const save = () => saveLine(line.id, change);
+    if (quantity === null) {
+      void save();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      saveTimers.current.delete(line.id);
+      void save();
+    }, cartSaveDelayMs);
+    saveTimers.current.set(line.id, { timer, save });
+  }
 
   function changeQuantity(line: DisplayLine, quantity: number) {
     if (quantity < 1) return remove(line);
-    setPendingLineId(line.id);
-    setMessage(undefined);
-    if (customerHasCart) {
-      startTransition(async () => {
-        try {
-          setCart(await updateCartLine(line.id, quantity));
-        } catch {
-          setMessage("We couldn't update that Cart line. Please try again.");
-        } finally {
-          setPendingLineId(undefined);
-        }
-      });
-      return;
-    }
+    const capped = Math.min(quantity, cartLineQuantityLimit);
+    if (customerHasCart) return changeCustomerLine(line, capped);
 
     const next = readVisitorCart().map((visitorLine) => (
-      visitorLine.sizeId === line.sizeId
-        ? { ...visitorLine, quantity: Math.min(quantity, cartLineQuantityLimit) }
-        : visitorLine
+      visitorLine.sizeId === line.sizeId ? { ...visitorLine, quantity: capped } : visitorLine
     ));
     writeVisitorCart(next);
     setCart(visitorCart());
-    setPendingLineId(undefined);
   }
 
   function remove(line: DisplayLine) {
-    setPendingLineId(line.id);
-    setMessage(undefined);
-    if (customerHasCart) {
-      startTransition(async () => {
-        try {
-          setCart(await removeCartLine(line.id));
-        } catch {
-          setMessage("We couldn't remove that Cart line. Please try again.");
-        } finally {
-          setPendingLineId(undefined);
-        }
-      });
-      return;
-    }
+    if (customerHasCart) return changeCustomerLine(line, null);
 
     writeVisitorCart(readVisitorCart().filter((visitorLine) => visitorLine.sizeId !== line.sizeId));
     setCart(visitorCart());
-    setPendingLineId(undefined);
+  }
+
+  /** Checkout reads the saved Cart, so a quantity still waiting to save goes first. */
+  function checkout(event: MouseEvent<HTMLAnchorElement>, href: string) {
+    if (saveTimers.current.size === 0 && saving.current.size === 0) return;
+    event.preventDefault();
+    void trackLoading(flushSaves()).then(() => router.push(href));
   }
 
   if (!ready) return <CartSkeleton />;
@@ -166,7 +227,6 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
           </div>
           <ul className="divide-y divide-line border-y border-line">
             {cart.lines.map((line) => {
-              const pending = isPending && pendingLineId === line.id;
               return (
                 <li key={line.id} className="flex flex-wrap items-center gap-x-6 gap-y-4 py-7">
                   <input
@@ -189,7 +249,7 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
                       {line.sizeLabel} · {formatPeso(line.priceInCentavos)} each
                     </p>
                     {!line.available && <p className="text-sm font-medium text-warning">{line.blockedReason ?? "This Size is currently unavailable."}</p>}
-                    <Button type="button" variant="link" size="link-sm" disabled={pending} onClick={() => remove(line)}>
+                    <Button type="button" variant="link" size="link-sm" onClick={() => remove(line)}>
                       Remove
                     </Button>
                   </div>
@@ -198,7 +258,6 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
                       <button
                         type="button"
                         aria-label={`Decrease ${line.productName} quantity`}
-                        disabled={pending}
                         onClick={() => changeQuantity(line, line.quantity - 1)}
                         className="grid size-8 place-items-center rounded-full text-ink transition hover:bg-lavender-soft disabled:opacity-50"
                       >
@@ -210,7 +269,7 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
                       <button
                         type="button"
                         aria-label={`Increase ${line.productName} quantity`}
-                        disabled={pending || line.quantity === cartLineQuantityLimit}
+                        disabled={line.quantity >= cartLineQuantityLimit}
                         onClick={() => changeQuantity(line, line.quantity + 1)}
                         className="grid size-8 place-items-center rounded-full text-ink transition hover:bg-lavender-soft disabled:opacity-50"
                       >
@@ -250,7 +309,10 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
           </div>
           {chosen.length > 0 ? (
             <Button asChild variant="pill" size="pill-lg" className="w-full">
-              <Link href={checkoutHref(chosen.map((line) => line.sizeId), chosen.length === cart.lines.length)}>
+              <Link
+                href={checkoutHref(chosen.map((line) => line.sizeId), chosen.length === cart.lines.length)}
+                onClick={(event) => checkout(event, event.currentTarget.getAttribute("href") ?? "/checkout")}
+              >
                 Checkout
                 <ArrowRight aria-hidden className="size-5" />
               </Link>

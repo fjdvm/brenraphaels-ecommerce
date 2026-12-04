@@ -2,13 +2,19 @@
 
 import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { CountBadge } from "@/components/shared/count-badge";
+import {
+  readCustomerCartCount,
+  seedCustomerCartCount,
+  subscribeToCustomerCartCount,
+} from "@/lib/orders/customer-cart-count";
 import { readVisitorCart, subscribeToVisitorCart } from "@/lib/orders/visitor-cart";
 
 const visitorCartCount = () => readVisitorCart().reduce((count, line) => count + line.quantity, 0);
 const noCount = () => 0;
+const noCustomerCount = () => undefined;
 
 /** The cart icon: a link to the Cart, badged with how many units are in it. */
 export function CartLink({
@@ -18,11 +24,17 @@ export function CartLink({
 }: {
   className?: string;
   size?: number;
-  /** The signed-in Customer's count; leave it out to count the browser's Visitor Cart. */
+  /** The signed-in Customer's count as the server rendered it; leave it out to count the browser's Visitor Cart. */
   customerCount?: number;
 }) {
   const visitorCount = useSyncExternalStore(subscribeToVisitorCart, visitorCartCount, noCount);
-  const count = customerCount ?? visitorCount;
+  const liveCustomerCount = useSyncExternalStore(subscribeToCustomerCartCount, readCustomerCartCount, noCustomerCount);
+
+  useEffect(() => {
+    if (customerCount !== undefined) seedCustomerCartCount(customerCount);
+  }, [customerCount]);
+
+  const count = customerCount === undefined ? visitorCount : (liveCustomerCount ?? customerCount);
 
   return (
     <Link

@@ -37,6 +37,8 @@ export type CartStore = {
   /** Units across every line, without reading stock or photos. */
   count(customerId: string): Promise<number>;
   addSize(customerId: string, sizeId: number, quantity: number): Promise<Cart>;
+  /** Adds like `addSize`, without reading the whole Cart back (no stock or photo lookups). */
+  addLine(customerId: string, sizeId: number, quantity: number): Promise<void>;
   updateLine(customerId: string, lineId: number, quantity: number): Promise<Cart>;
   removeLine(customerId: string, lineId: number): Promise<Cart>;
   /** Empties the Cart, e.g. once its lines have been snapshotted onto a placed Order. */
@@ -102,7 +104,7 @@ export function createCartStore<
     return row.units;
   }
 
-  async function addSize(customerId: string, sizeId: number, quantity: number): Promise<Cart> {
+  async function addLine(customerId: string, sizeId: number, quantity: number): Promise<void> {
     const amount = cappedQuantity(quantity);
     const [size] = await db.select().from(sizes).where(eq(sizes.id, sizeId));
     if (!size || !size.available || size.discontinued) {
@@ -122,7 +124,10 @@ export function createCartStore<
     } else {
       await db.insert(cartLines).values({ customerId, sizeId, quantity: amount });
     }
+  }
 
+  async function addSize(customerId: string, sizeId: number, quantity: number): Promise<Cart> {
+    await addLine(customerId, sizeId, quantity);
     return get(customerId);
   }
 
@@ -175,12 +180,12 @@ export function createCartStore<
       const transactionalStore = createCartStore(transaction, files, stock);
       for (const line of lines) {
         if (Number.isInteger(line.sizeId) && Number.isInteger(line.quantity) && line.quantity > 0) {
-          await transactionalStore.addSize(customerId, line.sizeId, line.quantity);
+          await transactionalStore.addLine(customerId, line.sizeId, line.quantity);
         }
       }
     });
     return get(customerId);
   }
 
-  return { get, count, addSize, updateLine, removeLine, clear, mergeVisitorCart };
+  return { get, count, addSize, addLine, updateLine, removeLine, clear, mergeVisitorCart };
 }

@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
 
 import { CartLink } from "@/components/shared/cart-link";
+import { adjustCustomerCartCount, resetCustomerCartCount } from "@/lib/orders/customer-cart-count";
 import { addVisitorCartLine, clearVisitorCart } from "@/lib/orders/visitor-cart";
 
 const line = {
@@ -16,6 +17,7 @@ const line = {
 
 afterEach(() => {
   cleanup();
+  resetCustomerCartCount();
   window.localStorage.clear();
 });
 
@@ -48,5 +50,24 @@ describe("Cart link", () => {
 
     act(() => clearVisitorCart());
     expect(screen.getByRole("link").textContent).toBe("");
+  });
+
+  test("moves a Customer's badge as soon as the Cart changes in the browser", () => {
+    render(<><CartLink customerCount={2} /><CartLink customerCount={2} /></>);
+
+    act(() => adjustCustomerCartCount(1));
+
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["3", "3"]);
+  });
+
+  test("a new count from the server replaces the browser's; the same count again does not", () => {
+    const { rerender } = render(<CartLink customerCount={2} />);
+    act(() => adjustCustomerCartCount(1));
+
+    rerender(<CartLink customerCount={2} />);
+    expect(screen.getByRole("link").textContent).toBe("3");
+
+    rerender(<CartLink customerCount={5} />);
+    expect(screen.getByRole("link").textContent).toBe("5");
   });
 });

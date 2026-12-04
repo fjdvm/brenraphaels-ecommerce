@@ -7,8 +7,13 @@ import type { VisitorStore } from "./visitor";
 export function createVisitorStore<
   TQueryResult extends PgQueryResultHKT,
   TSchema extends Record<string, unknown>,
->(db: PgDatabase<TQueryResult, TSchema>): VisitorStore {
+>(db: PgDatabase<TQueryResult, TSchema>): VisitorStore & { hasCustomer(userId: string): Promise<boolean> } {
   return {
+    /** Whether this login has Customer details on file: one indexed lookup, no Addresses. */
+    async hasCustomer(userId) {
+      const [customer] = await db.select({ id: customers.id }).from(customers).where(eq(customers.id, userId)).limit(1);
+      return customer !== undefined;
+    },
     async findCustomer(userId) {
       const [customer] = await db
         .select({
