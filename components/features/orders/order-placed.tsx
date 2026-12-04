@@ -11,18 +11,16 @@ import { formatPlacedAt, needsPayment, orderAmountPaidInCentavos, paymentChannel
 import type { Order } from "@/lib/orders/orders";
 import { isPrepaid } from "@/lib/orders/payment-methods";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
-import { pickupReminder, type PickupInstructions } from "@/lib/pickup/instructions";
+import { type PickupInstructions } from "@/lib/pickup/instructions";
 
 /** The screen after checkout: Pay now through Xendit once the Order can take it, the receipt once paid, and the summary. */
 export function OrderPlacedView({ order, firstName, pickup = null, onlinePayments = null }: { order: Order; firstName?: string; pickup?: PickupInstructions | null; onlinePayments?: OnlinePayments }) {
   const label = PAYMENT_LABELS[order.paymentMethod];
   const prepaid = isPrepaid(order.paymentMethod);
   const total = orderAmountPaidInCentavos(order);
-  const discount = order.approvedDiscountInCentavos ?? 0;
   // Pay first: an online Order paid through Xendit, or waiting for that payment.
   const online = prepaid && onlinePayments !== null && order.status !== "placed";
   const paidOnline = order.onlinePayment ?? null;
-  const reminder = order.fulfillmentMethod === "pickup" ? pickupReminder(order) : null;
   const freeDelivery = order.fulfillmentMethod === "delivery" && order.freeDelivery === true;
   const feePending = order.fulfillmentMethod === "delivery" && order.deliveryFeeInCentavos === null && !freeDelivery;
 
@@ -72,17 +70,12 @@ export function OrderPlacedView({ order, firstName, pickup = null, onlinePayment
           ) : (
             <p className="text-sm text-body">Pay cash when {order.fulfillmentMethod === "pickup" ? "you collect" : "we deliver"} your Order.</p>
           )}
-          {order.fulfillmentMethod === "pickup" && (pickup || reminder) ? (
+          {order.fulfillmentMethod === "pickup" && pickup ? (
             <section aria-labelledby="pickup-heading" className="flex flex-col gap-2 border border-line bg-surface-soft p-4 text-sm tracking-[0.35px] text-body">
               <h3 className="font-medium text-ink" id="pickup-heading">Pickup instructions</h3>
-              {pickup ? (
-                <>
-                  <p><span className="text-muted">Address: </span>{pickup.address}</p>
-                  <p><span className="text-muted">Hours: </span>{pickup.hours}</p>
-                  {pickup.note ? <p>{pickup.note}</p> : null}
-                </>
-              ) : null}
-              {reminder ? <p className="font-medium text-ink">{reminder}</p> : null}
+              <p><span className="text-muted">Address: </span>{pickup.address}</p>
+              <p><span className="text-muted">Hours: </span>{pickup.hours}</p>
+              {pickup.note ? <p>{pickup.note}</p> : null}
             </section>
           ) : null}
           <Button asChild className="self-start" variant="link"><Link href="/profile/orders">{prepaid && needsPayment(order) ? "Pay later in My orders" : "View my orders"}</Link></Button>
@@ -98,7 +91,6 @@ export function OrderPlacedView({ order, firstName, pickup = null, onlinePayment
             ))}
           </ul>
           <dl className="flex flex-col gap-3 border-t border-line pt-3 text-sm tracking-[0.35px]">
-            {discount > 0 ? <div className="flex justify-between"><dt className="text-muted">Senior/PWD discount</dt><dd className="text-success">−{formatPeso(discount)}</dd></div> : null}
             <div className="flex justify-between"><dt className="text-muted">{order.fulfillmentMethod === "pickup" ? "Pickup" : "Delivery"}</dt><dd className="text-ink">{order.fulfillmentMethod === "pickup" ? "Free" : freeDelivery ? "Delivery: Free" : feePending ? (typeof order.lalamoveQuoteInCentavos === "number" ? `${formatPeso(order.lalamoveQuoteInCentavos)} (Lalamove quote)` : "Fee to follow") : formatPeso(order.deliveryFeeInCentavos ?? 0)}</dd></div>
             <div className="flex justify-between"><dt className="text-muted">Payment</dt><dd className="text-ink">{label}{online ? (paidOnline || order.paidAt ? " · paid" : " · not paid yet") : prepaid ? (order.paymentProof ? " · reference sent" : " · waiting for reference") : ""}</dd></div>
             {freeDelivery && order.status === "placed" ? <p className="text-xs text-warning">{FREE_DELIVERY_CONFIRMATION_NOTICE}</p> : null}

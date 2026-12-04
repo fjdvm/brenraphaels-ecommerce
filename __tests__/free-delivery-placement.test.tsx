@@ -16,7 +16,7 @@ import { createTestDatabase } from "./helpers/test-database";
 
 vi.mock("../lib/orders/stock", async (importOriginal) => ({ ...await importOriginal<typeof import("../lib/orders/stock")>(), gatewayShopStock: () => new FakeShopStock() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("@/app/(site)/(protected)/checkout/actions", () => ({ addCheckoutAddress: vi.fn(), placeOrder: vi.fn(), uploadSeniorPwdPhoto: vi.fn() }));
+vi.mock("@/app/(site)/(protected)/checkout/actions", () => ({ addCheckoutAddress: vi.fn(), placeOrder: vi.fn() }));
 vi.mock("../lib/email/brevo-transport", () => ({
   createBrevoTransport: () => ({ transport: { sendMail: vi.fn(async () => {}) }, sender: "shop@example.com" }),
   requiredEnvironment: () => "https://shop.example.com",
@@ -75,7 +75,7 @@ describe("placing a Delivery Order", () => {
     const later = createOrderStore(db, undefined, undefined, undefined, async () => 900_000);
     const [listed] = await later.listForCustomer("customer-1");
     expect(listed).toMatchObject({ id: order.id, freeDelivery: true, freeDeliveryThresholdInCentavos: THRESHOLD });
-    await expect(store.confirm(order.id, { subtotalInCentavos: 300_000, approvedDiscountInCentavos: 0, deliveryFeeInCentavos: 0, totalInCentavos: 300_000 })).resolves.toMatchObject({ order: { freeDelivery: true, freeDeliveryThresholdInCentavos: THRESHOLD } });
+    await expect(store.confirm(order.id, { subtotalInCentavos: 300_000, deliveryFeeInCentavos: 0, totalInCentavos: 300_000 })).resolves.toMatchObject({ order: { freeDelivery: true, freeDeliveryThresholdInCentavos: THRESHOLD } });
   });
 
   test("a free-delivery Order is not auto-confirmed and the Customer can cancel it until Staff confirm", async () => {
@@ -98,7 +98,7 @@ describe("confirming an Order placed before free delivery shipped", () => {
     );
     return row.rows[0].id;
   }
-  const confirmation = (subtotal: number) => ({ subtotalInCentavos: subtotal, approvedDiscountInCentavos: 0, deliveryFeeInCentavos: 0, totalInCentavos: subtotal });
+  const confirmation = (subtotal: number) => ({ subtotalInCentavos: subtotal, deliveryFeeInCentavos: 0, totalInCentavos: subtotal });
 
   test("gets the rule when Staff confirm it", async () => {
     const id = await legacy(300_000, null);

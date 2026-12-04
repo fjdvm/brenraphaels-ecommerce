@@ -9,7 +9,6 @@ const collected = [
   "Delivery details, including the map pin you set for each address",
   "Payment information: the method, status and reference of each payment. You enter wallet, card and bank details on Xendit's page, not ours",
   "Refund details you give us, such as the account a refund is paid out to",
-  "Senior Citizen or PWD ID photos you upload for the discount",
   "Transaction information (items viewed, purchased or returned)",
   "Photos and videos you send with a return report",
   "Communications with us, including Support tickets and Order assistant chats",
@@ -33,7 +32,7 @@ const recipients = [
   "Xendit, which processes online payments and refunds",
   "Lalamove and other couriers, which receive your name, phone number, address and map pin to deliver your order",
   "OpenStreetMap and OpenRouteService, which draw our maps and delivery routes",
-  "Groq and Google, whose AI models write Order assistant replies and read Senior Citizen or PWD ID photos for our team",
+  "Groq and Google, whose AI models write Order assistant replies",
   "Marketing partners and affiliates, where you have opted in",
   "Third parties, where you have given consent",
   "Legal authorities or in a business transaction, where the law requires it",
@@ -105,10 +104,7 @@ export default function PrivacyPage() {
         <p>
           Some tasks are helped by AI, but a person always makes the decision.
           The Order assistant answers questions about your own orders and
-          cannot change anything. When you upload a Senior Citizen or PWD ID,
-          an automated check reads the photo and flags anything our team
-          should look at; our team approves or declines it. The AI model gets
-          only the photo, and we never store your ID number.
+          cannot change anything.
         </p>
       </section>
       <section>

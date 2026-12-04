@@ -8,10 +8,10 @@ import { loadPaymentWindowHours } from "./payment-window";
 import { PAY_FIRST_NEEDS_QUOTE } from "./pay-first";
 import { gatewayShopStock, type ShopStock } from "./stock";
 import { gatewayProductImages, productThumbnail, type ProductImageFiles, type ProductImageReference } from "../catalog/product-images";
-import { and, asc, desc, eq, gte, inArray, isNull, isNotNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { seniorPwdVerifications, orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products } from "../db/schema";
+import { orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products } from "../db/schema";
 import { courierBooking, type CourierBooking } from "../validators/courier";
 import { fileIdField } from "../validators/file-id";
 import { staffAttribution } from "../validators/staff";
@@ -19,9 +19,6 @@ import { createCartStore } from "./cart";
 import { onlySizes } from "./cart-selection";
 import { codAllowed, COD_OVER_LIMIT_MESSAGE } from "./cod-limit";
 import { isInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "./delivery-area";
-import { discountedLine, loadDiscountRule, ruleDiscount, type DiscountRule, type LimitPeriod } from "../senior-pwd/discount-rule";
-import { capSeniorPwdDiscount, philippinePeriod } from "../senior-pwd/id-number";
-import { activeVerification } from "../senior-pwd/store";
 import { customerActor, orderTarget, queueAudit } from "../audit/record";
 
 export { paymentMethods, prepaidMethods, MANAGER_AFTER_REJECTIONS, isLockedForManager, isPrepaid, type PaymentMethod } from "./payment-methods";
@@ -97,8 +94,7 @@ export type Order = {
   deliveryFeeInCentavos: number | null;
   /** The live Lalamove fee shown at checkout, before free delivery; Staff confirm with it. Null when none was quoted. */
   lalamoveQuoteInCentavos?: number | null;
-  /** The final amounts Staff confirmed; empty until then, and never recalculated afterwards. */
-  approvedDiscountInCentavos?: number | null;
+  /** The final total Staff confirmed; empty until then, and never recalculated afterwards. */
   totalInCentavos?: number | null;
   confirmedAt?: Date | null;
   /** Why the Order was cancelled, when it was cancelled before preparing; null otherwise. */
@@ -109,11 +105,6 @@ export type Order = {
   freeDelivery?: boolean;
   /** The Free delivery threshold in force when judged, in centavos; null before the rule has been judged. */
   freeDeliveryThresholdInCentavos?: number | null;
-  /**
-   * The Senior/PWD discount's weekly-cap figures, never the ID number: saved at confirmation, a live preview before.
-   * Null when the Order has no discount.
-   */
-  seniorPwd?: { discountInCentavos: number; allowanceUsedInCentavos: number; reductionReason: string | null } | null;
   packedBy?: { id: string; name: string; at: Date } | null;
   paidById: string | null;
   paidByName: string | null;
@@ -155,7 +146,7 @@ export type PlaceOrderInput = {
   /** Only these Cart lines, by Size, are ordered; the rest stay in the Cart. Absent orders the whole Cart. */
   sizeIds?: number[];
   /**
-   * Pay first: an online (Xendit) Order skips Staff confirmation. Its fee, discount and total are fixed at placement,
+   * Pay first: an online (Xendit) Order skips Staff confirmation. Its fee and total are fixed at placement,
    * so the Customer goes straight to Xendit. It needs a live Lalamove quote unless delivery is free.
    */
   payFirst?: boolean;
@@ -164,7 +155,6 @@ export type PlaceOrderInput = {
 /** What Staff saw when they pressed Confirm Order: the storefront checks each figure against its own. */
 export type OrderConfirmation = {
   subtotalInCentavos: number;
-  approvedDiscountInCentavos: number;
   /** Null for a Pickup Order; ₱0 is a valid entered fee for Delivery. */
   deliveryFeeInCentavos: number | null;
   totalInCentavos: number;
@@ -256,7 +246,6 @@ export function createOrderStore<
   defer: (work: () => Promise<void>) => void = work => after(work),
   readThreshold: () => Promise<number | null> = () => loadFreeDeliveryThreshold(),
   readPaymentWindowHours: () => Promise<number> = () => loadPaymentWindowHours(),
-  readDiscountRule: () => Promise<DiscountRule> = () => loadDiscountRule(),
 ): OrderStore {
   const reservations = createStockReservations(db, stock);
   /** The same stock without reads, for use while rows are locked. */
@@ -333,14 +322,12 @@ export function createOrderStore<
       subtotalInCentavos: row.subtotalInCentavos,
       deliveryFeeInCentavos: row.deliveryFeeInCentavos,
       lalamoveQuoteInCentavos: row.lalamoveQuoteInCentavos,
-      approvedDiscountInCentavos: row.approvedDiscountInCentavos,
       totalInCentavos: row.totalInCentavos,
       confirmedAt: row.confirmedAt,
       cancelReason: row.cancelReason,
       paymentDeadlineAt: row.paymentDeadlineAt,
       freeDelivery: row.freeDelivery,
       freeDeliveryThresholdInCentavos: row.freeDeliveryThresholdInCentavos,
-      seniorPwd: await seniorPwdFigures(row),
       packedBy: row.packedById && row.packedByName && row.packedAt ? { id: row.packedById, name: row.packedByName, at: row.packedAt } : null,
       paidById: row.paidById,
       paidByName: row.paidByName,
@@ -467,7 +454,6 @@ export function createOrderStore<
     }
     if (input.confirmation) {
       if (input.status !== "confirmed") throw new OrderStatusUpdateError("Final amounts can only be saved when confirming an Order.");
-      // The quick checks come first; the discount is checked again under the ID's lock inside the transaction.
       const early = confirmationProblem(persistedOrder, input.confirmation);
       if (early) throw new OrderStatusUpdateError(early);
     }
@@ -477,7 +463,7 @@ export function createOrderStore<
       if (input.status !== "delivered" || persistedOrder.paymentMethod !== "cash-on-delivery") {
         throw new OrderStatusUpdateError("Cash collected can only be recorded when a Cash on Delivery Order is delivered.");
       }
-      const total = persistedOrder.subtotalInCentavos - (persistedOrder.approvedDiscountInCentavos ?? 0) + (persistedOrder.deliveryFeeInCentavos ?? 0);
+      const total = persistedOrder.totalInCentavos ?? persistedOrder.subtotalInCentavos + (persistedOrder.deliveryFeeInCentavos ?? 0);
       if (codCollection.amountInCentavos !== total) {
         throw new OrderStatusUpdateError("The collected amount must equal the Order total. Refresh the Order before trying again.");
       }
@@ -529,14 +515,6 @@ export function createOrderStore<
     const updatedOrder = await db.transaction(async (transaction) => {
       // Serialize delivery with failed-attempt decisions and refuse disposed goods.
       await transaction.select({ id: orders.id }).from(orders).where(eq(orders.id, orderId)).for("update");
-      // The weekly cap is checked under a lock on the ID, so two Orders from one ID cannot both pass it.
-      let quote: SeniorPwdQuote | undefined;
-      if (input.confirmation) {
-        await lockSeniorPwdId(transaction, persistedOrder);
-        quote = await seniorPwdQuote(transaction, persistedOrder, new Date());
-        const wrong = confirmationProblem(persistedOrder, input.confirmation, quote.discountInCentavos);
-        if (wrong) throw new OrderStatusUpdateError(wrong);
-      }
       if (input.cancelRequestId) {
         if (input.status !== "cancelled") throw new OrderStatusUpdateError("A cancellation request can only close with a cancellation.");
         const [waiting] = await transaction.select({ id: orderCancelRequests.id }).from(orderCancelRequests)
@@ -569,14 +547,11 @@ export function createOrderStore<
             ? {}
             : { deliveryFeeInCentavos: input.deliveryFeeInCentavos }),
           ...(input.confirmation ? {
-            approvedDiscountInCentavos: input.confirmation.approvedDiscountInCentavos,
             totalInCentavos: input.confirmation.totalInCentavos,
-            ...(quote && persistedOrder.seniorPwdVerificationId !== null
-              ? { seniorPwdAllowanceUsedInCentavos: quote.allowanceUsedInCentavos, seniorPwdReductionReason: quote.reason } : {}),
             confirmedAt: confirmedAt ?? new Date(),
             ...(paymentDeadlineAt ? { paymentDeadlineAt } : {}),
             ...(judgedThreshold === null ? {} : {
-              freeDelivery: qualifiesForFreeDelivery(input.confirmation.subtotalInCentavos - input.confirmation.approvedDiscountInCentavos, judgedThreshold),
+              freeDelivery: qualifiesForFreeDelivery(input.confirmation.subtotalInCentavos, judgedThreshold),
               freeDeliveryThresholdInCentavos: judgedThreshold,
             }),
           } : {}),
@@ -666,61 +641,14 @@ export function createOrderStore<
     return toOrder(updated, await linesForOrder(updated.id));
   }
 
-  type SeniorPwdQuote = { discountInCentavos: number; allowanceUsedInCentavos: number; reason: string | null };
-  type Handle = Pick<typeof db, "select" | "execute">;
-
-  /** The ID's hash, which ties together every verification and Order that used the same ID. */
-  async function idHashOf(handle: Handle, row: typeof orders.$inferSelect): Promise<string | null> {
-    if (row.seniorPwdVerificationId === null) return null;
-    const [verification] = await handle.select({ idHash: seniorPwdVerifications.idHash }).from(seniorPwdVerifications)
-      .where(eq(seniorPwdVerifications.id, row.seniorPwdVerificationId));
-    return verification?.idHash ?? null;
-  }
-
-  async function lockSeniorPwdId(handle: Handle, row: typeof orders.$inferSelect) {
-    const idHash = await idHashOf(handle, row);
-    if (idHash) await handle.execute(sql`select pg_advisory_xact_lock(hashtext(${idHash}))`);
-  }
-
-  /**
-   * The discount Staff may approve now: the Order's one-item discount, counted only while the ID is approved, and held to what the ID has
-   * left of its limit for the Philippine-Time day, week or month of `at` under the rule the Order was placed with. Cancelled Orders count for nothing, so they
-   * give their allowance back. The Order itself never counts against itself.
-   */
-  async function seniorPwdQuote(handle: Handle, row: typeof orders.$inferSelect, at: Date): Promise<SeniorPwdQuote> {
-    if (row.seniorPwdVerificationId === null) return { discountInCentavos: 0, allowanceUsedInCentavos: 0, reason: null };
-    const [verification] = await handle.select({ status: seniorPwdVerifications.status, idHash: seniorPwdVerifications.idHash })
-      .from(seniorPwdVerifications).where(eq(seniorPwdVerifications.id, row.seniorPwdVerificationId));
-    if (verification?.status !== "approved") return { discountInCentavos: 0, allowanceUsedInCentavos: 0, reason: null };
-    // The limit and period this Order was placed under; Orders from before the rule was configurable used ₱125 per week.
-    const limit = { limitInCentavos: row.seniorPwdLimitInCentavos ?? 12_500, per: (row.seniorPwdLimitPer ?? "week") as LimitPeriod };
-    const { start, end } = philippinePeriod(at, limit.per);
-    const [used] = await handle.select({ total: sql<number>`coalesce(sum(${orders.approvedDiscountInCentavos}), 0)::int` })
-      .from(orders).innerJoin(seniorPwdVerifications, eq(orders.seniorPwdVerificationId, seniorPwdVerifications.id))
-      .where(and(eq(seniorPwdVerifications.idHash, verification.idHash), ne(orders.id, row.id), ne(orders.status, "cancelled"),
-        isNotNull(orders.confirmedAt), gte(orders.confirmedAt, start), lt(orders.confirmedAt, end)));
-    return capSeniorPwdDiscount(row.seniorPwdDiscountInCentavos ?? 0, used?.total ?? 0, limit);
-  }
-
-  /** What CREOMS reads: the saved figures once confirmed, the live preview before. Never the ID number. */
-  async function seniorPwdFigures(row: typeof orders.$inferSelect): Promise<Order["seniorPwd"]> {
-    if (row.seniorPwdVerificationId === null) return null;
-    if (row.confirmedAt && row.approvedDiscountInCentavos !== null) {
-      return { discountInCentavos: row.approvedDiscountInCentavos, allowanceUsedInCentavos: row.seniorPwdAllowanceUsedInCentavos ?? 0, reductionReason: row.seniorPwdReductionReason };
-    }
-    const quote = await seniorPwdQuote(db, row, new Date());
-    return { discountInCentavos: quote.discountInCentavos, allowanceUsedInCentavos: quote.allowanceUsedInCentavos, reductionReason: quote.reason };
-  }
-
   /** Why these amounts cannot be saved, or undefined when each matches the storefront's own figures. */
-  function confirmationProblem(row: typeof orders.$inferSelect, c: OrderConfirmation, expectedDiscount?: number): string | undefined {
+  function confirmationProblem(row: typeof orders.$inferSelect, c: OrderConfirmation): string | undefined {
     const fee = c.deliveryFeeInCentavos;
     if (row.fulfillmentMethod === "pickup" && fee !== null) return "A Pickup Order has no Delivery fee.";
     if (row.fulfillmentMethod === "delivery" && fee === null) return "A confirmed Delivery Order must include its Delivery fee.";
     if (c.subtotalInCentavos !== row.subtotalInCentavos) return "The subtotal does not match this Order's subtotal. Refresh the Order before confirming.";
-    if (expectedDiscount !== undefined && c.approvedDiscountInCentavos !== expectedDiscount) return "The approved discount does not match this Order's discount. Refresh the Order before confirming.";
-    if (c.totalInCentavos !== c.subtotalInCentavos - c.approvedDiscountInCentavos + (fee ?? 0)) {
-      return "The total does not match subtotal minus approved discount plus Delivery fee. Refresh the Order before confirming.";
+    if (c.totalInCentavos !== c.subtotalInCentavos + (fee ?? 0)) {
+      return "The total does not match subtotal plus Delivery fee. Refresh the Order before confirming.";
     }
     return undefined;
   }
@@ -730,7 +658,7 @@ export function createOrderStore<
       const [row] = await db.select().from(orders).where(eq(orders.id, orderId));
       if (!row) throw new OrderStatusUpdateError("Order was not found.");
       if (!row.confirmedAt || row.deliveryFeeQuoteRequired) return null;
-      const same = row.subtotalInCentavos === c.subtotalInCentavos && (row.approvedDiscountInCentavos ?? 0) === c.approvedDiscountInCentavos
+      const same = row.subtotalInCentavos === c.subtotalInCentavos
         && row.deliveryFeeInCentavos === c.deliveryFeeInCentavos && row.totalInCentavos === c.totalInCentavos;
       if (!same) throw new OrderStatusUpdateError("This Order was already confirmed with different amounts. Refresh the Order.");
       return { order: await toOrder(row, await linesForOrder(row.id)), replayed: true };
@@ -892,8 +820,6 @@ export function createOrderStore<
     }
     // Read outside the transaction: a failed read there would abort it. Null means the rule is judged at confirmation instead.
     const threshold = input.fulfillmentMethod === "delivery" ? await readThreshold().catch(() => null) : null;
-    // The Senior/PWD rule is read once, here, and each Order keeps the one it was placed under.
-    const discountRule = await readDiscountRule();
     const payFirst = input.payFirst === true && input.fulfillmentMethod === "delivery" && isPrepaid(input.paymentMethod);
     const paymentWindowHours = payFirst ? await readPaymentWindowHours() : 0;
     const attemptId = await reservations.begin(customerId, checked);
@@ -932,24 +858,13 @@ export function createOrderStore<
         deliveryAddress = chosenAddress;
       }
 
-      // A Customer with an approved ID gets the CREOMS discount automatically on one unit of their priciest item. An ID
-      // still being checked gives none yet: the Order places at full price like any other.
-      let seniorPwdVerificationId: number | null = null;
-      let seniorPwdDiscountInCentavos: number | null = null;
-      const approved = await activeVerification(transaction, customerId);
-      const discounted = approved ? discountedLine(cart.lines) : undefined;
-      if (approved && discounted) {
-        seniorPwdVerificationId = approved.id;
-        seniorPwdDiscountInCentavos = ruleDiscount(discountRule, discounted.priceInCentavos);
-      }
-
-      // Cash on Delivery is judged on the same amount: the items after discounts, without the delivery fee.
-      if (input.paymentMethod === "cash-on-delivery" && !codAllowed(cart.subtotalInCentavos - (seniorPwdDiscountInCentavos ?? 0))) {
+      // Cash on Delivery is judged on the items, without the delivery fee.
+      if (input.paymentMethod === "cash-on-delivery" && !codAllowed(cart.subtotalInCentavos)) {
         throw new Error(COD_OVER_LIMIT_MESSAGE);
       }
 
-      // Free delivery is judged once, on the subtotal after discounts, and saved with the threshold.
-      const freeDelivery = threshold !== null && qualifiesForFreeDelivery(cart.subtotalInCentavos - (seniorPwdDiscountInCentavos ?? 0), threshold);
+      // Free delivery is judged once, on the subtotal, and saved with the threshold.
+      const freeDelivery = threshold !== null && qualifiesForFreeDelivery(cart.subtotalInCentavos, threshold);
       if (payFirst && !freeDelivery && input.lalamoveQuoteInCentavos === undefined) throw new Error(PAY_FIRST_NEEDS_QUOTE);
 
       await createStockReservations(transaction, stock).reserve(attemptId, cart);
@@ -961,9 +876,6 @@ export function createOrderStore<
           paymentMethod: input.paymentMethod,
           // A Delivery Order waits for a Delivery fee, whatever its subtotal.
           status: input.fulfillmentMethod === "delivery" ? "placed" : "confirmed",
-          seniorPwdVerificationId,
-          seniorPwdDiscountInCentavos,
-          ...(seniorPwdVerificationId !== null ? { seniorPwdLimitInCentavos: discountRule.limitInCentavos, seniorPwdLimitPer: discountRule.per } : {}),
           subtotalInCentavos: cart.subtotalInCentavos,
           deliveryFeeInCentavos: null,
           ...(input.fulfillmentMethod === "delivery" && input.lalamoveQuoteInCentavos !== undefined
@@ -973,20 +885,15 @@ export function createOrderStore<
         })
         .returning();
       // Pay first: the final amounts are fixed now, exactly as Staff confirmation would fix them, and the payment window
-      // starts. The weekly Senior/PWD cap is checked under the ID's lock so two Orders from one ID cannot both pass it.
+      // starts.
       let order = placed;
       if (payFirst) {
         const now = new Date();
-        await lockSeniorPwdId(transaction, placed);
-        const quote = await seniorPwdQuote(transaction, placed, now);
         const fee = freeDelivery ? 0 : input.lalamoveQuoteInCentavos ?? 0;
         [order] = await transaction.update(orders).set({
           status: "confirmed",
           deliveryFeeInCentavos: fee,
-          approvedDiscountInCentavos: quote.discountInCentavos,
-          totalInCentavos: placed.subtotalInCentavos - quote.discountInCentavos + fee,
-          ...(placed.seniorPwdVerificationId !== null
-            ? { seniorPwdAllowanceUsedInCentavos: quote.allowanceUsedInCentavos, seniorPwdReductionReason: quote.reason } : {}),
+          totalInCentavos: placed.subtotalInCentavos + fee,
           confirmedAt: now,
           paymentDeadlineAt: new Date(now.getTime() + paymentWindowHours * 3_600_000),
         }).where(eq(orders.id, placed.id)).returning();
@@ -1023,7 +930,6 @@ export function createOrderStore<
         subtotalInCentavos: order.subtotalInCentavos,
         deliveryFeeInCentavos: order.deliveryFeeInCentavos,
         lalamoveQuoteInCentavos: order.lalamoveQuoteInCentavos,
-        approvedDiscountInCentavos: order.approvedDiscountInCentavos,
         totalInCentavos: order.totalInCentavos,
         confirmedAt: order.confirmedAt,
         paymentDeadlineAt: order.paymentDeadlineAt,

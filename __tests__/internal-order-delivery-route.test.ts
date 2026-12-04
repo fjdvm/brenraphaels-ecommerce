@@ -218,11 +218,11 @@ const collected = async () => (await db.select({
 }).from(orders))[0];
 
 test("saves the cash collected with a Cash on Delivery Order's delivery (epic-crms#601)", async () => {
-  await db.update(orders).set({ deliveryFeeInCentavos: 5000, approvedDiscountInCentavos: 1000 });
-  const response = await call(cod(14000));
+  await db.update(orders).set({ deliveryFeeInCentavos: 5000 });
+  const response = await call(cod(15000));
   expect(response.status).toBe(200);
-  expect(await persisted()).toMatchObject({ status: "delivered", codCollected: { amountInCentavos: 14000 } });
-  expect(await collected()).toMatchObject({ amount: 14000, at: expect.any(Date), byId: "ana", byName: "Ana Cruz" });
+  expect(await persisted()).toMatchObject({ status: "delivered", codCollected: { amountInCentavos: 15000 } });
+  expect(await collected()).toMatchObject({ amount: 15000, at: expect.any(Date), byId: "ana", byName: "Ana Cruz" });
 });
 
 test.each([

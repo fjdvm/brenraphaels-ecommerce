@@ -8,9 +8,7 @@ const windowMs = 10 * 60 * 1_000;
 export const authRateLimitMessage =
   "Too many attempts. Please try again in 10 minutes.";
 
-type AuthAction = "sign-up" | "forgot-password" | "resend-verification" | "senior-pwd-id" | "senior-pwd-read";
-// Reading an ID photo happens once per photo chosen (front and back, plus a retake or two), so it allows more.
-const actionMaxAttempts: Partial<Record<AuthAction, number>> = { "senior-pwd-read": 20 };
+type AuthAction = "sign-up" | "forgot-password" | "resend-verification";
 const attempts = new Map<string, { count: number; expiresAt: number }>();
 
 export async function allowAuthAttempt(action: AuthAction): Promise<boolean> {
@@ -31,7 +29,7 @@ export async function allowAuthAttempt(action: AuthAction): Promise<boolean> {
   const key = `${action}:${address}`;
   const entry = attempts.get(key);
   if (entry) {
-    if (entry.count >= (actionMaxAttempts[action] ?? maxAttempts)) return false;
+    if (entry.count >= maxAttempts) return false;
     entry.count++;
   } else {
     attempts.set(key, { count: 1, expiresAt: now + windowMs });

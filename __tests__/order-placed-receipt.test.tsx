@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 const order = (overrides: Partial<Order>): Order => ({
   id: 12, fulfillmentMethod: "delivery", paymentMethod: "gcash", status: "confirmed", subtotalInCentavos: 21_900, deliveryFeeInCentavos: 13_600,
-  approvedDiscountInCentavos: 500, totalInCentavos: 35_000, confirmedAt: new Date(), paymentDeadlineAt: new Date(Date.now() + 3_600_000),
+  totalInCentavos: 35_500, confirmedAt: new Date(), paymentDeadlineAt: new Date(Date.now() + 3_600_000),
   createdAt: new Date("2026-11-30T04:00:00Z"), lines: [{ productName: "Ube Powder", sizeLabel: "100 g", priceInCentavos: 21_900, quantity: 1, imageUrl: null }],
   deliveryAddress: null, paymentProof: null, paidById: null, paidByName: null, paidAt: null, deliveryPhotoRemovedAt: null, deliveryPhotoFileId: null, courier: null,
   ...overrides,
@@ -22,14 +22,13 @@ describe("after paying online", () => {
   test("a paid Order shows its receipt: amount, channel, time and Xendit reference", () => {
     render(<OrderPlacedView onlinePayments={online} order={order({
       status: "paid", paidById: "xendit", paidByName: "Xendit", paidAt: new Date("2026-11-30T05:00:00Z"),
-      onlinePayment: { invoiceId: "inv_1", channel: "GCASH", paidAt: new Date("2026-11-30T05:00:00Z"), amountInCentavos: 35_000 },
+      onlinePayment: { invoiceId: "inv_1", channel: "GCASH", paidAt: new Date("2026-11-30T05:00:00Z"), amountInCentavos: 35_500 },
     })} />);
     const receipt = screen.getByTestId("payment-receipt");
-    expect(receipt.textContent).toContain("₱350");
+    expect(receipt.textContent).toContain("₱355");
     expect(receipt.textContent).toContain("GCash via Xendit");
     expect(receipt.textContent).toContain("inv_1");
     expect(screen.getByText(/We received your payment for Order #12/)).toBeTruthy();
-    expect(screen.getByText("−₱5")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Pay/ })).toBeNull();
   });
 

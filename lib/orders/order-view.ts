@@ -98,9 +98,9 @@ export function orderTotalInCentavos(order: Pick<Order, "subtotalInCentavos" | "
   return order.subtotalInCentavos + (order.deliveryFeeInCentavos ?? 0);
 }
 
-/** What the Customer pays: the saved total once the amounts are final, the Senior/PWD discount included. */
-export function orderAmountPaidInCentavos(order: Pick<Order, "subtotalInCentavos" | "deliveryFeeInCentavos" | "approvedDiscountInCentavos" | "totalInCentavos">) {
-  return order.totalInCentavos ?? order.subtotalInCentavos - (order.approvedDiscountInCentavos ?? 0) + (order.deliveryFeeInCentavos ?? 0);
+/** What the Customer pays: the saved total once the amounts are final, otherwise subtotal plus the delivery fee. */
+export function orderAmountPaidInCentavos(order: Pick<Order, "subtotalInCentavos" | "deliveryFeeInCentavos" | "totalInCentavos">) {
+  return order.totalInCentavos ?? order.subtotalInCentavos + (order.deliveryFeeInCentavos ?? 0);
 }
 
 /** Xendit's channel code as a Customer reads it. */

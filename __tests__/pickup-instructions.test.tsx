@@ -16,12 +16,11 @@ vi.mock("@/components/features/orders/payment-accounts-card", () => ({ PaymentAc
 
 import { OrderPlacedView } from "@/components/features/orders/order-placed";
 import { sendOrderPlacedEmail } from "@/lib/email/order-placed-email";
-import { loadPickupInstructions, ORIGINAL_ID_REMINDER, pickupReminder } from "@/lib/pickup/instructions";
+import { loadPickupInstructions } from "@/lib/pickup/instructions";
 
 const row = { country: "Philippines", region: "NCR", province: "", city: "Makati", barangay: "Poblacion", street: "12 Main St", hours: "Mon-Sat 9am-5pm", note: "Ring the bell." };
 const reader = (rows: unknown[]) => ({ execute: async () => rows });
-const base = { id: 7, fulfillmentMethod: "pickup", paymentMethod: "cash-on-delivery", status: "placed", subtotalInCentavos: 10000, deliveryFeeInCentavos: null, lines: [], approvedDiscountInCentavos: 0, seniorPwd: null } as never;
-const withDiscount = { ...(base as object), approvedDiscountInCentavos: 500 } as never;
+const base = { id: 7, fulfillmentMethod: "pickup", paymentMethod: "cash-on-delivery", status: "placed", subtotalInCentavos: 10000, deliveryFeeInCentavos: null, lines: [] } as never;
 
 beforeEach(() => { sendMail.mockReset(); getDatabase.mockReset(); });
 
@@ -35,16 +34,8 @@ describe("loadPickupInstructions", () => {
   });
 });
 
-describe("original ID reminder", () => {
-  test("appears only when a discount applies", () => {
-    expect(pickupReminder(base)).toBeNull();
-    expect(pickupReminder(withDiscount)).toBe(ORIGINAL_ID_REMINDER);
-    expect(pickupReminder({ ...(base as object), seniorPwd: { discountInCentavos: 300 } } as never)).toBe(ORIGINAL_ID_REMINDER);
-  });
-});
-
 describe("Pickup email", () => {
-  test("shows the saved instructions, no reminder without a discount", async () => {
+  test("shows the saved instructions and no ID reminder", async () => {
     getDatabase.mockReturnValue(reader([row]));
     await sendOrderPlacedEmail("a@b.com", base);
     const { text } = sendMail.mock.calls[0][0];
@@ -52,11 +43,6 @@ describe("Pickup email", () => {
     expect(text).toContain("Pickup hours: Mon-Sat 9am-5pm");
     expect(text).toContain("Ring the bell.");
     expect(text).not.toContain("original");
-  });
-  test("adds the reminder when a discount applies", async () => {
-    getDatabase.mockReturnValue(reader([row]));
-    await sendOrderPlacedEmail("a@b.com", withDiscount);
-    expect(sendMail.mock.calls[0][0].text).toContain(ORIGINAL_ID_REMINDER);
   });
   test("a changed setting changes the next email", async () => {
     getDatabase.mockReturnValueOnce(reader([row])).mockReturnValueOnce(reader([{ ...row, hours: "Daily 10am-4pm" }]));
@@ -75,13 +61,9 @@ describe("Pickup email", () => {
 
 describe("Order page", () => {
   const pickup = { address: "12 Main St", hours: "Mon-Sat 9am-5pm", note: "Ring the bell." };
-  test("shows the instructions without the reminder", () => {
+  test("shows the instructions without an ID reminder", () => {
     render(<OrderPlacedView order={base} pickup={pickup} />);
     expect(screen.getByText("12 Main St")).toBeTruthy();
-    expect(screen.queryByText(ORIGINAL_ID_REMINDER)).toBeNull();
-  });
-  test("shows the reminder when a discount applies", () => {
-    render(<OrderPlacedView order={withDiscount} pickup={pickup} />);
-    expect(screen.getByText(ORIGINAL_ID_REMINDER)).toBeTruthy();
+    expect(screen.queryByText(/Senior Citizen or PWD ID/)).toBeNull();
   });
 });

@@ -52,11 +52,6 @@ describe("checkout: the ₱1,000 Cash on Delivery limit", () => {
     expect(submit().textContent).toMatch(/^Place order/);
   });
 
-  test("a discount that brings the items to ₱1,000 or less allows COD", () => {
-    view({ cart: { ...cartOf(5), subtotalInCentavos: 109_500 } as Cart, seniorPwdDiscount: { label: "20% off", discountInCentavos: 9_500 } });
-    expect(cod().disabled).toBe(false);
-  });
-
   test("over ₱1,000 with every online method off, nothing can be placed", () => {
     view({ availability: { ...ALL_PAYMENT_METHODS_AVAILABLE, gcash: false, maya: false, "bank-transfer": false } });
     expect(submit().disabled).toBe(true);

@@ -170,14 +170,14 @@ describe("Sign-up validation", () => {
 });
 
 describe("Sign-up steps", () => {
-  const [account, delivery, seniorPwd, preferences] = signUpSteps;
+  const [account, delivery, preferences] = signUpSteps;
 
-  test("there are four steps that together cover every field, the Senior/PWD question included", () => {
+  test("there are three steps that together cover every field, with no Senior/PWD ID step", () => {
     const fields = signUpSteps.flatMap((step) => step.fields).sort();
 
-    expect(signUpSteps).toHaveLength(4);
-    expect(seniorPwd.title).toBe("Senior / PWD");
-    expect(fields).toEqual([...Object.keys(validSignUp), "seniorPwd", "idType", "idNumber", "idExpiry", "noExpiry", "idFront", "idBack"].sort());
+    expect(signUpSteps).toHaveLength(3);
+    expect(signUpSteps.map((step) => step.title)).not.toContain("Senior / PWD");
+    expect(fields).toEqual(Object.keys(validSignUp).sort());
   });
 
   test("the account step checks the passwords match", () => {

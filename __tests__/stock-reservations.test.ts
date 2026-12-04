@@ -317,11 +317,11 @@ test("confirming saves the confirmation time and the Admin's payment deadline to
   const order = await store.place("jane", { fulfillmentMethod: "pickup", paymentMethod: "gcash" });
   const total = order.subtotalInCentavos;
   await f.db.update(orders).set({ status: "placed" }).where(eq(orders.id, order.id));
-  await store.confirm(order.id, { subtotalInCentavos: total, approvedDiscountInCentavos: 0, totalInCentavos: total, deliveryFeeInCentavos: null });
+  await store.confirm(order.id, { subtotalInCentavos: total, totalInCentavos: total, deliveryFeeInCentavos: null });
   const [row] = await f.db.select().from(orders).where(eq(orders.id, order.id));
   expect(row.confirmedAt).not.toBeNull();
   expect(row.paymentDeadlineAt!.getTime() - row.confirmedAt!.getTime()).toBe(48 * 3_600_000);
-  const again = await store.confirm(order.id, { subtotalInCentavos: total, approvedDiscountInCentavos: 0, totalInCentavos: total, deliveryFeeInCentavos: null });
+  const again = await store.confirm(order.id, { subtotalInCentavos: total, totalInCentavos: total, deliveryFeeInCentavos: null });
   expect(again.replayed).toBe(true);
   const [after] = await f.db.select().from(orders).where(eq(orders.id, order.id));
   expect(after.paymentDeadlineAt).toEqual(row.paymentDeadlineAt);
@@ -331,7 +331,7 @@ test("an unreadable window setting defaults to 24 hours", async () => {
   const f = await fixture();
   const order = await f.store.place("jane", { fulfillmentMethod: "pickup", paymentMethod: "gcash" });
   await f.db.update(orders).set({ status: "placed" }).where(eq(orders.id, order.id));
-  await f.store.confirm(order.id, { subtotalInCentavos: order.subtotalInCentavos, approvedDiscountInCentavos: 0, totalInCentavos: order.subtotalInCentavos, deliveryFeeInCentavos: null });
+  await f.store.confirm(order.id, { subtotalInCentavos: order.subtotalInCentavos, totalInCentavos: order.subtotalInCentavos, deliveryFeeInCentavos: null });
   const [row] = await f.db.select().from(orders).where(eq(orders.id, order.id));
   expect(row.paymentDeadlineAt!.getTime() - row.confirmedAt!.getTime()).toBe(24 * 3_600_000);
 });

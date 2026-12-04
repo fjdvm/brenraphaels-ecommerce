@@ -8,7 +8,6 @@ import { createCartStore } from "../lib/orders/cart";
 import { codAllowed, COD_LIMIT_IN_CENTAVOS, COD_OVER_LIMIT_MESSAGE } from "../lib/orders/cod-limit";
 import { deliveryAreaOptions, isInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "../lib/orders/delivery-area";
 import { createOrderStore, type PlaceOrderInput } from "../lib/orders/orders";
-import { DEFAULT_DISCOUNT_RULE } from "../lib/senior-pwd/discount-rule";
 import { createTestDatabase } from "./helpers/test-database";
 
 vi.mock("../lib/orders/stock", async (importOriginal) => ({ ...await importOriginal<typeof import("../lib/orders/stock")>(), gatewayShopStock: () => new FakeShopStock() }));
@@ -68,7 +67,7 @@ describe("placing an Order", () => {
     const sizeId = (await client.query<{ id: number }>("select id from sizes")).rows[0].id;
     await createCartStore(db).addSize("c1", sizeId, quantity);
     const addressId = (await client.query<{ id: number }>("select id from addresses")).rows[0].id;
-    const store = createOrderStore(db, undefined, undefined, () => {}, async () => null, async () => 6, async () => DEFAULT_DISCOUNT_RULE);
+    const store = createOrderStore(db, undefined, undefined, () => {}, async () => null, async () => 6);
     return store.place("c1", { fulfillmentMethod: "delivery", paymentMethod: "cash-on-delivery", addressId, ...input });
   }
 

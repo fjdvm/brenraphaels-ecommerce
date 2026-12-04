@@ -8,7 +8,7 @@ import { amountPaid, checkRefund, type RefundOrder } from "../lib/returns/refund
 import { createReturnStore } from "../lib/returns/returns";
 import { createTestDatabase } from "./helpers/test-database";
 
-const order: RefundOrder = { paymentMethod: "gcash", fulfillmentMethod: "delivery", subtotalInCentavos: 100000, approvedDiscountInCentavos: 10000,
+const order: RefundOrder = { paymentMethod: "gcash", fulfillmentMethod: "delivery", subtotalInCentavos: 100000,
   deliveryFeeInCentavos: 15000, totalInCentavos: 105000, codCollectedAmountInCentavos: null, codCollectedAt: null };
 
 describe("refund rules", () => {

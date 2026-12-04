@@ -15,7 +15,6 @@ import { xenditConfig } from "../payments/xendit";
  * sending. `offer` is the shop's Payment accounts (number and QR) the Customer can pay into; omitted, no How to pay block.
  */
 export function renderOnlineDeliveryConfirmedEmail(order: Order, payUrl: string, offer?: EmailPaymentOffer) {
-  const discount = order.approvedDiscountInCentavos ?? 0;
   const fee = order.deliveryFeeInCentavos ?? 0;
   const feeText = deliveryFeeText(fee);
   const deadline = deadlineNotice(order);
@@ -36,7 +35,6 @@ export function renderOnlineDeliveryConfirmedEmail(order: Order, payUrl: string,
       emailRows(items.map((i) => ({ label: i.name, value: i.amount }))),
       emailRows([
         { label: "Subtotal", value: formatPeso(order.subtotalInCentavos) },
-        ...(discount > 0 ? [{ label: "Senior/PWD discount", value: `-${formatPeso(discount)}` }] : []),
         { label: "Delivery fee", value: feeText },
         { label: "Total amount to pay", value: formatPeso(total), strong: true },
       ]),
@@ -55,7 +53,6 @@ export function renderOnlineDeliveryConfirmedEmail(order: Order, payUrl: string,
     ...items.map((i) => `${i.name}: ${i.amount}`),
     "",
     `Subtotal: ${formatPeso(order.subtotalInCentavos)}`,
-    ...(discount > 0 ? [`Senior/PWD discount: -${formatPeso(discount)}`] : []),
     `Delivery fee: ${feeText}`,
     `Total amount to pay: ${formatPeso(total)}`,
     ...(address ? ["", `Delivery address: ${address}`] : []),

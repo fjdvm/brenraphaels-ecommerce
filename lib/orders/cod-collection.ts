@@ -25,7 +25,7 @@ export async function recordCodCollection(
     if (!order) throw new CodCollectionError("Order was not found.");
     if (order.paymentMethod !== "cash-on-delivery") throw new CodCollectionError("Only a Cash on Delivery Order has cash to record.");
     if (!["delivered", "received"].includes(order.status)) throw new CodCollectionError("Record the cash once the Order is delivered.");
-    const total = order.subtotalInCentavos - (order.approvedDiscountInCentavos ?? 0) + (order.deliveryFeeInCentavos ?? 0);
+    const total = order.totalInCentavos ?? order.subtotalInCentavos + (order.deliveryFeeInCentavos ?? 0);
     if (input.amountInCentavos !== total) throw new CodCollectionError("The collected amount must equal the Order total. Refresh the Order before trying again.");
     if (order.codCollectedAt) return { replayed: true };
     await transaction.update(orders).set({

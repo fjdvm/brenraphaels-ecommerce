@@ -55,8 +55,8 @@ export function renderReadyForPickupEmail(order: Order, instructions: PickupInst
   const line = `Order #${order.id} is ready for pickup.`;
   return {
     subject: `Order #${order.id} is ready for pickup`,
-    html: renderEmailLayout({ preheader: line, eyebrow: `Order #${order.id}`, headline: "Your order is ready for pickup", subtitle: "Come by whenever you're ready.", content: [emailParagraph(line), pickupBlock(instructions, order)].join("\n"), button: view(orderUrl) }),
-    text: [line, "", ...pickupInstructionLines(instructions, order), "", `View Order: ${orderUrl}`].join("\n"),
+    html: renderEmailLayout({ preheader: line, eyebrow: `Order #${order.id}`, headline: "Your order is ready for pickup", subtitle: "Come by whenever you're ready.", content: [emailParagraph(line), pickupBlock(instructions)].join("\n"), button: view(orderUrl) }),
+    text: [line, "", ...pickupInstructionLines(instructions), "", `View Order: ${orderUrl}`].join("\n"),
   };
 }
 

@@ -4,14 +4,13 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { FakeShopStock } from "./helpers/fake-shop-stock";
-import { cartLines, customerNotifications, customers, orders, products, seniorPwdVerifications, sizes } from "../lib/db/schema";
+import { cartLines, customerNotifications, customers, orders, products, sizes } from "../lib/db/schema";
 import { renderPaymentEmail } from "../lib/email/payment-emails";
 import { createCartStore } from "../lib/orders/cart";
 import { applyXenditInvoice, startOnlinePayment } from "../lib/orders/online-payment";
 import { createOrderStore, type PlaceOrderInput } from "../lib/orders/orders";
 import { PAY_FIRST_NEEDS_QUOTE } from "../lib/orders/pay-first";
 import type { XenditClient, XenditInvoice } from "../lib/payments/xendit";
-import { DEFAULT_DISCOUNT_RULE } from "../lib/senior-pwd/discount-rule";
 import { createTestDatabase } from "./helpers/test-database";
 
 vi.mock("../lib/orders/stock", async (importOriginal) => ({ ...await importOriginal<typeof import("../lib/orders/stock")>(), gatewayShopStock: () => new FakeShopStock() }));
@@ -38,7 +37,7 @@ async function place(input: Partial<PlaceOrderInput>, threshold: number | null =
   const sizeId = (await client.query<{ id: number }>("select id from sizes")).rows[0].id;
   await createCartStore(db).addSize("c1", sizeId, 1);
   const addressId = (await client.query<{ id: number }>("select id from addresses")).rows[0].id;
-  const store = createOrderStore(db, undefined, undefined, () => {}, async () => threshold, async () => WINDOW_HOURS, async () => DEFAULT_DISCOUNT_RULE);
+  const store = createOrderStore(db, undefined, undefined, () => {}, async () => threshold, async () => WINDOW_HOURS);
   const order = await store.place("c1", { fulfillmentMethod: "delivery", paymentMethod: "gcash", addressId, payFirst: true, ...input });
   const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
   return { db, store, order, row };
@@ -48,7 +47,7 @@ describe("pay first: an online Order is placed with its final amounts", () => {
   test("the Lalamove quote becomes the fee, the total is fixed and the payment window starts, with no Staff step", async () => {
     const before = Date.now();
     const { db, order, row } = await place({ lalamoveQuoteInCentavos: 13600 });
-    expect(row).toMatchObject({ status: "confirmed", deliveryFeeInCentavos: 13600, approvedDiscountInCentavos: 0, totalInCentavos: 35500 });
+    expect(row).toMatchObject({ status: "confirmed", deliveryFeeInCentavos: 13600, totalInCentavos: 35500 });
     expect(row.confirmedAt!.getTime()).toBeGreaterThanOrEqual(before);
     expect(row.paymentDeadlineAt!.getTime() - row.confirmedAt!.getTime()).toBe(WINDOW_HOURS * 3_600_000);
     expect(order).toMatchObject({ status: "confirmed", totalInCentavos: 35500 });
@@ -71,27 +70,6 @@ describe("pay first: an online Order is placed with its final amounts", () => {
   test("Cash on Delivery still waits for the shop", async () => {
     const { row } = await place({ paymentMethod: "cash-on-delivery", payFirst: false, lalamoveQuoteInCentavos: 13600 });
     expect(row).toMatchObject({ status: "placed", confirmedAt: null, deliveryFeeInCentavos: null, totalInCentavos: null });
-  });
-});
-
-describe("pay first with a Senior/PWD ID", () => {
-  async function verification(status: "approved" | "pending") {
-    const [v] = await drizzle(client).insert(seniorPwdVerifications).values({ customerId: "c1", idType: "senior", idHash: "same-id", status, expiresOn: "2099-01-01" }).returning();
-    return v.id;
-  }
-
-  test("an approved ID gets the discount held to what is left of the weekly limit", async () => {
-    const v = await verification("approved");
-    // ₱120 of the ₱125 weekly limit was already used this week.
-    await client.query("insert into orders (customer_id, fulfillment_method, payment_method, status, subtotal_in_centavos, senior_pwd_verification_id, approved_discount_in_centavos, confirmed_at) values ('c1','delivery','cash-on-delivery','confirmed',100000,$1,12000, now())", [v]);
-    const { row } = await place({ lalamoveQuoteInCentavos: 13600 });
-    expect(row).toMatchObject({ approvedDiscountInCentavos: 500, totalInCentavos: 21900 - 500 + 13600, seniorPwdReductionReason: expect.stringMatching(/weekly limit/) });
-  });
-
-  test("an ID still being checked pays full price", async () => {
-    await verification("pending");
-    const { row } = await place({ lalamoveQuoteInCentavos: 13600 });
-    expect(row).toMatchObject({ seniorPwdVerificationId: null, approvedDiscountInCentavos: 0, totalInCentavos: 35500 });
   });
 });
 

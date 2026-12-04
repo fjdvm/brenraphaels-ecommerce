@@ -105,7 +105,7 @@ beforeEach(() => {
   getDatabase.mockClear();
 });
 
-const confirmAmounts = { subtotalInCentavos: 21900, approvedDiscountInCentavos: 0, deliveryFeeInCentavos: 8000, totalInCentavos: 29900 };
+const confirmAmounts = { subtotalInCentavos: 21900, deliveryFeeInCentavos: 8000, totalInCentavos: 29900 };
 
 function statusRequest(credential = mintCreomsCredential()) {
   return new Request("https://shop.example.test/api/internal/orders/12/status", {
