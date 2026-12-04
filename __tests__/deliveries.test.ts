@@ -30,24 +30,26 @@ async function order(status: OrderStatus, values: Partial<typeof orders.$inferIn
 }
 
 describe("the Delivery tab's Orders", () => {
-  test("lists only the Customer's own dispatched, delivered and received Orders that have a share link, newest first", async () => {
+  test("lists only the Customer's own dispatched, delivered, received and cancelled Orders that have a share link, newest first", async () => {
     const dispatched = await order("dispatched", { createdAt: new Date("2026-11-01T00:00:00Z") });
     const delivered = await order("delivered", { createdAt: new Date("2026-11-02T00:00:00Z"), deliveredAt: new Date("2026-11-03T00:00:00Z") });
     const received = await order("received", { createdAt: new Date("2026-10-30T00:00:00Z") });
     await order("preparing", { courier: null, courierTrackingUrl: null });
     await order("dispatched", { courierTrackingUrl: null });
-    await order("cancelled");
+    const cancelled = await order("cancelled", { createdAt: new Date("2026-10-29T00:00:00Z") });
     const someoneElse = await order("dispatched", { customerId: "customer-2" });
 
     const reader = createDeliveryReader(db);
     const list = await reader.listForCustomer("customer-1");
-    expect(list.map((d) => [d.id, d.status])).toEqual([[delivered.id, "delivered"], [dispatched.id, "dispatched"], [received.id, "received"]]);
+    expect(list.map((d) => [d.id, d.status])).toEqual([[delivered.id, "delivered"], [dispatched.id, "dispatched"], [received.id, "received"], [cancelled.id, "cancelled"]]);
     expect(list[0]).toEqual({ id: delivered.id, status: "delivered", courier: "Lalamove", trackingUrl: link,
       deliveredAt: new Date("2026-11-03T00:00:00Z"), summary: "Ube Jam · 250g × 2" });
     expect(JSON.stringify(list)).not.toContain("Jomar");
 
     expect(await reader.getForCustomer("customer-1", dispatched.id)).toMatchObject({ id: dispatched.id, status: "dispatched" });
     expect(await reader.getForCustomer("customer-1", someoneElse.id)).toBeNull();
+    // Track Order never opens a cancelled booking.
+    expect(await reader.getForCustomer("customer-1", cancelled.id)).toBeNull();
     expect(await reader.getForCustomer("customer-2", dispatched.id)).toBeNull();
     expect(await reader.getForCustomer("customer-1", 999999)).toBeNull();
   });

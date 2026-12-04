@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { AccountEmptyState } from "@/components/features/customer/account-empty-state";
 import { DeliveriesSkeleton } from "@/components/features/customer/skeletons";
-import { DeliveryList } from "@/components/features/orders/delivery-list";
+import { DeliveryBrowser } from "@/components/features/orders/delivery-browser";
 import { LiveOrders } from "@/components/features/orders/live-orders";
 import { Button } from "@/components/ui/button";
 import { PageHeading } from "@/components/ui/page-heading";
@@ -31,7 +31,7 @@ async function DeliveriesContent() {
           </Button>
         </AccountEmptyState>
       ) : (
-        <DeliveryList deliveries={deliveries} />
+        <DeliveryBrowser deliveries={deliveries} />
       )}
     </>
   );

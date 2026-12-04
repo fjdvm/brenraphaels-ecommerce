@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TrackDelivery } from "@/components/features/orders/track-delivery";
 import { OrderReturn } from "@/components/features/orders/order-return";
 import { ReturnsList } from "@/components/features/orders/returns-list";
+import { FilterChips } from "@/components/ui/filter-chips";
 import { ListPagination } from "@/components/ui/list-pagination";
 import { pageOf, paginate } from "@/lib/pagination";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
@@ -31,6 +32,7 @@ import {
   paymentDeadline,
   orderBadges,
   orderFilterOf,
+  ORDER_FILTERS,
   orderTotalInCentavos,
   orderTrackerSteps,
   type OrderBadge,
@@ -48,15 +50,7 @@ export type OrderWithFeedback = { order: Order; feedback: OrderFeedbackSummary |
 
 type Tab = "all" | OrderFilter | "returns";
 
-const filters: { id: Tab; label: string; counted: boolean }[] = [
-  { id: "all", label: "All", counted: true },
-  { id: "to-pay", label: "To pay", counted: true },
-  { id: "processing", label: "Processing", counted: true },
-  { id: "on-the-way", label: "Ready / On the way", counted: false },
-  { id: "completed", label: "Completed", counted: true },
-  { id: "cancelled", label: "Cancelled", counted: true },
-  { id: "returns", label: "Returns", counted: true },
-];
+const tabs: { id: Tab; label: string }[] = [...ORDER_FILTERS, { id: "returns", label: "Returns" }];
 
 const badgeClass: Record<OrderBadge["tone"], string> = {
   lavender: "bg-lavender text-primary",
@@ -69,14 +63,22 @@ export const ORDERS_PAGE_SIZE = 5;
 
 /** The My orders list: filter chips over expandable Order cards, a page at a time. */
 export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus = false, onlinePayments = null }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; onlinePayments?: OnlinePayments }) {
-  const [filter, setFilter] = useState<Tab>("all");
-  // A linked Order (?order=) opens on the page that holds it.
-  const [page, setPage] = useState(() => pageOf(orders.findIndex(({ order }) => order.id === focusOrderId), ORDERS_PAGE_SIZE));
+  // Ongoing first; a linked Order (?order=) opens in its own group, on the page that holds it.
+  const [filter, setFilter] = useState<Tab>(() => {
+    const linked = orders.find(({ order }) => order.id === focusOrderId);
+    return linked ? orderFilterOf(linked.order) : "ongoing";
+  });
+  const [page, setPage] = useState(() => {
+    const linked = orders.find(({ order }) => order.id === focusOrderId);
+    if (!linked) return 1;
+    const group = orders.filter(({ order }) => orderFilterOf(order) === orderFilterOf(linked.order));
+    return pageOf(group.indexOf(linked), ORDERS_PAGE_SIZE);
+  });
   const [returnsPage, setReturnsPage] = useState(1);
   const listTop = useRef<HTMLDivElement>(null);
   const [scrollToReturn, setScrollToReturn] = useState<number>();
   const [openIds, setOpenIds] = useState<Set<number>>(() => {
-    const ids = new Set(orders.slice(0, 1).map(({ order }) => order.id));
+    const ids = new Set(orders.filter(({ order }) => orderFilterOf(order) === "ongoing").slice(0, 1).map(({ order }) => order.id));
     // A Feedback request links here with ?order=: open that Order's card so its form shows.
     const linked = orders.find(({ order }) => order.id === focusOrderId);
     if (linked) ids.add(linked.order.id);
@@ -126,29 +128,7 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
 
   return (
     <div className="flex scroll-mt-24 flex-col gap-[30px]" ref={listTop}>
-      <div aria-label="Filter orders" className="flex flex-wrap gap-2.5" role="group">
-        {filters.map(({ id, label, counted }) => {
-          const active = filter === id;
-          const count = counts.get(id) ?? 0;
-          return (
-            <button
-              aria-pressed={active}
-              className={cn(
-                "flex items-center gap-2 rounded-full border px-[18px] py-[9px] text-sm font-medium tracking-[0.45px] transition-colors",
-                active ? "border-primary bg-primary text-white" : "border-line bg-white text-ink hover:bg-lavender-soft",
-              )}
-              key={id}
-              onClick={() => choose(id)}
-              type="button"
-            >
-              {label}
-              {counted && count > 0 ? (
-                <span className={cn("text-xs font-normal", active ? "text-accent" : "text-muted")}>{count}</span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
+      <FilterChips chips={tabs.map(({ id, label }) => ({ id, label, count: counts.get(id) }))} label="Filter orders" onChange={choose} value={filter} />
       {filter === "returns" ? (
         <>
           <ReturnsList returns={shownReturns.items} />

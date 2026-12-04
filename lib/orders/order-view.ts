@@ -7,7 +7,16 @@ import type { Order, OrderStatus } from "./orders";
 export type OrderView = Pick<Order, "fulfillmentMethod" | "paymentMethod" | "status" | "deliveryFeeInCentavos" | "paymentProof">;
 
 export type TrackerStep = { label: string; state: "done" | "current" | "upcoming" };
-export type OrderFilter = "to-pay" | "processing" | "on-the-way" | "completed" | "cancelled";
+/** The three groups the Customer filters their Orders and Deliveries by. */
+export type OrderFilter = "ongoing" | "completed" | "cancelled";
+
+/** The status chips on My orders and Delivery, in order; Ongoing is selected first. */
+export const ORDER_FILTERS: { id: OrderFilter | "all"; label: string }[] = [
+  { id: "ongoing", label: "Ongoing" },
+  { id: "completed", label: "Completed" },
+  { id: "cancelled", label: "Cancelled" },
+  { id: "all", label: "All" },
+];
 export type OrderBadge = { text: string; tone: "lavender" | "neutral" | "warning" };
 
 const stageByStatus: Record<Exclude<OrderStatus, "cancelled">, number> = {
@@ -56,8 +65,7 @@ export function awaitingDeliveryFee(order: OrderView) {
 export function orderFilterOf(order: OrderView): OrderFilter {
   if (order.status === "cancelled") return "cancelled";
   if (isCompletedOrReceived(order.status)) return "completed";
-  if (order.status === "dispatched" || order.status === "ready for pickup") return "on-the-way";
-  return needsPayment(order) ? "to-pay" : "processing";
+  return "ongoing";
 }
 
 function capitalise(text: string) {

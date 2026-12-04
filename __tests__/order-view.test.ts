@@ -41,20 +41,17 @@ describe("orderTrackerSteps", () => {
 
 describe("orderFilterOf", () => {
   test.each([
-    [{ status: "placed" }, "processing"],
-    [{ status: "preparing" }, "processing"],
-    [{ status: "awaiting payment", paymentMethod: "gcash" }, "processing"],
-    [{ status: "confirmed", paymentMethod: "gcash" }, "to-pay"],
-    [{ status: "dispatched" }, "on-the-way"],
+    [{ status: "placed" }, "ongoing"],
+    [{ status: "preparing" }, "ongoing"],
+    [{ status: "awaiting payment", paymentMethod: "gcash" }, "ongoing"],
+    [{ status: "confirmed", paymentMethod: "gcash" }, "ongoing"],
+    [{ status: "dispatched" }, "ongoing"],
+    [{ status: "ready for pickup" }, "ongoing"],
     [{ status: "delivered" }, "completed"],
+    [{ status: "received" }, "completed"],
     [{ status: "cancelled" }, "cancelled"],
   ] as const)("files %j under %s", (overrides, filter) => {
     expect(orderFilterOf(order(overrides))).toBe(filter);
-  });
-
-  test("a GCash Order that already has proof is not waiting on payment", () => {
-    const proof = { gcashReferenceNumber: "1", screenshotPathname: null, screenshotFileId: null, submittedAt: new Date() };
-    expect(orderFilterOf(order({ status: "confirmed", paymentMethod: "gcash", paymentProof: proof }))).toBe("processing");
   });
 });
 

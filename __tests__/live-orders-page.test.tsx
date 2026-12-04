@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -61,6 +61,8 @@ function openPage() {
   }
   render(<Page />);
   act(() => deliver.onOpen());
+  // Every Order, so a card that moves from Ongoing to Completed stays in view.
+  fireEvent.click(screen.getByRole("button", { name: /^All/ }));
   return (event: Parameters<typeof deliver.onEvent>[0]) => act(() => deliver.onEvent(event));
 }
 

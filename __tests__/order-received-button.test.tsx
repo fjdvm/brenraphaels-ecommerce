@@ -34,7 +34,7 @@ const order = (status: OrderStatus): Order => ({
 });
 
 const renderOrder = (status: OrderStatus, returnInProgress = false) =>
-  render(<OrdersBrowser orders={[{ order: order(status), feedback: null, returnInProgress }]} />);
+  render(<OrdersBrowser focusOrderId={7} orders={[{ order: order(status), feedback: null, returnInProgress }]} />);
 
 const receivedButton = () => screen.queryByRole("button", { name: "I received my order" });
 
