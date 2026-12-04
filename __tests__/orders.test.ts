@@ -62,7 +62,7 @@ describe("Order", () => {
     await client.exec("insert into addresses (customer_id, label, street, barangay, city, province, postal_code, country, is_default) values ('customer-1', 'Home', '1 Main St', 'San Jose', 'Pasig', 'Metro Manila', '1600', 'Philippines', true)");
     const address = await client.query<{id: number}>("select id from addresses limit 1");
     const store = createOrderStore(database);
-    const placed = await placeOrderAndNotify("customer-1", "jane@example.com", { fulfillmentMethod: "delivery", paymentMethod: "cash-on-delivery", addressId: address.rows[0].id }, { orderStore: store, mailer: { send: sendOrderPlacedEmail } });
+    const placed = await placeOrderAndNotify("customer-1", "jane@example.com", { fulfillmentMethod: "delivery", paymentMethod: "gcash", addressId: address.rows[0].id }, { orderStore: store, mailer: { send: sendOrderPlacedEmail } });
     expect(placed).toMatchObject({ subtotalInCentavos: subtotal, status: "placed", deliveryFeeInCentavos: null });
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("Delivery fee: To be confirmed") }));
     expect(sendMail).not.toHaveBeenCalledWith(expect.objectContaining({ subject: expect.stringContaining("free delivery") }));
@@ -81,7 +81,7 @@ describe("Order", () => {
     await client.exec("insert into addresses (customer_id, label, street, barangay, city, province, postal_code, country, is_default) values ('customer-1', 'Home', '1 Main St', 'San Jose', 'Pasig', 'Metro Manila', '1600', 'Philippines', true)");
     const address = await client.query<{id: number}>("select id from addresses limit 1");
     const store = createOrderStore(database);
-    const placed = await store.place("customer-1", { fulfillmentMethod: "delivery", paymentMethod: "cash-on-delivery", addressId: address.rows[0].id });
+    const placed = await store.place("customer-1", { fulfillmentMethod: "delivery", paymentMethod: "gcash", addressId: address.rows[0].id });
     await expect(store.advance(placed.id, { status: "confirmed" })).rejects.toThrow("must include its Delivery fee");
     await expect(store.advance(placed.id, { status: "confirmed", deliveryFeeInCentavos: 19000 })).resolves.toMatchObject({ status: "confirmed", deliveryFeeInCentavos: 19000 });
   });
@@ -91,7 +91,7 @@ describe("Order", () => {
     await database.update(sizes).set({ priceInCentavos: 900000 });
     await createCartStore(database).addSize("customer-1", await firstSizeId(), 1);
     const store = createOrderStore(database);
-    const placed = await store.place("customer-1", { fulfillmentMethod: "pickup", paymentMethod: "cash-on-delivery" });
+    const placed = await store.place("customer-1", { fulfillmentMethod: "pickup", paymentMethod: "gcash" });
     expect(placed).toMatchObject({ status: "confirmed", deliveryFeeInCentavos: null });
   });
 
@@ -336,7 +336,7 @@ describe("Order", () => {
     await client.query(`
       insert into addresses (customer_id, label, street, barangay, city, province, region, postal_code, country, is_default)
       values ('customer-1', 'Home', '1 First Street', 'Barangay One', 'Quezon City', '', 'NCR', '1100', 'Philippines', true),
-             ('customer-1', 'Work', '2 Old Street', 'Barangay Two', 'Cebu City', 'Cebu', null, '6000', 'Philippines', false)
+             ('customer-1', 'Work', '2 Old Street', 'Barangay Two', 'Pasig', 'Metro Manila', null, '1600', 'Philippines', false)
     `);
     const { rows } = await client.query<{ id: number; label: string }>("select id, label from addresses where customer_id = 'customer-1' order by id");
     const cart = createCartStore(database);

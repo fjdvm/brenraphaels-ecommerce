@@ -22,7 +22,9 @@ vi.mock("@/lib/orders/orders", async (original) => ({
   placeOrderAndNotify: mocks.place,
 }));
 
-import { placeOrder } from "@/app/(site)/(protected)/checkout/actions";
+import { addCheckoutAddress, placeOrder } from "@/app/(site)/(protected)/checkout/actions";
+import { OUTSIDE_DELIVERY_AREA_MESSAGE } from "@/lib/orders/delivery-area";
+import { listBarangays, listCities, listProvinces, listRegions } from "@/lib/psgc";
 
 beforeEach(() => { vi.clearAllMocks(); mocks.xenditConfig.mockReturnValue(null); mocks.place.mockResolvedValue({ id: 5 }); });
 
@@ -78,5 +80,22 @@ describe("placeOrder pays first online", () => {
     await expect(placeOrder({ fulfillmentMethod: "delivery", addressId: 1, paymentMethod: "cash-on-delivery" })).resolves.toEqual({ orderId: 5 });
     expect(mocks.place).toHaveBeenCalledWith("u1", "c@example.com", expect.objectContaining({ payFirst: false }), expect.anything());
     expect(mocks.startOnlinePayment).not.toHaveBeenCalled();
+  });
+});
+
+describe("addCheckoutAddress and the delivery area", () => {
+  async function form(regionName: string, provinceName?: string) {
+    const region = listRegions().find((r) => r.name === regionName)!;
+    const province = listProvinces(region.code).find((p) => provinceName === undefined || p.name === provinceName)!;
+    const city = listCities(region.code, province.code)[0];
+    const barangay = (await listBarangays(region.code, city.code))[0];
+    const data = new FormData();
+    for (const [key, value] of Object.entries({ label: "Home", street: "1 Main St", postalCode: "1870", country: "Philippines",
+      regionCode: region.code, provinceCode: province.code, cityCode: city.code, barangayCode: barangay.code })) data.set(key, value);
+    return data;
+  }
+
+  test("refuses an Address outside NCR and Rizal", async () => {
+    await expect(addCheckoutAddress({}, await form("CALABARZON", "Cavite"))).resolves.toEqual({ fieldErrors: { address: [OUTSIDE_DELIVERY_AREA_MESSAGE] } });
   });
 });

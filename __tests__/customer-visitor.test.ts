@@ -95,6 +95,7 @@ describe("Visitor classification", () => {
             barangay: "Loyola Heights",
             city: "Quezon City",
             province: "Metro Manila",
+            region: null,
             postalCode: "1108",
             country: "Philippines",
             isDefault: true,

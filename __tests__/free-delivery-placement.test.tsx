@@ -45,7 +45,7 @@ async function placeAt(subtotal: number, threshold: number | null) {
   await createCartStore(db).addSize("customer-1", sizeId, 1);
   const addressId = (await client.query<{ id: number }>("select id from addresses")).rows[0].id;
   const store = createOrderStore(db, undefined, undefined, () => {}, async () => threshold);
-  const order = await store.place("customer-1", { fulfillmentMethod: "delivery", paymentMethod: "cash-on-delivery", addressId });
+  const order = await store.place("customer-1", { fulfillmentMethod: "delivery", paymentMethod: "gcash", addressId });
   return { db, store, order };
 }
 
