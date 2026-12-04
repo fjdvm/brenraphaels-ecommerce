@@ -4,7 +4,7 @@ export const COD_LIMIT_IN_CENTAVOS = 100000;
 const limitLabel = "₱1,000";
 
 /** The shop's note under the payment choices. */
-export const COD_LIMIT_NOTE = `We accept Cash on Delivery (COD) for orders ${limitLabel} and below. For orders above ${limitLabel}, we require GCash payment.`;
+export const COD_LIMIT_NOTE = `We accept Cash on Delivery (COD) for orders ${limitLabel} and below. For orders above ${limitLabel}, we require Online payment.`;
 
 /** Shown on the disabled Cash on Delivery choice. */
 export const COD_LIMIT_HINT = `For orders ${limitLabel} and below.`;
