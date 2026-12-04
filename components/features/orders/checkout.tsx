@@ -191,16 +191,17 @@ export function CheckoutView({
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           {fulfillmentMethod === "delivery" ? (
             <DeliveryAddressChoice addresses={addresses} addressId={addressId} onAddressIdChange={(id) => { setAddressId(id); if (pin) requestQuote(pin, id); }}>
-              {liveQuotes && selectedAddress ? (
+              {/* Always there, so a Customer can choose their location even before an Address in the delivery area is picked. */}
+              {liveQuotes ? (
                 <DeliveryPinMap
                   pin={pin}
                   onPinChange={onPinChange}
-                  searchText={`${selectedAddress.barangay}, ${selectedAddress.city}, ${selectedAddress.province}, Philippines`}
+                  searchText={selectedAddress ? `${selectedAddress.barangay}, ${selectedAddress.city}, ${selectedAddress.province}, Philippines` : undefined}
                 />
               ) : null}
             </DeliveryAddressChoice>
           ) : null}
-          <Panel title={"2. Payment method"}>
+          <Panel title="Payment method">
             <fieldset className="grid gap-4 sm:grid-cols-2">
               <legend className="sr-only">Payment method</legend>
               {ONLINE_PREPAID.map(({ method, icon, description }) => (
@@ -416,7 +417,7 @@ function Choice({ checked, description, disabled = false, disabledText = "Unavai
 }
 
 function DeliveryAddressChoice({ addresses, addressId, onAddressIdChange, children }: { addresses: CustomerAddress[]; addressId?: number; onAddressIdChange: (id: number) => void; children?: ReactNode }) {
-  return <Panel title="1. Delivery details" action={<AddAddressDialog onAddressAdded={onAddressIdChange} />}>
+  return <Panel title="Delivery details" action={<AddAddressDialog onAddressAdded={onAddressIdChange} />}>
     {addresses.length === 0 ? <p className="text-sm text-warning">Add an Address before placing a Delivery Order.</p> : <fieldset className="flex flex-col gap-4">
       <legend className="sr-only">Delivery Address</legend>
       {addresses.map((address) => {

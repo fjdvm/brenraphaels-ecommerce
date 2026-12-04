@@ -108,7 +108,7 @@ export function DeliveryPinMap({ pin, onPinChange, searchText }: { pin: Pin | nu
         </p>
         <Button disabled={locating} onClick={locateMe} size="pill-sm" type="button" variant="pill-outline">
           <LocateFixed aria-hidden className="size-4" />
-          {locating ? "Locating…" : "Use my location"}
+          {locating ? "Locating…" : "Choose my location"}
         </Button>
       </div>
     </div>
