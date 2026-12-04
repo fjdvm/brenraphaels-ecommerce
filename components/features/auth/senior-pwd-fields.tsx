@@ -87,8 +87,9 @@ async function readPhoto(file: File): Promise<PhotoFields> {
 }
 
 /**
- * Reads the ID type, number and expiry date off a chosen photo and fills each field when it is still empty, so the
- * Customer only checks them. The number read also goes to the server as `idNumberRead`, where it is only compared with
+ * Reads the ID type, number and expiry date off a chosen photo and fills the number and date, replacing whatever was
+ * typed, so the Customer only checks them. Both fields are disabled while a photo is being read, so nothing typed
+ * meanwhile can be mistaken for what the card says. The number read also goes to the server as `idNumberRead`, where it is only compared with
  * the number sent (Staff see "differs"); it is never kept. Staff still confirm the expiry before approving.
  */
 function useIdReading() {
@@ -97,11 +98,12 @@ function useIdReading() {
   const [expiryReading, setExpiryReading] = useState<ExpiryReading>("idle");
   const [idType, setIdType] = useState<IdType>();
   const [noExpiry, setNoExpiry] = useState(false);
+  const [pending, setPending] = useState(false);
   const latest = useRef(0);
 
   function fill(name: string, value: string) {
     const input = container.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`);
-    if (input && !input.value.trim()) input.value = value;
+    if (input) input.value = value;
   }
 
   function emptyField(name: string) {
@@ -111,10 +113,12 @@ function useIdReading() {
 
   async function read(file: File) {
     const attempt = ++latest.current;
+    setPending(true);
     setReading((current) => (current.state === "read" ? current : { state: "reading" }));
     setExpiryReading((current) => (current === "read" ? current : "reading"));
     const { idType: type, number, expiry, noExpiryPrinted } = await readPhoto(file);
     if (attempt !== latest.current) return;
+    setPending(false);
     if (type) setIdType((current) => current ?? type);
     if (number) {
       setReading({ state: "read", number });
@@ -134,12 +138,12 @@ function useIdReading() {
   /** A back photo is read whenever the front left something unread. */
   const needsMore = reading.state !== "read" || (expiryReading !== "read" && !noExpiry) || !idType;
 
-  return { container, reading, expiryReading, read, idType, setIdType, noExpiry, setNoExpiry, needsMore };
+  return { container, reading, expiryReading, pending, read, idType, setIdType, noExpiry, setNoExpiry, needsMore };
 }
 
 export function SeniorPwdFields({ errors, askFirst = true }: { errors: FieldErrors; askFirst?: boolean }) {
   const [yes, setYes] = useState(!askFirst);
-  const { container, reading, expiryReading, read, idType, setIdType, noExpiry, setNoExpiry, needsMore } = useIdReading();
+  const { container, reading, expiryReading, pending, read, idType, setIdType, noExpiry, setNoExpiry, needsMore } = useIdReading();
   return (
     <>
       {askFirst ? (
@@ -177,24 +181,24 @@ export function SeniorPwdFields({ errors, askFirst = true }: { errors: FieldErro
           </fieldset>
           <div className="flex flex-col gap-4" ref={container}>
           <div className="flex flex-col gap-2">
-            <Field autoComplete="off" error={errors.idNumber?.[0]} label="ID number" maxLength={30} name="idNumber" />
+            <Field autoComplete="off" disabled={pending} error={errors.idNumber?.[0]} label="ID number" maxLength={30} name="idNumber" />
             <input name="idNumberRead" type="hidden" value={reading.state === "read" ? reading.number : ""} />
             <p aria-live="polite" className="text-xs text-body">
-              {reading.state === "reading" ? "Reading your ID…"
+              {pending || reading.state === "reading" ? "Reading your ID…"
                 : reading.state === "read" ? "Read from your ID: check it matches the number on the card."
                   : reading.state === "unread" ? "We couldn't read the number from the photo; please type it."
                     : "Choose a photo of your ID and we'll fill in the type, number and date for you to check."}
             </p>
           </div>
           <div className="flex flex-col gap-2">
-            {noExpiry ? null : <Field error={errors.idExpiry?.[0]} label="ID valid until" maxLength={10} name="idExpiry" type="date" />}
+            {noExpiry ? null : <Field disabled={pending} error={errors.idExpiry?.[0]} label="ID valid until" maxLength={10} name="idExpiry" type="date" />}
             <Label className="flex min-h-11 items-center gap-2 font-normal" htmlFor="senior-pwd-no-expiry">
               <input checked={noExpiry} className="size-5" id="senior-pwd-no-expiry" name="noExpiry" onChange={(event) => setNoExpiry(event.target.checked)} type="checkbox" />
               My ID shows no expiry date
             </Label>
             <p aria-live="polite" className="text-xs text-body">
               {noExpiry ? "Our team will still check your ID."
-                : expiryReading === "reading" ? "Reading the date from your ID…"
+                : pending || expiryReading === "reading" ? "Reading the date from your ID…"
                   : expiryReading === "read" ? "Read from your ID: check it matches the date on the card."
                     : expiryReading === "unread" ? "We couldn't read the date from the photo; please type it."
                       : "Choose a photo of your ID and we'll fill in the date for you to check."}
