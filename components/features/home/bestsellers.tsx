@@ -16,6 +16,9 @@ function priceRange(lowest: number, highest: number) {
 }
 
 const gridClass = "grid gap-[30px] sm:grid-cols-2 lg:grid-cols-4";
+/** Loaded cards keep the grid's card width but sit centred when there are fewer than four. */
+const rowClass = "flex flex-wrap justify-center gap-[30px]";
+const cardWidth = "w-full sm:w-[calc((100%-30px)/2)] lg:w-[calc((100%-90px)/4)]";
 
 /** The section with its heading; it renders only around products, so an empty catalog leaves no lone heading. */
 function BestsellersSection({ children }: { children: ReactNode }) {
@@ -59,12 +62,12 @@ export async function Bestsellers() {
 
   return (
     <BestsellersSection>
-      <div data-stagger className={gridClass}>
+      <div data-stagger className={rowClass}>
         {products.map((product) => (
           <Link
             key={product.slug}
             href={`/products/${product.slug}`}
-            className="group flex flex-col gap-[18px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            className={`${cardWidth} group flex flex-col gap-[18px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary`}
           >
             <Image
               src={product.image}
