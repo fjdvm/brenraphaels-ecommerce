@@ -152,7 +152,14 @@ export function CheckoutView({
 
   const selectedAddress = addresses.find((address) => address.id === addressId);
   const outsideArea = selectedAddress !== undefined && !isInDeliveryArea(selectedAddress);
-  const deliveryBlocked = fulfillmentMethod === "delivery" && (!addressId || outsideArea || (liveQuotes && (!pin || quote.state === "loading")));
+  // Free delivery needs only the pin: it never waits on a Lalamove quote it doesn't use.
+  const deliveryBlockedReason = fulfillmentMethod !== "delivery" ? undefined
+    : !addressId ? "Choose an Address in our delivery area to continue."
+    : outsideArea ? OUTSIDE_DELIVERY_AREA_MESSAGE
+    : liveQuotes && !pin ? "Drop your pin on the map to continue."
+    : liveQuotes && !freeDelivery && quote.state === "loading" ? "Getting your delivery fee…"
+    : undefined;
+  const deliveryBlocked = deliveryBlockedReason !== undefined;
   // Paying first needs the final total now: without a fee, only Cash on Delivery can go ahead.
   const payBlocked = payFirst && feeUnknown;
   const feeNotice = quotedFee !== null
@@ -291,6 +298,7 @@ export function CheckoutView({
             {submitLabel}
             <ArrowRight aria-hidden className="size-5" />
           </Button>
+          {deliveryBlockedReason ? <p className="text-xs tracking-wide text-warning" data-testid="submit-blocked-reason">{deliveryBlockedReason}</p> : null}
           <Button asChild variant="link" size="link-sm" className="self-start">
             <Link href="/cart">Edit cart</Link>
           </Button>
