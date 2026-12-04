@@ -17,7 +17,7 @@ const features = [
 const photos: PhotoViewerItem[] = features;
 
 const openerClass =
-  "relative block w-full cursor-zoom-in overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+  "relative block w-full cursor-zoom-in overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
 /** The hero's image block: an automatic carousel of team photos that fills the hero's height; a click opens the photo viewer. */
 export function HeroImages() {
