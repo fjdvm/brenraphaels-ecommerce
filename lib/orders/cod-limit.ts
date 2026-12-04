@@ -10,7 +10,7 @@ export const COD_LIMIT_NOTE = `We accept Cash on Delivery (COD) for orders ${lim
 export const COD_LIMIT_HINT = `For orders ${limitLabel} and below.`;
 
 /** Why an Order over the limit cannot be Cash on Delivery. */
-export const COD_OVER_LIMIT_MESSAGE = `Cash on Delivery is only for orders ${limitLabel} and below. Please pay with GCash.`;
+export const COD_OVER_LIMIT_MESSAGE = `Cash on Delivery is only for orders ${limitLabel} and below. Please pay online.`;
 
 /** Amounts are centavos, after discounts and without the delivery fee. A subtotal equal to the limit is allowed. */
 export function codAllowed(subtotalAfterDiscountsInCentavos: number): boolean {
