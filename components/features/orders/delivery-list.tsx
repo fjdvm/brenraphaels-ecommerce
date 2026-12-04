@@ -4,20 +4,24 @@ import { ArrowRight, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatPlacedAt } from "@/lib/orders/order-view";
 import { isDelivered, orderHref, trackHref, type Delivery } from "@/lib/orders/deliveries";
+import { PagedList } from "@/components/ui/paged-list";
 import { cn } from "@/lib/utils";
+
+/** Deliveries shown per page. */
+export const DELIVERIES_PAGE_SIZE = 10;
 
 const statusText: Record<Delivery["status"], string> = { dispatched: "Out for delivery", delivered: "Delivered", received: "Received" };
 
 /** One card per Order with a courier share link: Track Order while it is on the way, Go to order once delivered. */
 export function DeliveryList({ deliveries }: { deliveries: Delivery[] }) {
   return (
-    <ul aria-label="Deliveries" className="flex flex-col gap-5">
+    <PagedList className="flex scroll-mt-24 flex-col gap-5" label="Deliveries" pageSize={DELIVERIES_PAGE_SIZE} pagesLabel="Delivery pages">
       {deliveries.map((delivery) => (
         <li key={delivery.id}>
           <DeliveryCard delivery={delivery} />
         </li>
       ))}
-    </ul>
+    </PagedList>
   );
 }
 
