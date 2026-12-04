@@ -40,13 +40,13 @@ describe("cancelling from My orders", () => {
   });
 
   test("a cancelled Order shows the reason the shop recorded", () => {
-    render(<OrdersBrowser orders={[{ order: order("cancelled"), feedback: null, returnInProgress: false, cancellation: { status: "cancelled", reason: "Customer unreachable", declineReason: null } }]} />);
+    render(<OrdersBrowser focusOrderId={1} orders={[{ order: order("cancelled"), feedback: null, returnInProgress: false, cancellation: { status: "cancelled", reason: "Customer unreachable", declineReason: null } }]} />);
     expect(screen.getByText("Order cancelled.")).toBeTruthy();
     expect(screen.getByText("Reason: Customer unreachable")).toBeTruthy();
   });
 
   test("an Order cancelled before preparing shows its saved reason", () => {
-    render(<OrdersBrowser orders={[{ order: { ...order("cancelled"), cancelReason: "We don't deliver to that area yet" }, feedback: null, returnInProgress: false }]} />);
+    render(<OrdersBrowser focusOrderId={1} orders={[{ order: { ...order("cancelled"), cancelReason: "We don't deliver to that area yet" }, feedback: null, returnInProgress: false }]} />);
     expect(screen.getByText("Order cancelled.")).toBeTruthy();
     expect(screen.getByText("Reason: We don't deliver to that area yet")).toBeTruthy();
   });

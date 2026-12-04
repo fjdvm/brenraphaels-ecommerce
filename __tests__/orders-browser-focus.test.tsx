@@ -29,8 +29,11 @@ const order = (id: number): Order => ({
 const orders = [3, 2, 1].map((id) => ({ order: order(id), feedback: null, returnInProgress: false }));
 
 describe("Orders page deep link to the Feedback form", () => {
+  // Ongoing is the default chip: its newest Order opens.
+  const ongoing = [3, 2, 1].map((id) => ({ order: { ...order(id), status: "preparing" as const }, feedback: null, returnInProgress: false }));
+
   test("opens only the newest Order's card by default", () => {
-    render(<OrdersBrowser orders={orders} />);
+    render(<OrdersBrowser orders={ongoing} />);
 
     expect(screen.getAllByRole("button", { name: /^Hide details/ })).toHaveLength(1);
   });
@@ -47,7 +50,7 @@ describe("Orders page deep link to the Feedback form", () => {
   });
 
   test("ignores a link to an Order that is not the Customer's", () => {
-    render(<OrdersBrowser focusOrderId={99} orders={orders} />);
+    render(<OrdersBrowser focusOrderId={99} orders={ongoing} />);
 
     expect(screen.getAllByRole("button", { name: /^Hide details/ })).toHaveLength(1);
   });

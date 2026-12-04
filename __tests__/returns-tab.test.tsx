@@ -142,6 +142,7 @@ describe("Returns tab", () => {
 describe("Order Return badge", () => {
   test("links an Order card to its Return and opens the Returns tab", () => {
     render(<OrdersBrowser orders={orders} returns={[aReturn(3, 2)]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
 
     const badge = screen.getByRole("link", { name: /RMA-3/ });
     expect(badge.getAttribute("href")).toBe("#return-3");
@@ -152,6 +153,7 @@ describe("Order Return badge", () => {
 
   test("shows no badge on an Order without a Return", () => {
     render(<OrdersBrowser orders={orders} returns={[aReturn(3, 2)]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
 
     expect(screen.getAllByRole("link", { name: /RMA-/ })).toHaveLength(1);
   });

@@ -1,5 +1,9 @@
+// @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+vi.mock("@/app/(site)/(protected)/profile/orders/actions", () => ({ cancelOrder: vi.fn(), withdrawCancelRequest: vi.fn(), submitOrderFeedback: vi.fn(), markOrderReceived: vi.fn(), payOrderOnline: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { DeliveryBrowser } from "@/components/features/orders/delivery-browser";
 import { OrdersBrowser } from "@/components/features/orders/orders-browser";
@@ -34,7 +38,9 @@ describe("My orders filter", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Cancelled/ }));
     expect(shown()).toEqual(["Order #1"]);
     fireEvent.click(screen.getByRole("button", { name: /^All/ }));
-    expect(shown()).toHaveLength(6);
+    // Five a page: the sixth is on page 2.
+    expect(shown()).toEqual(["Order #6", "Order #5", "Order #4", "Order #3", "Order #2"]);
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
   });
 
   test("a linked completed Order opens on Completed, its card open", () => {
