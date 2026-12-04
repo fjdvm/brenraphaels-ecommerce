@@ -233,6 +233,21 @@ body {
   }
 }
 
+/* The Careers hero's text fades up line by line on load. */
+.careers-hero-enter > * {
+  animation: reveal-item 700ms ease-out both;
+}
+
+.careers-hero-enter > :nth-child(2) {
+  animation-delay: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .careers-hero-enter > * {
+    animation: none;
+  }
+}
+
 /* The page-transition loading screen: the logo breathes inside a turning ring while the name fades up. */
 @keyframes loading-spin {
   to {
