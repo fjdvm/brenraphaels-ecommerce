@@ -57,7 +57,7 @@ export function renderPaymentReceiptEmail(order: Order, orderUrl: string) {
   });
   const rowText = (rows: { label: string; value: string }[]) => rows.map((row) => `${row.label}: ${row.value}`);
   return {
-    subject: `Receipt for Order #${order.id}`,
+    subject: `Order #${order.id} paid: your receipt`,
     html,
     text: [line, "", ...rowText(items), "", ...rowText(totals), "", ...rowText(details), "", `View Order: ${orderUrl}`].join("\n"),
   };

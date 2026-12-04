@@ -8,9 +8,13 @@ import { loadPickupInstructions, pickupInstructionLines } from "../pickup/instru
 import { createBrevoTransport, requiredEnvironment } from "./brevo-transport";
 import { emailParagraph, emailRows, emailTextBody, renderEmailLayout } from "./layout";
 
-/** Sends the Customer confirmation that their Order was placed. */
+/**
+ * Sends the Customer confirmation that their Order was placed. A pay-first Order sends nothing here: the Customer goes
+ * straight to Xendit and the receipt follows the payment. Checkout sends `sendPayOnlineEmail` only when Xendit's
+ * page could not open.
+ */
 export async function sendOrderPlacedEmail(recipient: string, order: Order) {
-  if (isPayFirst(order)) return sendCompletePaymentEmail(recipient, order);
+  if (isPayFirst(order)) return;
   const { transport, sender } = createBrevoTransport();
   const lines = order.lines.map((line) => (
     `${line.productName} — ${line.sizeLabel} × ${line.quantity}: ${formatPeso(line.priceInCentavos * line.quantity)}`
@@ -67,8 +71,8 @@ function isPayFirst(order: Order) {
   return order.fulfillmentMethod === "delivery" && isPrepaid(order.paymentMethod) && order.status === "confirmed";
 }
 
-/** Pay first: the final total, the deadline and a link back to Xendit, in case the Customer left before paying. */
-async function sendCompletePaymentEmail(recipient: string, order: Order) {
+/** Pay first, when Xendit's page could not open at checkout: the final total, the deadline and a link to Pay now. */
+export async function sendPayOnlineEmail(recipient: string, order: Order) {
   const { transport, sender } = createBrevoTransport();
   const total = formatPeso(orderAmountPaidInCentavos(order));
   const deadline = formatPlacedAt(paymentDeadline(order));
