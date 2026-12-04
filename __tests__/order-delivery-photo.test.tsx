@@ -41,6 +41,14 @@ describe("Delivery photo on the Order card", () => {
     expect(screen.queryByText("No photo")).toBeNull();
   });
 
+  test("opens the whole photo, uncropped, in the viewer once it has loaded", () => {
+    openOrder("delivered", "file-1");
+    fireEvent.load(screen.getByRole("img", { name: "Delivery photo for Order #7" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enlarge Delivery photo" }));
+    const viewer = screen.getByRole("dialog", { name: "Delivery photo" });
+    expect(viewer.querySelector('img[src="/api/orders/7/delivery-photo"]')?.className).toContain("object-contain");
+  });
+
   test.each<OrderStatus>(["delivered", "received"])("shows No photo on a %s Order that never had one", (status) => {
     openOrder(status, null);
     expect(screen.getByText("No photo")).toBeTruthy();

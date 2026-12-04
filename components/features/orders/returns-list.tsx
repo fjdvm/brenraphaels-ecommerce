@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ReturnEvidence } from "@/components/features/orders/return-evidence";
 import { formatPeso } from "@/lib/catalog/currency";
 import type { CustomerReturn } from "@/lib/returns/customer-reads";
 import { refundMethodLabels } from "@/lib/returns/refund-destination";
@@ -50,6 +51,7 @@ function ReturnCard({ entry }: { entry: CustomerReturn }) {
       <p className="text-sm tracking-[0.35px] text-body">
         Preferred: {resolutionLabel(entry.preferredResolution)} · Final: {entry.finalResolution ? resolutionLabel(entry.finalResolution) : "Awaiting decision"}
       </p>
+      <ReturnEvidence number={entry.number} photoFileIds={entry.photoFileIds} returnId={entry.id} videoFileId={entry.videoFileId} />
       {entry.refundDestination ? (
         <p className="text-sm tracking-[0.35px] text-body" data-testid={`refund-destination-${entry.id}`}>
           Refund to: {refundMethodLabels[entry.refundDestination.method]}

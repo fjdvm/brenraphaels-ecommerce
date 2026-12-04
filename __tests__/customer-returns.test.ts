@@ -136,11 +136,18 @@ test.each(["requested", "approved", "goods received", "refunded", "replaced"] as
     .toMatchObject({ amountInCentavos: 5000 });
 });
 
-test.each(["declined", "cancelled"] as const)("a new Return is allowed after %s", async (status) => {
+test("a new Return is allowed after the Customer cancelled one", async () => {
   const first = await service().request("customer-1", orderId, request());
-  if (status === "cancelled") await service().cancel("customer-1", first.id);
-  else await createReturnStore(db).transition(first.id, { type: "staff", id: "ana", name: "Ana Reyes" }, { status: "declined", declineReason: "Please provide clearer photos." });
+  await service().cancel("customer-1", first.id);
   expect(await service().request("customer-1", orderId, request())).toMatchObject({ status: "requested" });
+});
+
+test("a declined Return is final for the whole Order: no new Return, for any item, and no new evidence uploads", async () => {
+  const first = await service().request("customer-1", orderId, { ...request(), orderLineIds: [lineIds[0]] });
+  await createReturnStore(db).transition(first.id, { type: "staff", id: "ana", name: "Ana Reyes" }, { status: "declined", declineReason: "Please provide clearer photos." });
+  await expect(service().request("customer-1", orderId, request())).rejects.toThrow("was declined");
+  await expect(service().request("customer-1", orderId, { ...request(), orderLineIds: [lineIds[1]] })).rejects.toThrow("was declined");
+  await expect(service().prepareUpload("customer-1", orderId, { role: "photo", contentType: "image/png", size: 100 })).rejects.toThrow("was declined");
 });
 
 test("only the owner can cancel a Requested Return, even after its window closes", async () => {

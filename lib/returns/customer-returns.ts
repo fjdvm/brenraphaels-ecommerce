@@ -31,6 +31,10 @@ export function createCustomerReturns<TQueryResult extends PgQueryResultHKT, TSc
     const elapsed = at.getTime() - (completedAtOf(order)?.getTime() ?? NaN);
     if (!Number.isFinite(elapsed) || elapsed < 0) throw new ReturnRequestError("This Order has no valid delivery time for a Return.");
     if (elapsed >= 24 * 60 * 60 * 1000 * (order.refundWindowExtendedAt ? 2 : 1)) throw new ReturnRequestError("The 24-hour Return window has closed.");
+    // A declined Return is final for the whole Order; only a Return the Customer cancelled can be asked again.
+    const [declined] = await tx.select({ id: orderReturns.id }).from(orderReturns)
+      .where(and(eq(orderReturns.orderId, orderId), eq(orderReturns.status, "declined"))).limit(1);
+    if (declined) throw new ReturnRequestError("A Return on this Order was declined, so a new Return can't be requested.");
     return { order, at };
   }
 

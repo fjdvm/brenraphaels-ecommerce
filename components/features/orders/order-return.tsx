@@ -79,6 +79,16 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
     );
   }
 
+  // A declined Return is final for the Order: say so, with the reason, instead of offering a new Return.
+  if (offer.declined) {
+    return (
+      <p className="basis-full bg-warning-soft p-[18px] text-sm text-warning" role="status">
+        Return {offer.declined.number} was declined, so this Order can no longer be returned.
+        {offer.declined.reason ? <><br /><span className="font-medium">Reason for decline:</span> {offer.declined.reason}</> : null}
+      </p>
+    );
+  }
+
   if (offer.deliveredAtMs === null || now === undefined) return null;
   const window = returnWindow(offer.deliveredAtMs, now, offer.windowExtended);
   if (window.state === "closed") return <p className="text-sm text-muted">Return window closed</p>;
