@@ -10,6 +10,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const roots = ["app", "components"];
 const rounded = /(?<![\w-])rounded(?:-[trbl]{1,2})?(?:-(?!full\b|none\b)[\w\[\]./]+)?(?![\w-])/;
 const allowed: Record<string, string> = {
+  "components/features/careers/careers-auth-shell.tsx": "Logo mark rounded to match the shop sign-in",
   "components/shared/auth-shell.tsx": "Shared shell logo/loader image: square in the Shell slice",
   "components/shared/footer.tsx": "Shared shell logo/loader image: square in the Shell slice",
   "components/shared/header.tsx": "Shared shell logo/loader image: square in the Shell slice",

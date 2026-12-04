@@ -106,26 +106,29 @@ export default function CareersPage(props: CareersPageProps) {
   return (
     <>
       <section className="mx-auto w-full max-w-[1440px] px-5 pb-[100px] pt-[60px] sm:px-10">
-        <div className="grid items-stretch gap-10 lg:grid-cols-2 lg:gap-[60px]">
-          <div className="flex flex-col justify-center gap-7 bg-lavender-soft p-8 sm:p-[60px]">
+        <div
+          data-theme="dark"
+          className="grid items-center gap-10 bg-gradient-to-br from-tertiary via-tertiary-container to-primary p-8 text-white sm:p-12 lg:grid-cols-2 lg:gap-[60px] lg:px-[72px] lg:py-[88px]"
+        >
+          <div className="flex flex-col gap-7">
             <div className="flex max-w-[660px] flex-col gap-4">
-              <p className={eyebrowClass}>Careers at Bren Raphael&apos;s</p>
-              <h1 className="font-serif text-5xl leading-[1.1] text-primary sm:text-7xl">
+              <p className={cn(eyebrowClass, "text-accent")}>Careers at Bren Raphael&apos;s</p>
+              <h1 className="font-serif text-5xl leading-[1.1] text-white sm:text-7xl">
                 Join our small-batch kitchen.
               </h1>
-              <p className="leading-[1.6] tracking-[0.35px] text-body">
+              <p className="leading-[1.6] tracking-[0.35px] text-white/85">
                 Help us bring Bren Raphael&apos;s Ube Jam &amp; Halaya to more homes — and grow a Filipino
                 brand rooted in family, faith and real ube.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-4">
-              <Button asChild variant="pill" size="pill-lg">
+              <Button asChild variant="pill" size="pill-lg" className="bg-white text-primary hover:bg-lavender">
                 <Link href="#open-roles">
                   See open roles
                   <ArrowRight aria-hidden className="size-5" />
                 </Link>
               </Button>
-              <Button asChild variant="pill-outline" size="pill-lg">
+              <Button asChild variant="pill-outline" size="pill-lg" className="border-white text-white hover:bg-white/10">
                 <Link href="#how-hiring-works">How hiring works</Link>
               </Button>
             </div>

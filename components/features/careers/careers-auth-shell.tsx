@@ -24,7 +24,7 @@ export function CareersAuthShell({ children }: { children: ReactNode }) {
         <div aria-hidden className={`absolute inset-0 -z-10 hidden lg:block ${photoOverlayClass}`} />
 
         <div className="flex items-center gap-4">
-          <CareersLogo inverse />
+          <CareersLogo inverse markClassName="rounded-[14px]" />
           <span aria-hidden className="hidden h-8 w-px bg-white lg:block" />
           <Link href="/careers" className="hidden font-serif text-[22px] leading-[1.3] lg:block">
             Careers
