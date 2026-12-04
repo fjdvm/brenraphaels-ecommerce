@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 
@@ -14,16 +14,10 @@ import { cn } from "@/lib/utils";
 import { runWithToast } from "@/app/(careers)/careers/_components/action-toast";
 import { submitApplicantSignUp, type ApplicantSignUpState } from "./actions";
 import { Field, fieldProps } from "@/app/(careers)/careers/_components/field";
+import { PasswordRules } from "@/app/(careers)/careers/_components/password-rules";
 import { SubmitButton } from "@/app/(careers)/careers/_components/submit-button";
 
 const signUpFieldClass = cn(fieldClass, "aria-invalid:border-[1.5px]");
-
-const passwordRules = [
-  { label: "8+ characters", met: (password: string) => password.length >= 8 },
-  { label: "Uppercase letter", met: (password: string) => /[A-Z]/.test(password) },
-  { label: "Number", met: (password: string) => /\d/.test(password) },
-  { label: "Special character", met: (password: string) => /[^A-Za-z0-9]/.test(password) },
-];
 
 const failedMessage = "We couldn't create your Applicant account. Please try again.";
 
@@ -83,18 +77,7 @@ export default function ApplicantSignUpPage() {
             <PasswordInput {...fieldProps("signup-confirm-password", errors.confirmPassword?.[0])} required name="confirmPassword" autoComplete="new-password" minLength={8} maxLength={128} className={signUpFieldClass} />
           </Field>
         </div>
-        <ul aria-label="Password rules" className="flex flex-wrap gap-2">
-          {passwordRules.map((rule) => {
-            const met = rule.met(password);
-            return (
-              <li key={rule.label} className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs tracking-[0.35px]", met ? "bg-green-100 text-green-700" : "bg-surface-soft text-muted")}>
-                <Check aria-hidden className="size-3.5 shrink-0" />
-                {rule.label}
-                <span className="sr-only">{met ? " (met)" : " (not met yet)"}</span>
-              </li>
-            );
-          })}
-        </ul>
+        <PasswordRules password={password} />
         {state.message ? <AuthError>{state.message}</AuthError> : null}
         <SubmitButton pendingLabel="Creating your account…" className={cn(buttonVariants({ variant: "pill", size: "pill-lg" }), "w-full")}>
           Create applicant account
