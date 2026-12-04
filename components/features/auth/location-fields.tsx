@@ -90,6 +90,7 @@ export function LocationFields({
   defaults,
   idSuffix,
   inline = false,
+  fill,
 }: {
   provinces: string[];
   errors: FieldErrors;
@@ -97,6 +98,8 @@ export function LocationFields({
   idSuffix?: string;
   /** Lays Province, City and Barangay out side by side instead of stacking Barangay below. */
   inline?: boolean;
+  /** Choices to fill in at once, e.g. from the Customer's location; each is kept only if its list has it. */
+  fill?: { province?: string; city?: string; barangay?: string };
 }) {
   const defaultProvince = defaults?.province;
   const defaultCity = defaults?.city;
@@ -137,6 +140,31 @@ export function LocationFields({
       controller.abort();
     };
   }, [defaultProvince, defaultCity]);
+
+  useEffect(() => {
+    if (!fill?.province || !provinces.includes(fill.province)) return;
+    latest.current?.abort();
+    const controller = new AbortController();
+    latest.current = controller;
+    const { province: nextProvince, city: wantedCity, barangay: wantedBarangay } = fill;
+    void (async () => {
+      setProvince(nextProvince);
+      setCity("");
+      setBarangay("");
+      setBarangays(noChoices);
+      setCities({ options: [], loading: true, failed: false });
+      const cityOptions = await fetchOptions({ province: nextProvince }, controller.signal);
+      setCities({ options: cityOptions, loading: false, failed: false });
+      if (!wantedCity || !cityOptions.includes(wantedCity)) return;
+      setCity(wantedCity);
+      setBarangays({ options: [], loading: true, failed: false });
+      const barangayOptions = await fetchOptions({ province: nextProvince, city: wantedCity }, controller.signal);
+      setBarangays({ options: barangayOptions, loading: false, failed: false });
+      if (wantedBarangay && barangayOptions.includes(wantedBarangay)) setBarangay(wantedBarangay);
+    })().catch(() => {
+      if (!controller.signal.aborted) setCities({ options: [], loading: false, failed: true });
+    });
+  }, [fill, provinces]);
 
   /** Loads a list, ignoring it if the Customer has since picked something else. */
   function load(

@@ -5,6 +5,8 @@ import {
   getPostalCodesByMunicipality,
 } from "@aivangogh/ph-address";
 
+import { findByName, normalizePlaceName, normalizeRegionName, type PlaceParts } from "./place-name";
+
 /**
  * Where a Customer can deliver, as the Province → City → Barangay choices the
  * address form offers. The names are the values stored on an Address.
@@ -112,4 +114,38 @@ export function locationErrors({ province, city, barangay }: Location) {
     errors.barangay = ["Choose a barangay from the list"];
   }
   return errors;
+}
+
+/** The profile form's Province, City and Barangay a spot matches, as deep as the names allow, and its postal code when a City outside Metro Manila has only one. */
+export interface LocationMatch {
+  province?: string;
+  city?: string;
+  barangay?: string;
+  postalCode?: string;
+}
+
+export function matchLocation(parts: PlaceParts): LocationMatch {
+  const { provinceList, citiesByProvince } = getDirectory();
+  const inMetroManila = parts.region !== undefined && normalizeRegionName(parts.region) === "ncr";
+  const province = inMetroManila ? metroManila : findByName(provinceList, (name) => name, [parts.province]);
+  const candidates = [...citiesByProvince.entries()]
+    .filter(([name]) => !province || name === province)
+    .flatMap(([name, list]) => list.map((city) => ({ province: name, ...city })));
+  const city = findByName(candidates, (c) => c.name, [parts.city, ...parts.places]);
+  if (!city) return { province };
+
+  const cityName = normalizePlaceName(city.name);
+  const barangay = findByName(
+    getBarangaysByMunicipality(city.code),
+    (b) => b.name,
+    parts.places.filter((place) => normalizePlaceName(place) !== cityName),
+  );
+  const postalCodes = getPostalCodesByMunicipality(city.code);
+  return {
+    province: city.province,
+    city: city.name,
+    barangay: barangay?.name,
+    // Metro Manila cities list only a citywide code (Quezon City: 1100) where each district has its own, so they are not guessed.
+    postalCode: postalCodes.length === 1 && city.province !== metroManila ? postalCodes[0].postalCode : undefined,
+  };
 }

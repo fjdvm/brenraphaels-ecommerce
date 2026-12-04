@@ -22,8 +22,8 @@ const choose = (label: string, value: string) => fireEvent.change(select(label),
 
 describe("the checkout address picker", () => {
   test("Country is Philippines and Region loads; the lower levels wait", async () => {
-    render(<PsgcAddressFields loadOptions={loader()} />);
-    expect(select("Country").value).toBe("Philippines");
+    const { container } = render(<PsgcAddressFields loadOptions={loader()} />);
+    expect((container.querySelector("input[name=country]") as HTMLInputElement).value).toBe("Philippines");
     await waitFor(() => expect(screen.getByRole("option", { name: "Region One" })).toBeTruthy());
     expect(select("Province").disabled).toBe(true);
     expect(select("City").disabled).toBe(true);
@@ -61,7 +61,25 @@ describe("the checkout address picker", () => {
     await screen.findByRole("option", { name: "Region One" });
     expect([select("Region"), select("Province"), select("City"), select("Barangay")].map((s) => s.name))
       .toEqual(["regionCode", "provinceCode", "cityCode", "barangayCode"]);
-    expect(select("Country").name).toBe("country");
+  });
+
+  test("a fill picks every level and loads each list", async () => {
+    render(<PsgcAddressFields fill={{ regionCode: "R1", provinceCode: "P1", cityCode: "C1", barangayCode: "B1" }} loadOptions={loader()} />);
+    await waitFor(() => expect(select("Barangay").value).toBe("B1"));
+    expect([select("Region").value, select("Province").value, select("City").value]).toEqual(["R1", "P1", "C1"]);
+  });
+
+  test("a fill without a Province picks the only one, and stops where a code is unknown", async () => {
+    render(<PsgcAddressFields fill={{ regionCode: "NCR", cityCode: "C9", barangayCode: "nope" }} loadOptions={loader()} />);
+    await screen.findByRole("option", { name: "Loyola Heights" });
+    expect([select("Province").value, select("City").value, select("Barangay").value]).toEqual(["none", "C9", ""]);
+  });
+
+  test("a choice by hand after a fill still clears the levels below", async () => {
+    render(<PsgcAddressFields fill={{ regionCode: "R1", provinceCode: "P1", cityCode: "C1", barangayCode: "B1" }} loadOptions={loader()} />);
+    await waitFor(() => expect(select("Barangay").value).toBe("B1"));
+    choose("Province", "P2");
+    expect([select("City").value, select("Barangay").value]).toEqual(["", ""]);
   });
 
   test("says so when a list cannot be loaded", async () => {
