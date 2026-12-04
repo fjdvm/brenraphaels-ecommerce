@@ -2,10 +2,11 @@ import { asc, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import { createLalamoveClient, lalamoveConfig, type LalamoveClient } from "../couriers/lalamove";
-import { roadRoute, straightRoute, type RoadRoute, type RoutePoint } from "../couriers/route";
+import { roadRoute, type RoadRoute, type RoutePoint } from "../couriers/route";
 import { orderDeliveryAddresses, orderLines, orders } from "../db/schema";
 import { storeLocation } from "../site/store-info";
 import { createDeliveryReader, embeddableTrackingUrl, type Delivery } from "./deliveries";
+import { shopToDropOffRoute } from "./delivery-route";
 import { lalamoveDetails } from "./lalamove-booking";
 
 /**
@@ -68,7 +69,7 @@ export async function customerDeliveryDetails(
       ? { name: order.riderName, phone: order.riderPhone, plate: order.riderPlate, photo: null, location: null }
       : null;
   // A manual booking has no live route: the shop to the drop-off, as an approximate line unless the roads can be read.
-  const drawn = booking?.route ?? (dropOff && delivery.status === "dispatched" ? await route([shop, dropOff]).catch(() => straightRoute([shop, dropOff])) : null);
+  const drawn = booking?.route ?? (dropOff && delivery.status === "dispatched" ? await shopToDropOffRoute(dropOff, route, shop) : null);
   const courierStatus = booking?.status ?? null;
   const prepaid = order.paymentMethod !== "cash-on-delivery";
   const paidAt = order.paidAt ?? (prepaid ? null : order.codCollectedAt);
