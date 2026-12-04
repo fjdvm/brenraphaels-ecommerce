@@ -22,6 +22,16 @@ export const currentVisitor = cache(async function currentVisitor() {
   });
 });
 
+/**
+ * The signed-in Customer's id, or undefined for a Visitor or a login still missing its details.
+ * Lighter than `currentVisitor()` for actions that need only the id (no name or Addresses).
+ */
+export async function currentCustomerId(): Promise<string | undefined> {
+  const session = await getVisitorSession();
+  if (!session) return undefined;
+  return (await createVisitorStore(getDatabase()).hasCustomer(session.userId)) ? session.userId : undefined;
+}
+
 async function redirectToSignIn(): Promise<never> {
   const path = (await headers()).get(returnPathHeader);
   redirect(path ? `${signInPath}?next=${encodeURIComponent(path)}` : signInPath);
