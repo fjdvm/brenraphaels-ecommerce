@@ -223,15 +223,9 @@ export default function Home({ searchParams }: HomeProps) {
       </section>
       </Reveal>
       <Reveal>
-      <section className="space-y-[50px] px-5 pb-[100px] sm:px-10">
-        <div className="space-y-4 text-primary">
-          <p className={eyebrowClass}>Shop</p>
-          <h2 className="font-serif text-4xl leading-[1.2] sm:text-[40px]">Bestsellers</h2>
-        </div>
-        <Suspense fallback={<BestsellersFallback />}>
-          <Bestsellers />
-        </Suspense>
-      </section>
+      <Suspense fallback={<BestsellersFallback />}>
+        <Bestsellers />
+      </Suspense>
       </Reveal>
       <Reveal>
       <section className="px-5 pb-[100px] sm:px-10">
