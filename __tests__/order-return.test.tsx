@@ -52,7 +52,7 @@ const order: Order = {
 };
 const line = (id: number, returnable = true) => ({ id, productName: `Item ${id}`, sizeLabel: "Small", quantity: 1, priceInCentavos: 10_000, imageUrl: null, returnable });
 const offer = (patch: Partial<ReturnOffer> = {}): ReturnOffer => ({
-  deliveredAtMs: now - 60 * 60_000, windowExtended: false, paymentMethod: "gcash", lines: [line(1), line(2), line(3, false)], requested: null, savedRefundDestination: null, refundable: true, ...patch,
+  deliveredAtMs: now - 60 * 60_000, windowExtended: false, paymentMethod: "gcash", lines: [line(1), line(2), line(3, false)], requested: null, declined: null, savedRefundDestination: null, refundable: true, ...patch,
 });
 const renderOrder = (returnOffer: ReturnOffer | null, returnInProgress = false) =>
   render(<OrdersBrowser orders={[{ order, feedback: null, returnInProgress, returnOffer }]} />);
@@ -72,6 +72,14 @@ describe("Return button", () => {
     renderOrder(offer());
     expect(await screen.findByRole("button", { name: "Return items" })).toBeTruthy();
     expect(screen.getByText("23h 0m left")).toBeTruthy();
+  });
+
+  test("a declined Return shows its reason instead of the Return button, even inside the window", async () => {
+    renderOrder(offer({ declined: { number: "RMA-12", reason: "The batch code in the video does not match." } }));
+    expect(await screen.findByText(/Return RMA-12 was declined/)).toBeTruthy();
+    expect(screen.getByText("The batch code in the video does not match.", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Reason for decline:")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Return items" })).toBeNull();
   });
 
   test("shows Return window closed instead once 24 hours have passed", async () => {
