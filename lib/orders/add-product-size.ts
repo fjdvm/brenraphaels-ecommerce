@@ -2,12 +2,17 @@
 
 import { addSizeToCart } from "@/app/(site)/cart/actions";
 
+import { adjustCustomerCartCount, settleCustomerCartCount } from "./customer-cart-count";
 import { addVisitorCartLine } from "./visitor-cart";
 
 /**
  * Adds one Size of a Product to the Cart: the Customer's persisted Cart when
  * they have one, otherwise the signed-out Visitor's local Cart. Shared by
  * every "Add to Cart" / "Buy Now" control so they all add a line the same way.
+ *
+ * For a Customer the header badge moves at once and the save runs behind it;
+ * the returned promise settles when the save does, and a failed save takes the
+ * units back off the badge before it rejects.
  */
 export async function addProductSizeToCart({
   customerHasCart,
@@ -21,7 +26,13 @@ export async function addProductSizeToCart({
   quantity: number;
 }) {
   if (customerHasCart) {
-    await addSizeToCart(size.id, quantity);
+    adjustCustomerCartCount(quantity);
+    try {
+      await settleCustomerCartCount(addSizeToCart(size.id, quantity), ({ count }) => count);
+    } catch (error) {
+      adjustCustomerCartCount(-quantity);
+      throw error;
+    }
     return;
   }
 
