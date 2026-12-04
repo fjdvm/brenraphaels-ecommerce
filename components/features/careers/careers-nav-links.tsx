@@ -2,8 +2,8 @@ import { Briefcase, CalendarDays, ChevronRight, Heart, Store, type LucideIcon } 
 import Link from "next/link";
 
 const links: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/careers#open-roles", label: "Open roles", icon: Briefcase },
   { href: "/careers#life", label: "Life at Bren Raphael's", icon: Heart },
+  { href: "/careers#open-roles", label: "Open roles", icon: Briefcase },
   { href: "/careers#how-hiring-works", label: "How hiring works", icon: CalendarDays },
 ];
 

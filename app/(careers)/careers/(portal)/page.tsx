@@ -2,10 +2,11 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { HeroImages } from "@/components/features/careers/hero-images";
+import { CareersHeroBackground } from "@/components/features/careers/hero-background";
 import { HowHiringWorks } from "@/components/features/careers/how-hiring-works";
 import { WhyWorkWithUs } from "@/components/features/careers/why-work-with-us";
 import { eyebrowClass } from "@/components/features/about/section-heading";
+import { Reveal } from "@/components/shared/reveal";
 import { Button } from "@/components/ui/button";
 import { fieldClass, fieldLabelClass } from "@/components/ui/field-styles";
 import { Combobox } from "@/components/ui/combobox";
@@ -105,45 +106,42 @@ async function OpenRoles({ searchParams }: CareersPageProps) {
 export default function CareersPage(props: CareersPageProps) {
   return (
     <>
-      <section className="mx-auto w-full max-w-[1440px] px-5 pb-[100px] pt-[60px] sm:px-10">
-        <div
-          data-theme="dark"
-          className="grid items-center gap-10 bg-gradient-to-br from-tertiary via-tertiary-container to-primary p-8 text-white sm:p-12 lg:grid-cols-2 lg:gap-[60px] lg:px-[72px] lg:py-[88px]"
-        >
-          <div className="flex flex-col gap-7">
-            <div className="flex max-w-[660px] flex-col gap-4">
-              <p className={cn(eyebrowClass, "text-accent")}>Careers at Bren Raphael&apos;s</p>
-              <h1 className="font-serif text-5xl leading-[1.1] text-white sm:text-7xl">
-                Join our small-batch kitchen.
-              </h1>
-              <p className="leading-[1.6] tracking-[0.35px] text-white/85">
-                Help us bring Bren Raphael&apos;s Ube Jam &amp; Halaya to more homes — and grow a Filipino
-                brand rooted in family, faith and real ube.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <Button asChild variant="pill" size="pill-lg" className="bg-white text-primary hover:bg-lavender">
-                <Link href="#open-roles">
-                  See open roles
-                  <ArrowRight aria-hidden className="size-5" />
-                </Link>
-              </Button>
-              <Button asChild variant="pill-outline" size="pill-lg" className="border-white text-white hover:bg-white/10">
-                <Link href="#how-hiring-works">How hiring works</Link>
-              </Button>
-            </div>
+      <section data-theme="dark" className="relative isolate flex min-h-[560px] items-center overflow-hidden text-white lg:min-h-[680px]">
+        <CareersHeroBackground />
+        <div className="careers-hero-enter flex w-full flex-col gap-7 px-5 py-24 sm:px-10 lg:px-[72px] lg:py-[120px]">
+          <div className="flex max-w-[660px] flex-col gap-4">
+            <p className={cn(eyebrowClass, "text-accent")}>Careers at Bren Raphael&apos;s</p>
+            <h1 className="font-serif text-5xl leading-[1.1] text-white sm:text-7xl">
+              Join our small-batch kitchen.
+            </h1>
+            <p className="max-w-[540px] leading-[1.6] tracking-[0.35px] text-white/85">
+              Help us bring Bren Raphael&apos;s Ube Jam &amp; Halaya to more homes — and grow a Filipino
+              brand rooted in family, faith and real ube.
+            </p>
           </div>
-          <HeroImages />
+          <div className="flex flex-wrap items-center gap-4">
+            <Button asChild variant="pill" size="pill-lg" className="bg-white text-primary hover:bg-lavender">
+              <Link href="#open-roles">
+                See open roles
+                <ArrowRight aria-hidden className="size-5" />
+              </Link>
+            </Button>
+            <Button asChild variant="pill-outline" size="pill-lg" className="border-white text-white hover:bg-white/10">
+              <Link href="#how-hiring-works">How hiring works</Link>
+            </Button>
+          </div>
         </div>
       </section>
 
-      <section id="open-roles" className="mx-auto w-full max-w-[1440px] scroll-mt-6 px-5 pb-[100px] pt-20 sm:px-10">
-        <Suspense fallback={<CareersListSkeleton />}>
-          <OpenRoles {...props} />
-        </Suspense>
-      </section>
-
       <WhyWorkWithUs />
+
+      <section id="open-roles" className="mx-auto w-full max-w-[1440px] scroll-mt-6 px-5 pb-[100px] pt-[100px] sm:px-10">
+        <Reveal>
+          <Suspense fallback={<CareersListSkeleton />}>
+            <OpenRoles {...props} />
+          </Suspense>
+        </Reveal>
+      </section>
 
       <HowHiringWorks />
     </>

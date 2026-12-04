@@ -50,7 +50,7 @@ export function JobPostingsList({ jobs, applicationStatuses = {}, filtered = fal
   }
 
   return (
-    <ul className="flex flex-col gap-3">
+    <ul data-stagger className="flex flex-col gap-3">
       {jobs.map((job) => (
         <li
           key={job.id}
