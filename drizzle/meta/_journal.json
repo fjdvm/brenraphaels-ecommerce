@@ -547,6 +547,13 @@
       "when": 1798387560000,
       "tag": "0077_ticket_auto_replies",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798387620000,
+      "tag": "0078_drop_senior_pwd",
+      "breakpoints": true
     }
   ]
 }
