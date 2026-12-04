@@ -8,7 +8,7 @@ import { addPickedAddress, createAddressStore, customerAddressSchema } from "@/l
 import { DEFAULT_COUNTRY, resolveAddress } from "@/lib/psgc";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
-import { sendOrderPlacedEmail } from "@/lib/email/order-placed-email";
+import { sendOrderPlacedEmail, sendPayOnlineEmail } from "@/lib/email/order-placed-email";
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
 import { sendOrderPlacedSignal } from "@/lib/notifications/gateway";
 import { fetchPaymentAvailability } from "@/lib/orders/payment-availability";
@@ -172,6 +172,14 @@ export async function placeOrder(input: unknown): Promise<PlacedOrder> {
     return { orderId: order.id, invoiceUrl };
   } catch (error) {
     if (!(error instanceof OnlinePaymentError)) console.error("Xendit invoice could not be opened at checkout", error);
+    // The Customer never reached Xendit, so they get the total, the deadline and a Pay now link by email.
+    after(async () => {
+      try {
+        await sendPayOnlineEmail(customer.email, order);
+      } catch (mailError) {
+        console.error("Pay online email could not be sent", mailError);
+      }
+    });
     return { orderId: order.id };
   }
 }

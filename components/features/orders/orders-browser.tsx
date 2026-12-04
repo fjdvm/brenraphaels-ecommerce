@@ -4,7 +4,7 @@ import { isCompleted, isCompletedOrReceived } from "@/lib/orders/completion";
 import { FEE_TO_FOLLOW_SHORT } from "@/lib/orders/fee-to-follow-copy";
 import { FREE_DELIVERY_CONFIRMATION_NOTICE } from "@/lib/orders/free-delivery";
 import { Calendar, Check, ChevronDown, Store, Truck, Wallet } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CartThumbnail } from "@/components/features/orders/cart-thumbnail";
 import { CancelOrderForm } from "@/components/features/orders/cancel-order-form";
@@ -17,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TrackDelivery } from "@/components/features/orders/track-delivery";
 import { OrderReturn } from "@/components/features/orders/order-return";
 import { ReturnsList } from "@/components/features/orders/returns-list";
+import { ListPagination } from "@/components/ui/list-pagination";
+import { pageOf, paginate } from "@/lib/pagination";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { isPrepaid } from "@/lib/orders/payment-methods";
 import { OnlinePaymentUnavailable } from "@/components/features/orders/online-payment-unavailable";
@@ -61,9 +63,16 @@ const badgeClass: Record<OrderBadge["tone"], string> = {
   warning: "bg-warning-soft text-warning",
 };
 
-/** The My orders list: filter chips over expandable Order cards. */
+/** Order cards, and Returns, shown per page on My orders. */
+export const ORDERS_PAGE_SIZE = 5;
+
+/** The My orders list: filter chips over expandable Order cards, a page at a time. */
 export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus = false, onlinePayments = null }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; onlinePayments?: OnlinePayments }) {
   const [filter, setFilter] = useState<Tab>("all");
+  // A linked Order (?order=) opens on the page that holds it.
+  const [page, setPage] = useState(() => pageOf(orders.findIndex(({ order }) => order.id === focusOrderId), ORDERS_PAGE_SIZE));
+  const [returnsPage, setReturnsPage] = useState(1);
+  const listTop = useRef<HTMLDivElement>(null);
   const [scrollToReturn, setScrollToReturn] = useState<number>();
   const [openIds, setOpenIds] = useState<Set<number>>(() => {
     const ids = new Set(orders.slice(0, 1).map(({ order }) => order.id));
@@ -85,9 +94,24 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
   const returnsByOrder = Map.groupBy(returns, ({ orderId }) => orderId);
   for (const { order } of orders) counts.set(orderFilterOf(order), (counts.get(orderFilterOf(order)) ?? 0) + 1);
   const visible = orders.filter(({ order }) => filter === "all" || orderFilterOf(order) === filter);
+  const shown = paginate(visible, page, ORDERS_PAGE_SIZE);
+  const shownReturns = paginate(returns, returnsPage, ORDERS_PAGE_SIZE);
+
+  function choose(next: Tab) {
+    setFilter(next);
+    setPage(1);
+    setReturnsPage(1);
+  }
+
+  function turnPage(next: number) {
+    if (filter === "returns") setReturnsPage(next);
+    else setPage(next);
+    listTop.current?.scrollIntoView?.({ block: "start" });
+  }
 
   function showReturn(id: number) {
     setFilter("returns");
+    setReturnsPage(pageOf(returns.findIndex((entry) => entry.id === id), ORDERS_PAGE_SIZE));
     setScrollToReturn(id);
   }
 
@@ -100,7 +124,7 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
   }
 
   return (
-    <div className="flex flex-col gap-[30px]">
+    <div className="flex scroll-mt-24 flex-col gap-[30px]" ref={listTop}>
       <div aria-label="Filter orders" className="flex flex-wrap gap-2.5" role="group">
         {filters.map(({ id, label, counted }) => {
           const active = filter === id;
@@ -113,7 +137,7 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
                 active ? "border-primary bg-primary text-white" : "border-line bg-white text-ink hover:bg-lavender-soft",
               )}
               key={id}
-              onClick={() => setFilter(id)}
+              onClick={() => choose(id)}
               type="button"
             >
               {label}
@@ -125,15 +149,21 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
         })}
       </div>
       {filter === "returns" ? (
-        <ReturnsList returns={returns} />
+        <>
+          <ReturnsList returns={shownReturns.items} />
+          <ListPagination firstIndex={shownReturns.firstIndex} label="Returns pages" onPage={turnPage} page={shownReturns.page} pageCount={shownReturns.pageCount} shown={shownReturns.items.length} total={returns.length} />
+        </>
       ) : visible.length === 0 ? (
         <p className="border border-line bg-white p-10 text-body" role="status">
           No orders in this view.
         </p>
       ) : (
-        visible.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest }) => (
-          <OrderCard feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
-        ))
+        <>
+          {shown.items.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest }) => (
+            <OrderCard feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
+          ))}
+          <ListPagination firstIndex={shown.firstIndex} label="Orders pages" onPage={turnPage} page={shown.page} pageCount={shown.pageCount} shown={shown.items.length} total={visible.length} />
+        </>
       )}
     </div>
   );

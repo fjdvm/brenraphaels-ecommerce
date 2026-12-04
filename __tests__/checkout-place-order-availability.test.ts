@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ availability: vi.fn(), place: vi.fn(), startOnlinePayment: vi.fn(), xenditConfig: vi.fn(() => null as unknown) }));
+const mocks = vi.hoisted(() => ({ availability: vi.fn(), place: vi.fn(), startOnlinePayment: vi.fn(), xenditConfig: vi.fn(() => null as unknown), payOnlineEmail: vi.fn(), after: vi.fn() }));
 vi.mock("@/lib/payments/xendit", () => ({ xenditConfig: mocks.xenditConfig, createXenditClient: () => ({}) }));
 vi.mock("@/lib/site/site-url", () => ({ siteUrl: () => "https://shop.example.com" }));
 vi.mock("@/lib/orders/online-payment", async (original) => ({
@@ -11,11 +11,11 @@ vi.mock("@/lib/orders/payment-availability", () => ({ fetchPaymentAvailability: 
 vi.mock("@/lib/customer/current-visitor", () => ({ requireCustomer: async () => ({ userId: "u1", email: "c@example.com", addresses: [] }) }));
 vi.mock("@/lib/db", () => ({ getDatabase: () => ({}) }));
 vi.mock("@/lib/audit/gateway", () => ({ writeAuditEvent: vi.fn() }));
-vi.mock("@/lib/email/order-placed-email", () => ({ sendOrderPlacedEmail: vi.fn() }));
+vi.mock("@/lib/email/order-placed-email", () => ({ sendOrderPlacedEmail: vi.fn(), sendPayOnlineEmail: mocks.payOnlineEmail }));
 vi.mock("@/lib/orders/staff-signal", () => ({ scheduleOrdersChanged: vi.fn() }));
 vi.mock("@/lib/notifications/gateway", () => ({ sendOrderPlacedSignal: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/server", () => ({ after: vi.fn() }));
+vi.mock("next/server", () => ({ after: mocks.after }));
 vi.mock("@/lib/orders/orders", async (original) => ({
   ...(await original<typeof import("@/lib/orders/orders")>()),
   createOrderStore: () => ({}),
@@ -26,7 +26,7 @@ import { addCheckoutAddress, placeOrder } from "@/app/(site)/(protected)/checkou
 import { OUTSIDE_DELIVERY_AREA_MESSAGE } from "@/lib/orders/delivery-area";
 import { listBarangays, listCities, listProvinces, listRegions } from "@/lib/psgc";
 
-beforeEach(() => { vi.clearAllMocks(); mocks.xenditConfig.mockReturnValue(null); mocks.place.mockResolvedValue({ id: 5 }); });
+beforeEach(() => { vi.clearAllMocks(); mocks.xenditConfig.mockReturnValue(null); mocks.place.mockResolvedValue({ id: 5 }); mocks.after.mockImplementation((task: () => unknown) => { void task(); }); });
 
 describe("placeOrder and payment method availability", () => {
   test("refuses a prepaid method the shop has switched off, without placing the Order", async () => {
@@ -68,12 +68,15 @@ describe("placeOrder pays first online", () => {
     await expect(placeOrder({ fulfillmentMethod: "delivery", addressId: 1, paymentMethod: "gcash" })).resolves.toEqual({ orderId: 5, invoiceUrl: "https://checkout-staging.xendit.co/web/inv_1" });
     expect(mocks.place).toHaveBeenCalledWith("u1", "c@example.com", expect.objectContaining({ payFirst: true }), expect.anything());
     expect(mocks.startOnlinePayment.mock.calls[0][2]).toMatchObject({ customerId: "u1", orderId: 5, returnUrl: "https://shop.example.com/checkout/placed/5" });
+    // The Customer goes straight to Xendit: no "Pay now" email, only the receipt once Xendit reports it paid.
+    expect(mocks.payOnlineEmail).not.toHaveBeenCalled();
   });
 
   test("when Xendit cannot open a page the Order is kept and the Customer lands on Pay now", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     mocks.startOnlinePayment.mockRejectedValue(new Error("Xendit down"));
     await expect(placeOrder({ fulfillmentMethod: "delivery", addressId: 1, paymentMethod: "maya" })).resolves.toEqual({ orderId: 5 });
+    expect(mocks.payOnlineEmail).toHaveBeenCalledWith("c@example.com", { id: 5 });
   });
 
   test("Cash on Delivery is never pay first, even with Xendit on", async () => {

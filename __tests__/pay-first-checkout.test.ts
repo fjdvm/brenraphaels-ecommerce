@@ -96,7 +96,7 @@ describe("pay first through Xendit", () => {
     const after = await store.getById(order.id);
     expect(after).toMatchObject({ status: "paid", onlinePayment: { invoiceId: "inv_1", channel: "GCASH", amountInCentavos: 35500 } });
     const receipt = renderPaymentEmail("payment-receipt", after!);
-    expect(receipt.subject).toBe(`Receipt for Order #${order.id}`);
+    expect(receipt.subject).toBe(`Order #${order.id} paid: your receipt`);
     expect(receipt.text).toContain("Total paid: ₱355");
     expect(receipt.text).toContain("Paid with: GCash via Xendit");
     expect(receipt.text).toContain("Xendit reference: inv_1");
