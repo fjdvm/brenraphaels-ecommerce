@@ -13,6 +13,7 @@ import type { CancellationStatus } from "@/lib/orders/cancellation-status";
 import type { CancelRequestView } from "@/lib/orders/cancel-requests";
 import { OrderFeedbackForm, type GivenFeedback } from "@/components/features/orders/order-feedback-form";
 import { OrderReceivedButton } from "@/components/features/orders/order-received-button";
+import { PhotoViewer } from "@/components/ui/photo-viewer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TrackDelivery } from "@/components/features/orders/track-delivery";
 import { OrderReturn } from "@/components/features/orders/order-return";
@@ -424,17 +425,41 @@ function fulfilmentLabel(order: Order) {
 function DeliveryPhoto({ orderId, fileId, removedAt }: { orderId: number; fileId: string | null; removedAt: Order["deliveryPhotoRemovedAt"] }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [viewer, setViewer] = useState<number | null>(null);
+  const src = `/api/orders/${orderId}/delivery-photo`;
+  const alt = `Delivery photo for Order #${orderId}`;
   return (
     <section aria-label="Delivery photo" className="flex flex-col gap-2 bg-surface-soft p-[18px]">
       <p className="text-xs tracking-[0.35px] text-muted">Delivery photo</p>
       {fileId && failed ? (
         <p className="text-sm text-body">Photo unavailable</p>
       ) : fileId ? (
-        <div className="relative max-w-sm">
-          {loaded ? null : <Skeleton aria-hidden className="absolute inset-0 h-full w-full" data-testid="delivery-photo-loading" />}
-          {/* eslint-disable-next-line @next/next/no-img-element -- the route redirects to a short-lived signed URL */}
-          <img alt={`Delivery photo for Order #${orderId}`} className={cn("max-h-80 min-h-40 w-full object-cover", loaded ? "opacity-100" : "opacity-0")} loading="lazy" onError={() => setFailed(true)} onLoad={() => setLoaded(true)} ref={(img) => { if (img?.complete && img.naturalWidth > 0) setLoaded(true); }} src={`/api/orders/${orderId}/delivery-photo`} />
-        </div>
+        <>
+          <button
+            aria-label="Enlarge Delivery photo"
+            className="relative flex max-h-80 min-h-40 max-w-sm cursor-zoom-in items-center justify-center bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            disabled={!loaded}
+            onClick={() => setViewer(0)}
+            type="button"
+          >
+            {loaded ? null : <Skeleton aria-hidden className="absolute inset-0 h-full w-full" data-testid="delivery-photo-loading" />}
+            {/* eslint-disable-next-line @next/next/no-img-element -- the route redirects to a short-lived signed URL */}
+            <img alt={alt} className={cn("max-h-80 w-auto max-w-full object-contain", loaded ? "opacity-100" : "opacity-0")} loading="lazy" onError={() => setFailed(true)} onLoad={() => setLoaded(true)} ref={(img) => { if (img?.complete && img.naturalWidth > 0) setLoaded(true); }} src={src} />
+          </button>
+          <PhotoViewer
+            index={viewer}
+            items={[{
+              key: src,
+              caption: "Delivery photo",
+              // eslint-disable-next-line @next/next/no-img-element
+              stage: <img alt={alt} className="max-h-full max-w-full object-contain" src={src} />,
+              // eslint-disable-next-line @next/next/no-img-element
+              thumbnail: <img alt="" className="size-full object-cover" src={src} />,
+            }]}
+            label="Delivery photo"
+            onIndexChange={setViewer}
+          />
+        </>
       ) : (
         <p className="text-sm text-body">{removedAt ? "The Delivery photo was removed." : "No photo"}</p>
       )}

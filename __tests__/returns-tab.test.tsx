@@ -155,4 +155,30 @@ describe("Order Return badge", () => {
 
     expect(screen.getAllByRole("link", { name: /RMA-/ })).toHaveLength(1);
   });
+
+  test("shows the Customer's own photos and video, each opening full size in the viewer", () => {
+    render(<OrdersBrowser orders={orders} returns={[aReturn(3, 2, { photoFileIds: ["photo-a", "photo-b"], videoFileId: "video-a" })]} />);
+    openReturnsTab();
+
+    const evidence = screen.getByRole("region", { name: "Photos and video for Return RMA-3" });
+    expect(within(evidence).getByRole("img", { name: "Photo 2 for Return RMA-3" }).getAttribute("src")).toBe("/api/returns/3/evidence/photo-b");
+
+    fireEvent.click(within(evidence).getByRole("button", { name: "Open photo 1" }));
+    const viewer = screen.getByRole("dialog", { name: "Return RMA-3 photos and video" });
+    expect(within(viewer).getByText("1 / 3")).toBeTruthy();
+    expect(viewer.querySelector('img[src="/api/returns/3/evidence/photo-a"]')).toBeTruthy();
+
+    fireEvent.click(within(viewer).getByRole("button", { name: "Next item" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "Next item" }));
+    const video = within(viewer).getByLabelText("Video for Return RMA-3");
+    expect(video.tagName).toBe("VIDEO");
+    expect(video.hasAttribute("controls")).toBe(true);
+    expect(video.getAttribute("src")).toBe("/api/returns/3/evidence/video-a");
+  });
+
+  test("shows no evidence section for a Return without photos or video", () => {
+    render(<OrdersBrowser orders={orders} returns={[aReturn(3, 2)]} />);
+    openReturnsTab();
+    expect(screen.queryByText("Your photos and video")).toBeNull();
+  });
 });
