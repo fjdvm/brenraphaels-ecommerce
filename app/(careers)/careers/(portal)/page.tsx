@@ -16,9 +16,11 @@ import { createJobPostingStore } from "@/lib/careers/job-postings";
 import { createApplicationStore } from "@/lib/careers/applications";
 import { careersSession } from "@/lib/careers/auth";
 import { getCareersDatabase } from "@/lib/careers/db";
-import { parseJobFilter } from "@/lib/validators/careers";
+import { paginate, openRolesPageSize } from "@/lib/careers/paginate";
+import { parseJobFilter, parseJobPage } from "@/lib/validators/careers";
 import { FilterField, FilterForm } from "@/app/(careers)/careers/_components/filter-form";
 import { JobPostingsList, OpenRolesHeading } from "@/app/(careers)/careers/_components/job-postings-list";
+import { OpenRolesPagination } from "@/app/(careers)/careers/_components/open-roles-pagination";
 import { SubmitButton } from "@/app/(careers)/careers/_components/submit-button";
 import { CareersListSkeleton } from "@/app/(careers)/careers/_components/skeletons";
 
@@ -56,6 +58,7 @@ async function OpenRoles({ searchParams }: CareersPageProps) {
   const store = createJobPostingStore(db);
   const [postings, allOpen, options, applicant] = await Promise.all([store.listOpen(filters), store.listOpen(), store.listOpenFilterOptions(), careersSession()]);
   const applicationStatuses = applicant ? await createApplicationStore(db).statusesByPostingForApplicant(applicant.userId) : {};
+  const shown = paginate(postings, parseJobPage(query.page), openRolesPageSize);
 
   return (
     <div className="flex flex-col gap-6">
@@ -98,7 +101,16 @@ async function OpenRoles({ searchParams }: CareersPageProps) {
         </div>
       </FilterForm>
 
-      <JobPostingsList jobs={postings} applicationStatuses={applicationStatuses} filtered={isFiltered} />
+      <JobPostingsList jobs={shown.items} applicationStatuses={applicationStatuses} filtered={isFiltered} />
+
+      <OpenRolesPagination
+        filters={filters}
+        page={shown.page}
+        pageCount={shown.pageCount}
+        firstIndex={shown.firstIndex}
+        shown={shown.items.length}
+        total={postings.length}
+      />
     </div>
   );
 }

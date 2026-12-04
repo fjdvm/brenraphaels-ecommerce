@@ -10,9 +10,9 @@ export function CareersListSkeleton() {
       </div>
       <Skeleton className="h-[92px] w-full lg:h-[84px]" />
       <div className="flex flex-col gap-3">
-        <Skeleton className="h-[170px] w-full sm:h-[106px]" />
-        <Skeleton className="h-[170px] w-full sm:h-[106px]" />
-        <Skeleton className="h-[170px] w-full sm:h-[106px]" />
+        {Array.from({ length: 5 }, (_, index) => (
+          <Skeleton key={index} className="h-[170px] w-full sm:h-[106px]" />
+        ))}
       </div>
     </div>
   );

@@ -3,13 +3,18 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
-/** The brand lockup that links to Careers home; `inverse` is for dark backgrounds. */
+/**
+ * The brand lockup that links to Careers home; `inverse` is for dark backgrounds, and `adaptive` turns it inverse
+ * while the sticky header floats transparent over the hero (see `CareersHeaderFrame`).
+ */
 export function CareersLogo({
   inverse = false,
+  adaptive = false,
   className,
   markClassName,
 }: {
   inverse?: boolean;
+  adaptive?: boolean;
   className?: string;
   /** Extra classes for the logo mark image, e.g. rounding on the sign-in panel. */
   markClassName?: string;
@@ -26,6 +31,7 @@ export function CareersLogo({
           className={cn(
             "block font-serif text-xl font-normal leading-[1.3]",
             inverse ? "text-white" : "text-primary",
+            adaptive && "group-data-[transparent]/header:text-white",
           )}
         >
           Bren Raphael&apos;s
@@ -34,6 +40,7 @@ export function CareersLogo({
           className={cn(
             "block text-[10px] font-medium uppercase leading-normal tracking-[0.18em]",
             inverse ? "text-accent" : "text-muted",
+            adaptive && "group-data-[transparent]/header:text-accent",
           )}
         >
           Ube Jam &amp; Halaya

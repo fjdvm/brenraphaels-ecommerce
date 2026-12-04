@@ -11,7 +11,7 @@ const steps = [
 /** The four hiring steps; the header's "How hiring works" link scrolls here. */
 export function HowHiringWorks() {
   return (
-    <section id="how-hiring-works" className="mx-auto w-full max-w-[1440px] scroll-mt-6 px-5 pb-[100px] sm:px-10">
+    <section id="how-hiring-works" className="mx-auto w-full max-w-[1440px] scroll-mt-32 px-5 pb-[100px] sm:px-10">
       <Reveal>
         <div className="flex flex-col gap-2">
           <p className={eyebrowClass}>Your path to joining us</p>
