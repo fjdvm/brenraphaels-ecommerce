@@ -8,9 +8,13 @@ import { markAllNotificationsRead, markNotificationRead } from "@/app/(site)/(pr
 import type { InboxNotification } from "@/lib/notifications/inbox";
 import { categoryOf, iconOf, linkTarget, type NotificationIcon } from "@/lib/notifications/inbox-view";
 import { relativeTime } from "@/lib/notifications/relative-time";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "unread" | "orders" | "support";
+
+/** Rows per page; the whole inbox is already loaded, so paging happens here without another request. */
+export const notificationsPageSize = 10;
 
 const iconStyles: Record<NotificationIcon, { className: string; icon: ReactNode }> = {
   fee: { className: "bg-warning-soft text-warning", icon: <Receipt aria-hidden className="size-[18px]" strokeWidth={1.5} /> },
@@ -33,6 +37,7 @@ const preferenceRows = [
 /** The Notifications page body: the Customer's stored inbox, filterable, and the delivery preferences. */
 export function NotificationsFeed({ items, now }: { items: InboxNotification[]; now: Date }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [requestedPage, setPage] = useState(1);
   // Rows the Customer has just read here, shown as read before the stored inbox catches up.
   const [justRead, setJustRead] = useState<Set<string>>(new Set());
   const isUnread = (item: InboxNotification) => item.readAt === null && !justRead.has(item.id);
@@ -42,6 +47,11 @@ export function NotificationsFeed({ items, now }: { items: InboxNotification[]; 
     if (filter === "all") return true;
     return categoryOf(item) === filter;
   });
+  const pageCount = Math.max(1, Math.ceil(visible.length / notificationsPageSize));
+  // Held in range: reading rows under the Unread filter can shrink the list below the current page.
+  const page = Math.min(requestedPage, pageCount);
+  const firstIndex = (page - 1) * notificationsPageSize;
+  const pageItems = visible.slice(firstIndex, firstIndex + notificationsPageSize);
   const chips: { id: Filter; label: string; count?: number }[] = [
     { id: "all", label: "All" },
     { id: "unread", label: "Unread", count: unread.length },
@@ -74,7 +84,10 @@ export function NotificationsFeed({ items, now }: { items: InboxNotification[]; 
                   active ? "border-primary bg-primary text-white" : "border-line bg-white text-ink hover:bg-lavender-soft",
                 )}
                 key={id}
-                onClick={() => setFilter(id)}
+                onClick={() => {
+                  setFilter(id);
+                  setPage(1);
+                }}
                 type="button"
               >
                 {label}
@@ -99,7 +112,7 @@ export function NotificationsFeed({ items, now }: { items: InboxNotification[]; 
         </p>
       ) : (
         <ul className="overflow-hidden border border-line bg-white">
-          {visible.map((item) => {
+          {pageItems.map((item) => {
             const unreadRow = isUnread(item);
             const iconKind = iconOf(item);
             const style = iconStyles[iconKind];
@@ -148,6 +161,25 @@ export function NotificationsFeed({ items, now }: { items: InboxNotification[]; 
           })}
         </ul>
       )}
+
+      {pageCount > 1 ? (
+        <nav aria-label="Notifications pages" className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <p aria-live="polite" className="text-sm tracking-[0.35px] text-muted">
+            Showing {firstIndex + 1}–{firstIndex + pageItems.length} of {visible.length}
+          </p>
+          <div className="ml-auto flex items-center gap-3">
+            <Button disabled={page === 1} onClick={() => setPage(page - 1)} size="pill-sm" type="button" variant="pill-outline">
+              Previous
+            </Button>
+            <span className="text-sm font-medium tracking-[0.35px] text-ink">
+              Page {page} of {pageCount}
+            </span>
+            <Button disabled={page === pageCount} onClick={() => setPage(page + 1)} size="pill-sm" type="button" variant="pill-outline">
+              Next
+            </Button>
+          </div>
+        </nav>
+      ) : null}
 
       <Preferences />
     </div>

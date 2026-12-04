@@ -146,3 +146,46 @@ describe("every Notification kind", () => {
     expect(new Set(icons).size).toBe(kinds.length);
   });
 });
+
+describe("Notifications pagination", () => {
+  const many = (count: number) => Array.from({ length: count }, (_, index) => notification({
+    id: `n-${index + 1}`,
+    title: `Order #${index + 1} delivered`,
+    type: index % 2 === 0 ? "order.delivered" : "support.reply",
+    readAt: new Date(),
+  }));
+  const rows = () => document.querySelector("ul")!.querySelectorAll("li");
+
+  test("shows ten rows a page and moves with Next and Previous", () => {
+    render(<NotificationsFeed items={many(25)} now={now} />);
+
+    expect(rows()).toHaveLength(10);
+    expect(screen.getByText("Showing 1–10 of 25")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(rows()).toHaveLength(5);
+    expect(screen.getByText("Page 3 of 3")).toBeTruthy();
+    expect(screen.getByText("Order #21 delivered")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByText("Showing 11–20 of 25")).toBeTruthy();
+  });
+
+  test("goes back to the first page when the filter changes", () => {
+    render(<NotificationsFeed items={many(25)} now={now} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByText("Page 1 of 3")).toBeTruthy();
+  });
+
+  test("hides the page controls when one page holds every row", () => {
+    render(<NotificationsFeed items={many(10)} now={now} />);
+
+    expect(rows()).toHaveLength(10);
+    expect(screen.queryByRole("navigation", { name: "Notifications pages" })).toBeNull();
+  });
+});
