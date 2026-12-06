@@ -14,6 +14,7 @@ import { createOrderStore } from "@/lib/orders/orders";
 import { refundCancelledOrder } from "@/lib/refunds/cancellation-refund";
 import { liveRefundDeps } from "@/lib/refunds/internal-http";
 import { toRefundView, type RefundView } from "@/lib/refunds/store";
+import { createLossWriteOffs } from "@/lib/orders/loss-write-offs";
 
 export async function POST(request: Request, context: RouteContext<"/api/internal/orders/[id]/cancellation">) {
   if (!verifyCreomsCredential(request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -45,6 +46,11 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
           console.error(`The refund for Order #${id} cancelled after dispatch could not be started`, error);
           result = { ...result, refundError: "The Order was cancelled, but its refund could not be started. Start it again from the Order." };
         }
+      }
+      // The company loss goes to IMS after the refund; IMS refusing or down never undoes the refund (a Manager retries it).
+      if (result.stockOutcome === "write-off") {
+        try { result = { ...result, writeOffs: await createLossWriteOffs(getDatabase()).send(id, input.staffName) }; }
+        catch (error) { console.error(`The IMS write-off for Order #${id} could not be sent`, error); }
       }
     }
     scheduleOrdersChanged();

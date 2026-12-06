@@ -754,10 +754,37 @@ export const orderCancellations = pgTable("order_cancellations", {
   stockOutcome: text("stock_outcome"), refundMethod: text("refund_method"), refundProofFileId: text("refund_proof_file_id"),
   approvalStatus: text("approval_status").notNull().default("waiting-manager"), declineReason: text("decline_reason"),
   settledById: text("settled_by_id"), settledByName: text("settled_by_name"), settledAt: timestamp("settled_at", { withTimezone: true }),
+  /** Why written-off goods never came back, recorded by the Manager who settles it; null when they came back (epic-crms#913). */
+  lossReason: text("loss_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [uniqueIndex("order_cancellations_order").on(table.orderId),
+  check("order_cancellations_loss_reason", sql`${table.lossReason} in ('lost-by-courier','kept-by-rider','perishable')`),
   check("order_cancellations_status", sql`${table.status} in ('waiting-manager', 'settling', 'cancelled')`),
   check("order_cancellations_stock", sql`${table.stockOutcome} in ('restock','write-off')`)]);
+
+/**
+ * The company loss recorded in IMS for each written-off line of a refunded, cancelled Order (owner's decision, 2026-12-07):
+ * one Pending Approval Stock Write-Off per reservation line per cancellation, so a retry or a replay never opens a second.
+ */
+export const orderLossWriteOffs = pgTable("order_loss_write_offs", {
+  cancellationId: text("cancellation_id").notNull().references(() => orderCancellations.id),
+  orderId: integer("order_id").notNull().references(() => orders.id),
+  /** The reservation line (the IMS stock reference), and the Order line it sold. */
+  lineId: text("line_id").notNull(),
+  orderLineId: integer("order_line_id"),
+  productId: integer("product_id").notNull(),
+  productName: text("product_name").notNull(),
+  quantity: integer("quantity").notNull(),
+  source: text("source").notNull(),
+  reason: text("reason").notNull(),
+  state: text("state").notNull().default("pending"),
+  imsNumber: text("ims_number"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [primaryKey({ columns: [table.cancellationId, table.lineId] }), index("order_loss_write_offs_order").on(table.orderId),
+  check("order_loss_write_offs_state", sql`${table.state} in ('pending','sent','failed')`),
+  check("order_loss_write_offs_source", sql`${table.source} in ('failed-delivery','cancellation-after-dispatch')`)]);
 
 /** A Customer's request to cancel an Order before payment or preparation. A person decides; the Order is frozen while it waits. */
 export const orderCancelRequests = pgTable("order_cancel_requests", {

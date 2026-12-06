@@ -42,7 +42,8 @@ export interface ImsLots {
   check(lotCode: string, productId: number): Promise<{ found: boolean; matchesProduct: boolean; expiryDate?: string | null; productionDate?: string | null; quantityRemaining?: number }>;
   writeOff(body: {
     sourceRef: string; requestedByName: string; remarks: string;
-    lines: { productId: number; lotCode: string; quantity: number; reason: string; orderLineId: string }[];
+    /** A line names its lot by code, or by the shop Order line whose reserved lots IMS already knows (company loss). */
+    lines: ({ productId: number; quantity: number; reason: string; orderLineId: string } & ({ lotCode: string } | { shopLine: { orderId: string; lineId: string } }))[];
   }): Promise<{ number: string }>;
 }
 
