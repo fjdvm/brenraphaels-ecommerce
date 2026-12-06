@@ -18,7 +18,8 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const mp4 = Buffer.from("00000018667479706d703432000000006d70343269736f6d", "hex");
 const evidence = async (_owner: unknown, role: string) => (role === "video" ? { id: "video-1", bytes: new Uint8Array(mp4) } : { id: "file-1", bytes: new Uint8Array(png) });
 const files = { prepare: vi.fn(), read: vi.fn(evidence) };
-const request = () => ({ orderLineIds: lineIds, reason: "damaged", note: "  Broken seal.  ", preferredResolution: "replacement", photoUploadTokens: ["photo-1"], videoUploadToken: "video-1", batchCode: "BR-2611-A", expiryDate: "2026-12-20" });
+const destination = { method: "gcash", accountName: "  Maria  Santos ", accountNumber: "0917 123 4567", confirmed: true };
+const request = (): Record<string, unknown> => ({ orderLineIds: lineIds, reason: "damaged", note: "  Broken seal.  ", preferredResolution: "refund", refundDestination: destination, photoUploadTokens: ["photo-1"], videoUploadToken: "video-1", batchCode: "BR-2611-A", expiryDate: "2026-12-20" });
 const service = () => createCustomerReturns(db, { files, now: () => at });
 
 beforeAll(async () => {
@@ -32,7 +33,7 @@ beforeEach(async () => {
   await db.insert(customers).values({ id: "customer-1", firstName: "Maria", lastName: "Santos", fullName: "Maria Santos",
     email: "maria@example.com", contactNumber: "09171234567", marketingOptIn: false });
   const [order] = await db.insert(orders).values({ customerId: "customer-1", status: "delivered", fulfillmentMethod: "delivery",
-    paymentMethod: "cash-on-delivery", subtotalInCentavos: 25000, deliveryFeeInCentavos: 5000,
+    paymentMethod: "gcash", paidAt: new Date(at.getTime() - 86400000), subtotalInCentavos: 25000, deliveryFeeInCentavos: 5000,
     deliveredAt: new Date(at.getTime() - 3600000) }).returning();
   orderId = order.id;
   const lines = await db.insert(orderLines).values([
@@ -47,7 +48,7 @@ afterEach(() => { vi.useRealTimers(); });
 test("requests whole lines, uploads verified evidence and records the RMA and Customer history atomically", async () => {
   const result = await service().request("customer-1", orderId, request());
   expect(result).toMatchObject({ number: `RMA-${result.id}`, status: "requested", amountInCentavos: 25000,
-    note: "Broken seal.", preferredResolution: "replacement", requestedAt: at });
+    note: "Broken seal.", preferredResolution: "refund", requestedAt: at });
   expect(files.read).toHaveBeenCalledWith({ customerId: "customer-1", orderId }, "photo", "photo-1");
   expect(await db.select().from(orderReturnImages)).toMatchObject([{ fileId: "file-1", position: 1 }]);
   expect(await db.select().from(orderReturnItems)).toMatchObject([{ quantity: 2, priceInCentavos: 10000 }, { quantity: 1, priceInCentavos: 5000 }]);
@@ -123,7 +124,7 @@ test.each([
 test("unrelated lines and another Customer's Orders are refused", async () => {
   await expect(service().request("someone-else", orderId, request())).rejects.toThrow("not found");
   const [other] = await db.insert(orders).values({ customerId: "customer-1", status: "delivered", fulfillmentMethod: "pickup",
-    paymentMethod: "cash-on-delivery", subtotalInCentavos: 10000, deliveredAt: at }).returning();
+    paymentMethod: "gcash", subtotalInCentavos: 10000, deliveredAt: at }).returning();
   await expect(service().request("customer-1", other.id, request())).rejects.toThrow("belonging to this Order");
   expect(files.read).not.toHaveBeenCalled();
 });
@@ -237,9 +238,36 @@ test("accepts three photos plus a video and stores only confirmed File ids", asy
   expect(await db.select().from(orderReturnImages)).toHaveLength(3);
 });
 
-const destination = { method: "gcash", accountName: "  Maria  Santos ", accountNumber: "0917 123 4567", confirmed: true };
 const refundRequest = (patch: Record<string, unknown> = {}) => ({ ...request(), preferredResolution: "refund", refundDestination: destination, ...patch });
 const collected = () => db.update(orders).set({ codCollectedAt: at, codCollectedAmountInCentavos: 25000 }).where(eq(orders.id, orderId));
+const asCod = () => db.update(orders).set({ paymentMethod: "cash-on-delivery", paidAt: null }).where(eq(orders.id, orderId));
+const codService = () => createCustomerReturns(db, { files, now: () => at, codReturns: true });
+
+describe("Which Orders can be returned (refund-only, online-paid, 2026-12-06)", () => {
+  test.each(["gcash", "maya", "bank-transfer"])("a delivered %s Order can be returned", async (paymentMethod) => {
+    await db.update(orders).set({ paymentMethod }).where(eq(orders.id, orderId));
+    expect(await service().request("customer-1", orderId, request())).toMatchObject({ status: "requested", preferredResolution: "refund" });
+  });
+
+  test("a Cash on Delivery Order cannot be returned while Cash on Delivery Returns are switched off", async () => {
+    await asCod(); await collected();
+    await expect(service().request("customer-1", orderId, request())).rejects.toThrow("paid online");
+    await expect(service().prepareUpload("customer-1", orderId, { role: "photo", contentType: "image/png", size: 10 })).rejects.toThrow("paid online");
+    expect(files.read).not.toHaveBeenCalled();
+    expect(await db.select().from(orderReturns)).toEqual([]);
+  });
+
+  test("the Cash on Delivery path is kept: switched on, collected cash can be refunded", async () => {
+    await asCod(); await collected();
+    expect(await codService().request("customer-1", orderId, request())).toMatchObject({ status: "requested" });
+  });
+
+  test("a replacement is refused, and an omitted preference means a refund", async () => {
+    await expect(service().request("customer-1", orderId, { ...request(), preferredResolution: "replacement" })).rejects.toThrow("refunded only");
+    const { preferredResolution: _omitted, ...rest } = request();
+    expect(await service().request("customer-1", orderId, rest)).toMatchObject({ preferredResolution: "refund" });
+  });
+});
 
 describe("Refund destination", () => {
   test("is stored cleaned on the Return and remembered as the Customer's next pre-fill", async () => {
@@ -278,15 +306,9 @@ describe("Refund destination", () => {
   });
 
   test("a Cash on Delivery Order whose cash was not collected has nothing to refund", async () => {
-    await expect(service().request("customer-1", orderId, refundRequest())).rejects.toThrow("nothing to refund");
+    await asCod();
+    await expect(codService().request("customer-1", orderId, refundRequest())).rejects.toThrow("nothing to refund");
     expect(await db.select().from(orderReturns)).toEqual([]);
-  });
-
-  test("a replacement carries no refund details and does not touch the saved ones", async () => {
-    await expect(service().request("customer-1", orderId, { ...request(), refundDestination: destination })).rejects.toThrow("only for a refund");
-    const result = await service().request("customer-1", orderId, request());
-    expect(result.refundMethod).toBeNull();
-    expect(await db.select().from(customerRefundDestinations)).toEqual([]);
   });
 
   test("a later confirmed refund replaces the remembered details", async () => {

@@ -44,7 +44,7 @@ beforeEach(async () => {
   await db.insert(customers).values({ id: "customer-1", firstName: "Maria", lastName: "Santos", fullName: "Maria Santos",
     email: "maria@example.com", contactNumber: "09171234567", marketingOptIn: false });
   const [order] = await db.insert(orders).values({ customerId: "customer-1", status: "delivered", fulfillmentMethod: "pickup",
-    paymentMethod: "cash-on-delivery", subtotalInCentavos: 10000, deliveredAt: new Date(), codCollectedAt: new Date() }).returning();
+    paymentMethod: "gcash", paidAt: new Date(), subtotalInCentavos: 10000, deliveredAt: new Date() }).returning();
   orderId = order.id;
   const [line] = await db.insert(orderLines).values({ orderId, productName: "Halaya", sizeLabel: "Small", quantity: 2, priceInCentavos: 5000 }).returning();
   lineId = line.id;
