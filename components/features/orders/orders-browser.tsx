@@ -31,7 +31,7 @@ import {
   needsPayment,
   paymentDeadline,
   isToRate,
-  OPEN_PHASES,
+  ONGOING_PHASES,
   orderBadges,
   orderPhaseOf,
   ORDER_TABS,
@@ -57,13 +57,14 @@ const phaseOf = ({ order, failedDelivery }: OrderWithFeedback) => orderPhaseOf(o
 function onTab(entry: OrderWithFeedback, tab: OrderTab) {
   if (tab === "all") return true;
   if (tab === "to-rate") return isToRate(entry.order, entry.feedback !== null);
+  if (tab === "ongoing") return ONGOING_PHASES.includes(phaseOf(entry));
   return phaseOf(entry) === tab;
 }
 
-/** A linked Order opens under its own chip (To rate when it still waits for a rating); otherwise the earliest open phase holding an Order, else All. */
-function firstTab(orders: OrderWithFeedback[], linked: OrderWithFeedback | undefined): OrderTab {
+/** Ongoing first; a linked Order opens under its own phase (To rate when it still waits for a rating). */
+function firstTab(linked: OrderWithFeedback | undefined): OrderTab {
   if (linked) return onTab(linked, "to-rate") ? "to-rate" : phaseOf(linked);
-  return OPEN_PHASES.find((phase) => orders.some((entry) => phaseOf(entry) === phase)) ?? "all";
+  return "ongoing";
 }
 
 const badgeClass: Record<OrderBadge["tone"], string> = {
@@ -78,7 +79,7 @@ export const ORDERS_PAGE_SIZE = 5;
 /** The My orders list: filter chips over expandable Order cards, a page at a time. */
 export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus = false, onlinePayments = null }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; onlinePayments?: OnlinePayments }) {
   // The earliest open phase first; a linked Order (?order=) opens under its own chip, on the page that holds it.
-  const [filter, setFilter] = useState<OrderTab>(() => firstTab(orders, orders.find(({ order }) => order.id === focusOrderId)));
+  const [filter, setFilter] = useState<OrderTab>(() => firstTab(orders.find(({ order }) => order.id === focusOrderId)));
   const [page, setPage] = useState(() => {
     const linked = orders.find(({ order }) => order.id === focusOrderId);
     if (!linked) return 1;
@@ -109,6 +110,7 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
   for (const entry of orders) {
     counts.set(phaseOf(entry), (counts.get(phaseOf(entry)) ?? 0) + 1);
     if (onTab(entry, "to-rate")) counts.set("to-rate", (counts.get("to-rate") ?? 0) + 1);
+    if (onTab(entry, "ongoing")) counts.set("ongoing", (counts.get("ongoing") ?? 0) + 1);
   }
   const visible = filter === "returns" ? [] : orders.filter((entry) => onTab(entry, filter));
   const shown = paginate(visible, page, ORDERS_PAGE_SIZE);

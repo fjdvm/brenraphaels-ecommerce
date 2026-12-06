@@ -24,19 +24,18 @@ const chips = (group: string) => within(screen.getByRole("group", { name: group 
 describe("My orders filter", () => {
   const orders = entries([[7, "placed"], [6, "paid"], [5, "preparing"], [4, "dispatched"], [3, "delivered"], [2, "received"], [1, "cancelled"]]);
 
-  test("offers To pay, To ship, To receive, Completed, To rate, Failed, Cancelled, Returns and All, opening on To pay", () => {
+  test("offers Ongoing, To pay, To ship, To receive, Completed, To rate, Failed, Cancelled, Returns and All, opening on Ongoing", () => {
     render(<OrdersBrowser orders={orders} />);
-    expect(chips("Filter orders")).toEqual(["To pay1", "To ship2", "To receive1", "Completed2", "To rate2", "Failed", "Cancelled1", "Returns", "All7"]);
-    expect(screen.getByRole("button", { name: /^To pay/ }).getAttribute("aria-pressed")).toBe("true");
-    expect(shown()).toEqual(["Order #7"]);
+    expect(chips("Filter orders")).toEqual(["Ongoing4", "To pay1", "To ship2", "To receive1", "Completed2", "To rate2", "Failed", "Cancelled1", "Returns", "All7"]);
+    expect(screen.getByRole("button", { name: /^Ongoing/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(shown()).toEqual(["Order #7", "Order #6", "Order #5", "Order #4"]);
   });
 
-  test("opens on the earliest open phase that holds an Order, else All", () => {
-    render(<OrdersBrowser orders={entries([[2, "dispatched"], [1, "delivered"]])} />);
-    expect(screen.getByRole("button", { name: /^To receive/ }).getAttribute("aria-pressed")).toBe("true");
-    cleanup();
-    render(<OrdersBrowser orders={entries([[1, "delivered"]])} />);
-    expect(screen.getByRole("button", { name: /^All/ }).getAttribute("aria-pressed")).toBe("true");
+  test("Ongoing holds every Order still moving, a failed delivery included", () => {
+    const failed = { ...entries([[2, "dispatched"]])[0], failedDelivery: "We will call you." };
+    render(<OrdersBrowser orders={[failed, ...entries([[1, "delivered"]])]} />);
+    expect(chips("Filter orders")[0]).toBe("Ongoing1");
+    expect(shown()).toEqual(["Order #2"]);
   });
 
   test("each chip shows its own Orders, and All shows every one", () => {
@@ -70,7 +69,7 @@ describe("My orders filter", () => {
     expect(chips("Filter orders")).toContain("Failed1");
     fireEvent.click(screen.getByRole("button", { name: /^Failed/ }));
     expect(shown()).toEqual(["Order #1"]);
-    fireEvent.click(screen.getByRole("button", { name: "Show details for Order #1" }));
+    // Ongoing opened its newest Order, this one, so the card is already open.
     expect(screen.getByRole("region", { name: "Delivery attempt failed" }).textContent).toContain("We will call you to rebook.");
   });
 
@@ -82,7 +81,6 @@ describe("My orders filter", () => {
 
   test("says so when a chip has no Orders", () => {
     render(<OrdersBrowser orders={entries([[1, "delivered"]])} />);
-    fireEvent.click(screen.getByRole("button", { name: /^To ship/ }));
     expect(screen.getByRole("status").textContent).toBe("No orders in this view.");
   });
 });

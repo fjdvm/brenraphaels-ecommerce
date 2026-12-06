@@ -29,7 +29,7 @@ const order = (id: number): Order => ({
 const orders = [3, 2, 1].map((id) => ({ order: order(id), feedback: null, returnInProgress: false }));
 
 describe("Orders page deep link to the Feedback form", () => {
-  // To ship is the first chip holding an Order here: its newest Order opens.
+  // Ongoing is the default chip: its newest Order opens.
   const ongoing = [3, 2, 1].map((id) => ({ order: { ...order(id), status: "preparing" as const }, feedback: null, returnInProgress: false }));
 
   test("opens only the newest Order's card by default", () => {
