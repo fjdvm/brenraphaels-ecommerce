@@ -67,7 +67,7 @@ Refund or replacement for a Return. The Customer states a preference; Staff choo
 _Avoid_: Outcome, store credit
 
 **Refund**:
-Money going back to a Customer, recorded once in `order_refunds` whatever caused it: a cancellation, a cancellation after dispatch, or a Return. A person approves it in CREOMS first; then Xendit sends it. A payment made with GCash or Maya is refunded against its Xendit invoice. Anything else (a bank payment, or Cash on Delivery) is paid out to the GCash, Maya or bank account the Customer gives; if they have none saved, they are emailed a link to give one. Its statuses are Waiting for account, Pending, Succeeded, Failed and Sent by hand. Xendit's webhook settles it, and the Customer is emailed when it starts and when it is sent. A failed refund can be sent again, or sent by hand with proof. Only the masked account number is kept on the refund.
+Money going back to a Customer, recorded once in `order_refunds` whatever caused it: a cancellation, a cancellation after dispatch, or a Return. A person approves it in CREOMS first; then Xendit sends it. A payment made with GCash or Maya is refunded against its Xendit invoice. Anything else (a bank payment, or Cash on Delivery) is paid out to the GCash, Maya or bank account the Customer gives; if they have none saved, they are emailed a link to give one. Its statuses are Waiting for account, Pending, Succeeded, Failed and Sent by hand. Xendit's webhook settles it, and the Customer is emailed when it starts and when it is sent. A failed refund can be sent again, or sent by hand with proof. Only the masked account number is kept on the refund. A cancellation after dispatch that follows a failed delivery the Customer caused (Customer not home, Wrong or incomplete address, Refused the item) refunds what was paid minus the Delivery fee, because the rider's trip was paid for; any other reason, or no failed delivery, refunds in full (owner's decision, 2026-12-06).
 _Avoid_: Reimbursement, store credit
 
 **Refund window**:
@@ -79,7 +79,7 @@ How a Customer's Order reaches them: Pickup (from the store, no fee) or Delivery
 _Avoid_: Shipping method
 
 **Delivery fee**:
-The courier cost of a Delivery Order. When Lalamove is set up it is the live quote for the Customer's pin (ADR-0010): an online Order saves it as its fee at placement (ADR-0011), and Staff confirm a Cash on Delivery Order with it. Otherwise Staff quote it by hand after the Order is `placed` (ADR-0004) and it is written onto the Order when it moves to `confirmed`. A Pickup Order has no Delivery fee.
+The courier cost of a Delivery Order. When Lalamove is set up it is the live quote for the Customer's pin (ADR-0010): an online Order saves it as its fee at placement (ADR-0011), and Staff confirm a Cash on Delivery Order with it. Otherwise Staff quote it by hand after the Order is `placed` (ADR-0004) and it is written onto the Order when it moves to `confirmed`. A Pickup Order has no Delivery fee. When Lalamove ends a booking with no rider (Expired, Rejected, or Cancelled before pickup) the goods never left, so the Order goes back to `preparing` by itself and the courier and rider are cleared; CREOMS alerts everyone holding Fulfilment, in the app and by email, to book again or use a manual courier. A booking cancelled after pickup is left for a failed delivery (owner's decision, 2026-12-06).
 _Avoid_: Shipping fee, quote
 
 **Payment method**:
