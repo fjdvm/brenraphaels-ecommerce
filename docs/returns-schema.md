@@ -1,5 +1,7 @@
 # Return schema for CREOMS
 
+> **Refund-only since 2026-12-06 (owner's decision).** Returns are asked for only after delivery and only on Orders paid online (GCash, Maya or bank through Xendit), with a reason and proof; a Manager approves and the refund goes through Xendit. There is no replacement: `preferredResolution` and an approval's `finalResolution` accept only `refund`, the `replaced` decision is refused, and `POST /api/internal/returns/:id/replacement-order` is gone (the Refund window extension moved to `lib/orders/refund-window.ts`). Cash on Delivery Returns are switched off by `COD_RETURNS_ENABLED` in `lib/returns/return-rules.ts`, not retired. The `replaced` status, `replacement` Resolution and `orders.replacement_for_*` columns stay valid so older records still read; the replacement rules below describe history only.
+
 Drizzle migration `0019_order_returns` adds the storefront-owned tables required by CREOMS tickets [#170](https://github.com/fjdvm/epic-crms/issues/170) and [#171](https://github.com/fjdvm/epic-crms/issues/171):
 
 - `order_returns`: Order, status, reason, Customer note, refund amount in centavos, goods-required decision, decline reason and request/refund times.
