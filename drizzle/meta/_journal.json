@@ -575,6 +575,13 @@
       "when": 1798387800000,
       "tag": "0081_lalamove_failed_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798387860000,
+      "tag": "0082_redelivery_fees",
+      "breakpoints": true
     }
   ]
 }

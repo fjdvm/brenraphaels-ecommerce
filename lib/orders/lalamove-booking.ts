@@ -6,7 +6,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { LalamoveClient } from "@/lib/couriers/lalamove";
 import {
   customerNotifications, customers, failedDeliveries, orderCancellations, orderCancelRequests, orderDeliveryAddresses,
-  orderLalamoveBookings, orderLines, orders,
+  orderLalamoveBookings, orderLines, orders, stockOutbox,
 } from "@/lib/db/schema";
 import { phones } from "@/lib/site/store-info";
 import type { DeliveryEmailKind } from "@/lib/email/delivery-emails";
@@ -49,6 +49,8 @@ const STORE_PHONE = phones.find((phone) => phone.label === "Store")?.number ?? p
  * Staff book a Lalamove rider for a packed Delivery Order: a fresh quote (checkout quotes expire after minutes), then the
  * booking. The Order row is locked meanwhile, so two clicks never book two riders; an Order with a live booking gets that
  * booking back. Booking is an outside effect, so CREOMS waits for this answer and never shows it optimistically.
+ * A dispatched Order with a failed delivery books again only once that failure is cleared for a rebook (the Customer paid
+ * the redelivery fee, or Staff chose rebook); the new booking then replaces the failed run's link and closes the failure.
  */
 export async function bookLalamove(db: Db, client: LalamoveClient, orderId: number, staff: { staffId: string; staffName: string }): Promise<BookingResult> {
   return db.transaction(async (transaction) => {
@@ -58,25 +60,27 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
 
     const [live] = await transaction.select().from(orderLalamoveBookings)
       .where(eq(orderLalamoveBookings.orderId, orderId)).orderBy(desc(orderLalamoveBookings.createdAt)).limit(1);
-    if (live && !ENDED.has(live.status)) {
+    const attempts = await transaction.select().from(failedDeliveries).where(eq(failedDeliveries.orderId, orderId)).orderBy(failedDeliveries.createdAt);
+    // A booking Lalamove could not deliver is over too, though Lalamove may still call it PICKED_UP.
+    const failedBooking = live && attempts.some((attempt) => attempt.lalamoveBookingId === live.id);
+    if (live && !ENDED.has(live.status) && !failedBooking) {
       return {
         lalamoveOrderId: live.id, status: live.status, shareLink: live.shareLink, priceInCentavos: live.priceInCentavos,
         checkoutQuoteInCentavos: order.lalamoveQuoteInCentavos, replayed: true,
       };
     }
     if (!["preparing", "dispatched"].includes(order.status)) throw new LalamoveBookingError("Pack the Order before booking a rider.");
-
-    const [address] = await transaction.select().from(orderDeliveryAddresses).where(eq(orderDeliveryAddresses.orderId, orderId));
-    if (!address || address.latitude === null || address.longitude === null) {
-      throw new LalamoveBookingError("This Order has no delivery pin. Book it in the Lalamove app and paste the link instead.");
+    // After a failed delivery, only an attempt cleared for a rebook (its redelivery fee paid, or Staff chose rebook) books again.
+    const open = attempts.findLast((attempt) => !attempt.rebookedAt);
+    if (order.status === "dispatched" && open) {
+      if (open.disposition || open.nextStep !== "rebook") {
+        throw new LalamoveBookingError(open.nextStep === "await-customer"
+          ? "The Customer hasn't paid the redelivery fee yet. Send the fee, or wait for their refund request."
+          : "This failed delivery isn't set to be rebooked.");
+      }
     }
-    const [customer] = await transaction.select({ name: customers.fullName, phone: customers.contactNumber }).from(customers)
-      .where(eq(customers.id, order.customerId));
-    const lines = await transaction.select({ quantity: orderLines.quantity }).from(orderLines).where(eq(orderLines.orderId, orderId));
-    const quantity = lines.reduce((sum, line) => sum + line.quantity, 0);
 
-    const addressText = [address.street, address.barangay, address.city, address.province].join(", ");
-    const quote = await client.quote(STORE_PICKUP_POINT, { lat: address.latitude, lng: address.longitude, address: addressText }, serviceTypeFor(quantity));
+    const { quote, customer } = await quoteForOrder(transaction, client, orderId);
     let booking = await client.placeOrder({
       quote,
       sender: { name: "Bren Raphael's", phone: STORE_PHONE },
@@ -89,11 +93,41 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
       id: booking.orderId, orderId, status: booking.status, shareLink: booking.shareLink, priceInCentavos: booking.priceInCentavos,
       driverId: booking.driverId, bookedById: staff.staffId, bookedByName: staff.staffName,
     });
+    if (order.status === "dispatched" && open && booking.shareLink) {
+      // The rebook replaces the failed run: the new link, no rider until Lalamove assigns one.
+      const courier = { name: "Lalamove" as const, trackingUrl: booking.shareLink };
+      await transaction.update(orders).set({ courier: "Lalamove", courierTrackingUrl: booking.shareLink, riderName: null, riderPlate: null, riderPhone: null })
+        .where(eq(orders.id, orderId));
+      await transaction.update(failedDeliveries).set({ rebookedAt: new Date(), courier }).where(eq(failedDeliveries.id, open.id));
+      const [email] = await transaction.select({ email: customers.email }).from(customers).where(eq(customers.id, order.customerId));
+      if (email?.email) {
+        await transaction.insert(stockOutbox).values({ key: `delivery.rebooked:${open.id}:email`, kind: "email", payload: {
+          to: email.email, title: `Order #${orderId}: delivery update`,
+          body: `We booked a new Lalamove rider for your order. Track your delivery: ${booking.shareLink}`,
+        } }).onConflictDoNothing();
+      }
+    }
     return {
       lalamoveOrderId: booking.orderId, status: booking.status, shareLink: booking.shareLink, priceInCentavos: booking.priceInCentavos,
       checkoutQuoteInCentavos: order.lalamoveQuoteInCentavos, replayed: false,
     };
   });
+}
+
+/** A fresh Lalamove quote from the shop to the Order's delivery pin, sized for its items. */
+export async function quoteForOrder(transaction: Pick<Db, "select">, client: LalamoveClient, orderId: number) {
+  const [address] = await transaction.select().from(orderDeliveryAddresses).where(eq(orderDeliveryAddresses.orderId, orderId));
+  if (!address || address.latitude === null || address.longitude === null) {
+    throw new LalamoveBookingError("This Order has no delivery pin. Book it in the Lalamove app and paste the link instead.");
+  }
+  const [order] = await transaction.select({ customerId: orders.customerId }).from(orders).where(eq(orders.id, orderId));
+  const [customer] = await transaction.select({ name: customers.fullName, phone: customers.contactNumber }).from(customers)
+    .where(eq(customers.id, order.customerId));
+  const lines = await transaction.select({ quantity: orderLines.quantity }).from(orderLines).where(eq(orderLines.orderId, orderId));
+  const quantity = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const addressText = [address.street, address.barangay, address.city, address.province].join(", ");
+  const quote = await client.quote(STORE_PICKUP_POINT, { lat: address.latitude, lng: address.longitude, address: addressText }, serviceTypeFor(quantity));
+  return { quote, customer };
 }
 
 export type LalamoveEventOutcome =

@@ -7,6 +7,7 @@ import { requestFailedDeliveryRefund } from "@/app/(site)/(protected)/profile/or
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import { formatPeso } from "@/lib/catalog/currency";
 import type { FailedDeliveryOptions } from "@/lib/orders/failed-delivery-options";
 
 /**
@@ -27,9 +28,16 @@ export function FailedDeliveryActions({ orderId, options }: { orderId: number; o
   });
 
   if (sent) return <p className="text-sm font-medium text-primary" role="status">Refund requested. A manager will review it and we will email you the decision.</p>;
+  const fee = options.redeliveryFee;
+  if (fee?.status === "paid") return <p className="text-sm font-medium text-primary" role="status">Delivery fee paid. We&apos;re booking a new rider and will email you their details.</p>;
 
   return (
     <div className="flex flex-wrap items-center gap-3">
+      {fee?.status === "waiting" ? (
+        <Button asChild size="pill-sm" variant="pill">
+          <a href={fee.invoiceUrl} rel="noreferrer">Pay {formatPeso(fee.amountInCentavos)} to deliver again</a>
+        </Button>
+      ) : null}
       <Button asChild size="pill-sm" variant="pill-outline">
         <Link href={redeliverHref}>Ask to redeliver</Link>
       </Button>

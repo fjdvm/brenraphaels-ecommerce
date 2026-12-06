@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { customers, failedDeliveries, orders, orderCancellations, stockReservations, stockOutbox } from "../db/schema";
+import { customers, failedDeliveries, orders, orderCancellations, orderRedeliveryFees, stockReservations, stockOutbox } from "../db/schema";
 import { textField } from "../validators/fields";
 import { staffAttribution } from "../validators/staff";
 import { fileIdField } from "../validators/file-id";
@@ -18,9 +18,13 @@ export class CancellationError extends Error {}
 
 /** True when the Order's open failed delivery is one the Customer caused, so they may ask for a refund themselves. */
 async function customerMayRequest(tx: Pick<PgDatabase<PgQueryResultHKT, Record<string, unknown>>, "select">, orderId: number): Promise<boolean> {
-  const [open] = await tx.select({ reason: failedDeliveries.reason }).from(failedDeliveries)
+  // Once a redelivery fee is sent or paid, the Customer chose a redelivery; they message the shop to change their mind.
+  const fees = await tx.select({ id: orderRedeliveryFees.id }).from(orderRedeliveryFees)
+    .where(and(eq(orderRedeliveryFees.orderId, orderId), inArray(orderRedeliveryFees.status, ["waiting", "paid"])));
+  if (fees.length) return false;
+  const [open] = await tx.select({ reason: failedDeliveries.reason, nextStep: failedDeliveries.nextStep }).from(failedDeliveries)
     .where(and(eq(failedDeliveries.orderId, orderId), isNull(failedDeliveries.rebookedAt))).orderBy(desc(failedDeliveries.createdAt)).limit(1);
-  return Boolean(open && CUSTOMER_FAULT_REASONS.includes(open.reason));
+  return Boolean(open && open.nextStep === "await-customer" && CUSTOMER_FAULT_REASONS.includes(open.reason));
 }
 
 /** Only CREOMS's authenticated internal route may settle; Customers can only request their own Orders. */

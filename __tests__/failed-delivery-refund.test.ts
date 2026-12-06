@@ -42,9 +42,9 @@ test("a failure the Customer did not cause, or none at all, still refuses the Cu
 
 test("options: a refund only while no cancellation exists, and the Order's open Ticket for a redelivery", async () => {
   const order = await failedOrder("Recipient unreachable");
-  expect(await failedDeliveryOptions(db as never, "c1", [order.id])).toEqual(new Map([[order.id, { canRequestRefund: true, ticketId: null }]]));
+  expect(await failedDeliveryOptions(db as never, "c1", [order.id])).toEqual(new Map([[order.id, { canRequestRefund: true, ticketId: null, redeliveryFee: null }]]));
   const [ticket] = await db.insert(tickets).values({ customerId: "c1", subject: "Delivery failed", category: "order", orderId: order.id }).returning();
   await db.insert(orderCancellations).values({ id: "req-1", orderId: order.id, reason: "x", actorType: "customer", actorId: "c1", actorName: "Maria Santos" });
-  expect(await failedDeliveryOptions(db as never, "c1", [order.id])).toEqual(new Map([[order.id, { canRequestRefund: false, ticketId: ticket.id }]]));
-  expect(await failedDeliveryOptions(db as never, "someone-else", [order.id])).toEqual(new Map([[order.id, { canRequestRefund: false, ticketId: null }]]));
+  expect(await failedDeliveryOptions(db as never, "c1", [order.id])).toEqual(new Map([[order.id, { canRequestRefund: false, ticketId: ticket.id, redeliveryFee: null }]]));
+  expect(await failedDeliveryOptions(db as never, "someone-else", [order.id])).toEqual(new Map([[order.id, { canRequestRefund: false, ticketId: null, redeliveryFee: null }]]));
 });
