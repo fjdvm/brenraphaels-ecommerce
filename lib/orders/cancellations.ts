@@ -8,10 +8,14 @@ import { staffAttribution } from "../validators/staff";
 import { fileIdField } from "../validators/file-id";
 import { gatewayShopStock, StockUnavailableError, type ShopStock } from "./stock";
 import { customerActor, orderTarget, queueAudit } from "../audit/record";
+import { lossReasonField, openLossWriteOffs } from "./loss-write-offs";
 
 export const cancellationRequestInput = z.object({ reason: textField("Reason", { min: 1, max: 1000, pattern: /^[^<>\p{Cc}]+$/u, patternMessage: "Enter plain text without markup or control characters", rejectInvisible: true }) }).strict();
 export const cancellationSettlementInput = z.object({ action: z.literal("settle"), requestId: z.uuid(), stockOutcome: z.enum(["restock", "write-off"]),
-  refundMethod: z.enum(["gcash", "maya", "bank-transfer"]).nullable(), refundProofFileId: fileIdField.nullable(), ...staffAttribution.shape }).strict();
+  refundMethod: z.enum(["gcash", "maya", "bank-transfer"]).nullable(), refundProofFileId: fileIdField.nullable(),
+  // Goods that never came back: lost by the courier, kept by the rider, or perishable past saving (epic-crms#913). Write-off only.
+  lossReason: lossReasonField.nullable().default(null), ...staffAttribution.shape }).strict()
+  .refine(input => input.lossReason === null || input.stockOutcome === "write-off", { message: "Only written-off goods can be recorded as never coming back.", path: ["lossReason"] });
 export const staffCancellationRequestInput = cancellationRequestInput.extend({ action: z.literal("request"), ...staffAttribution.shape }).strict();
 export class CancellationError extends Error {}
 
@@ -47,13 +51,14 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
       if (prepaid ? input.refundMethod !== order.paymentMethod : input.refundMethod !== null || input.refundProofFileId !== null) throw new CancellationError("Refund must use the original prepaid method. Cash on Delivery has no refund.");
       if (record.approvalStatus !== "approved") throw new CancellationError("A Manager must approve this cancellation first.");
       if (record.status !== "waiting-manager") {
-        if (record.stockOutcome !== input.stockOutcome || record.refundMethod !== input.refundMethod || record.refundProofFileId !== input.refundProofFileId) throw new CancellationError("The cancellation settlement already started with different details.");
+        if (record.stockOutcome !== input.stockOutcome || record.refundMethod !== input.refundMethod || record.refundProofFileId !== input.refundProofFileId || (record.lossReason ?? null) !== input.lossReason) throw new CancellationError("The cancellation settlement already started with different details.");
         return;
       }
       if (order.status !== "dispatched") throw new CancellationError("Order already changed.");
       const attempts = await tx.select().from(failedDeliveries).where(eq(failedDeliveries.orderId, orderId));
       if (attempts.some(a => a.disposition && a.disposition !== input.stockOutcome)) throw new CancellationError("Stock outcome must match the recorded failed-delivery decision.");
-      await tx.update(orderCancellations).set({ status: "settling", stockOutcome: input.stockOutcome, refundMethod: input.refundMethod, refundProofFileId: input.refundProofFileId, settledById: input.staffId, settledByName: input.staffName }).where(eq(orderCancellations.id, record.id));
+      if (input.lossReason && attempts.some(a => a.disposition)) throw new CancellationError("The goods came back and were inspected, so they cannot be recorded as never coming back.");
+      await tx.update(orderCancellations).set({ status: "settling", stockOutcome: input.stockOutcome, lossReason: input.lossReason, refundMethod: input.refundMethod, refundProofFileId: input.refundProofFileId, settledById: input.staffId, settledByName: input.staffName }).where(eq(orderCancellations.id, record.id));
     });
     return db.transaction(async tx => {
       const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
@@ -69,11 +74,13 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
         const at = new Date();
         await tx.update(orders).set({ status: "cancelled" }).where(eq(orders.id, orderId));
         await tx.update(orderCancellations).set({ status: "cancelled", settledAt: at }).where(eq(orderCancellations.id, record.id));
+        // Written-off goods are a company loss: one IMS write-off per line opens with the cancellation, exactly once.
+        if (record.stockOutcome === "write-off") await openLossWriteOffs(tx as never, record.id);
         // Settling is a Manager's action in CREOMS, which records it (order.cancelled_after_dispatch); one event per fact (#841).
         const [customer] = await tx.select().from(customers).where(eq(customers.id, order.customerId));
         await tx.insert(stockOutbox).values({ key: `cancellation:${record.id}:email`, kind: "email", payload: { to: customer.email, title: `Order #${orderId} cancelled`, body: `Your Order was cancelled after dispatch. ${input.refundMethod ? `Your payment is being refunded to your ${({ gcash: "GCash", maya: "Maya", "bank-transfer": "bank account" } as Record<string, string>)[input.refundMethod] ?? input.refundMethod}; we'll email you when it has been sent.` : "Cash on Delivery: no payment was collected and no refund is due."}` } }).onConflictDoNothing();
       }
-      return { id: orderId, requestId: record.id, status: "cancelled", stockOutcome: record.stockOutcome, refundMethod: record.refundMethod, refundProofFileId: record.refundProofFileId };
+      return { id: orderId, requestId: record.id, status: "cancelled", stockOutcome: record.stockOutcome, lossReason: record.lossReason ?? null, refundMethod: record.refundMethod, refundProofFileId: record.refundProofFileId };
     });
   }
   async function decide(orderId: number, requestId: string, decision: "approved" | "declined", reason: string, _decidedBy: { id: string; name: string }) {
