@@ -744,7 +744,7 @@ export function createOrderStore<
         .innerJoin(customers, eq(customers.id, orders.customerId))
         .where(and(eq(orders.id, orderId), eq(orders.customerId, customerId))).for("update", { of: orders });
       if (!order) throw new Error("Order was not found.");
-      const mode = customerCancelMode(order);
+      const mode = customerCancelMode({ status: order.status as OrderStatus, paymentMethod: order.paymentMethod as PaymentMethod });
       if (!mode) throw new OrderTransitionError("cancelled", order.status as OrderStatus);
       const [cancellation] = await tx.select({ id: orderCancellations.id }).from(orderCancellations).where(eq(orderCancellations.orderId, orderId));
       if (cancellation) throw new OrderTransitionError("cancelled", order.status as OrderStatus);
