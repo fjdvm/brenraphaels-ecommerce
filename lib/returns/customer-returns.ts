@@ -9,10 +9,11 @@ import type { RefundDestination } from "./refund-destination";
 import { ReturnRequestError, evidenceUploadInput, returnRequestInput } from "./return-input";
 import { returnNoticeContent } from "./return-notices";
 import { createReturnStore, formatReturnNumber } from "./returns";
+import { COD_RETURNS_ENABLED, returnsClosedMessage, returnsOpenFor } from "./return-rules";
 
 /** Customer identity is resolved by the authenticated adapter; prices and names come from the database. */
 export function createCustomerReturns<TQueryResult extends PgQueryResultHKT, TSchema extends Record<string, unknown>>(
-  db: PgDatabase<TQueryResult, TSchema>, deps: { files: ReturnEvidenceFiles; now?: () => Date },
+  db: PgDatabase<TQueryResult, TSchema>, deps: { files: ReturnEvidenceFiles; now?: () => Date; /** Overrides the Cash on Delivery switch, for tests. */ codReturns?: boolean },
 ) {
   const now = deps.now ?? (() => new Date());
   type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -22,11 +23,10 @@ export function createCustomerReturns<TQueryResult extends PgQueryResultHKT, TSc
     if (!order) throw new ReturnRequestError("Order not found.", 404);
     if (order.status === "received") throw new ReturnRequestError("An Order marked received can no longer be returned.");
     if (!isCompleted(order.status)) throw new ReturnRequestError("Returns are available only for delivered or picked up Orders with confirmed payment.");
-    // The Order lifecycle requires GCash to pass paid before delivery. Legacy paid
-    // Orders have no paidAt attribution, so that optional timestamp is not a gate.
-    if (!["gcash", "cash-on-delivery"].includes(order.paymentMethod)) {
-      throw new ReturnRequestError("Payment must be confirmed before requesting a Return.");
-    }
+    // Online Orders (GCash, Maya, bank through Xendit) are paid before dispatch, so a delivered one was paid. Legacy paid
+    // Orders have no paidAt attribution, so that optional timestamp is not a gate. Cash on Delivery Returns are switched
+    // off for now (owner's decision, 2026-12-06), not retired: `returnsOpenFor` holds the switch.
+    if (!returnsOpenFor(order.paymentMethod, deps.codReturns ?? COD_RETURNS_ENABLED)) throw new ReturnRequestError(returnsClosedMessage);
     const at = now();
     const elapsed = at.getTime() - (completedAtOf(order)?.getTime() ?? NaN);
     if (!Number.isFinite(elapsed) || elapsed < 0) throw new ReturnRequestError("This Order has no valid delivery time for a Return.");
@@ -40,12 +40,8 @@ export function createCustomerReturns<TQueryResult extends PgQueryResultHKT, TSc
 
   /** A refund needs the Customer's confirmed destination, and a COD Order qualifies only once its cash was collected. */
   function refundDestinationFor(order: typeof orders.$inferSelect, parsed: ReturnType<typeof returnRequestInput.parse>): RefundDestination | null {
-    if (parsed.preferredResolution === "replacement") {
-      if (parsed.refundDestination) throw new ReturnRequestError("Refund details are only for a refund.", 400);
-      return null;
-    }
     if (order.paymentMethod === "cash-on-delivery" && !order.codCollectedAt) {
-      throw new ReturnRequestError("No cash was collected on this Cash on Delivery Order, so there is nothing to refund. Choose a replacement.");
+      throw new ReturnRequestError("No cash was collected on this Cash on Delivery Order, so there is nothing to refund.");
     }
     if (!parsed.refundDestination) throw new ReturnRequestError("Enter and confirm your refund details.", 400);
     return parsed.refundDestination;

@@ -11,7 +11,6 @@ import { submitReturn } from "@/lib/returns/return-client";
 import {
   returnReasons,
   validateReturnForm,
-  type PreferredResolution,
   type ReturnReason,
 } from "@/lib/returns/return-form";
 import {
@@ -26,8 +25,8 @@ const errorClass = "text-sm text-red-700";
 const hintClass = "text-xs text-muted";
 
 /**
- * The Return request: pick whole line items, a reason, a note, photos, an optional video and a preferred
- * Resolution, then confirm before anything uploads. The dialog stays fixed and its body scrolls.
+ * The Return request: pick whole line items, a reason, a note, photos, a video and the refund details, then confirm
+ * before anything uploads. Returns are refund-only (2026-12-06). The dialog stays fixed and its body scrolls.
  */
 export function ReturnRequestForm({
   orderId,
@@ -64,7 +63,6 @@ export function ReturnRequestForm({
   const [expiryDate, setExpiryDate] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [video, setVideo] = useState<File | null>(null);
-  const [resolution, setResolution] = useState<PreferredResolution | "">("");
   const [destination, setDestination] = useState<RefundDestinationValues>({
     method: savedRefundDestination?.method ?? "", accountName: savedRefundDestination?.accountName ?? "",
     accountNumber: savedRefundDestination?.accountNumber ?? "", bankName: savedRefundDestination?.bankName ?? "",
@@ -74,11 +72,11 @@ export function ReturnRequestForm({
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string>();
 
-  const errors = validateReturnForm({ orderLineIds: lineIds, reason, note, photos, video, preferredResolution: resolution, batchCode, expiryDate });
+  const errors = validateReturnForm({ orderLineIds: lineIds, reason, note, photos, video, batchCode, expiryDate });
   // A wrong or oversized file is called out as soon as it is chosen; the rest waits for a submit attempt.
   const photoFileError = photos.map((photo) => evidenceFileError(photo, "photo")).find(Boolean)
     ?? (photos.length > maxPhotos ? errors.photos : undefined);
-  const asksForRefundDestination = refundable && resolution === "refund";
+  const asksForRefundDestination = refundable;
   const destinationErrors = asksForRefundDestination ? validateRefundDestination(destination) : {};
   const confirmError = asksForRefundDestination && !destinationConfirmed ? "Confirm your refund details before continuing." : undefined;
   const shown = {
@@ -89,7 +87,6 @@ export function ReturnRequestForm({
     video: video ? errors.video : showErrors ? errors.video : undefined,
     batchCode: showErrors ? errors.batchCode : undefined,
     expiryDate: showErrors ? errors.expiryDate : undefined,
-    preferredResolution: showErrors ? errors.preferredResolution : undefined,
   };
 
   function toggleLine(id: number) {
@@ -116,7 +113,7 @@ export function ReturnRequestForm({
     onSending();
     const result = await submitReturn({
       orderId, orderLineIds: lineIds, reason: reason as ReturnReason, note: note.trim(), batchCode, expiryDate,
-      preferredResolution: resolution as PreferredResolution, photos, video,
+      preferredResolution: "refund", photos, video,
       ...(asksForRefundDestination ? { refundDestination: { ...destination, confirmed: destinationConfirmed } } : {}),
     });
     setSending(false);
@@ -139,7 +136,7 @@ export function ReturnRequestForm({
             <DialogTitle className="font-serif text-3xl leading-tight text-primary">Send this Return request?</DialogTitle>
             <DialogDescription className="leading-7 text-on-surface-variant">
               You are asking to return {selected.map((line) => `${line.productName} (${line.sizeLabel})`).join(", ")}
-              {resolution === "refund" ? " for a refund" : " for a replacement"}. We will review it and email you.
+              {" for a refund"}. We will review it and email you.
             </DialogDescription>
             {asksForRefundDestination ? (
               <dl className="flex flex-col gap-1 border border-line p-4 text-left text-sm text-ink" aria-label="Refund destination">
@@ -167,7 +164,7 @@ export function ReturnRequestForm({
             <div className="flex flex-col gap-1 border-b border-line p-6 pr-12 sm:px-10">
               <DialogTitle className="font-serif text-2xl leading-tight text-primary">Return items</DialogTitle>
               <DialogDescription className="text-sm text-on-surface-variant">
-                We accept replacement or refund requests for damaged, defective or spoiled products, subject to verification.
+                We refund damaged, defective or spoiled products, subject to verification.
                 Send clear photos and a video of the product that show its batch code and expiry date, for our QA check.
                 Damage caused by Lalamove, Grab or J&amp;T after a proper handover is not covered, but we will help you raise it with them.
               </DialogDescription>
@@ -280,28 +277,13 @@ export function ReturnRequestForm({
                 </div>
               </div>
 
-              <fieldset className="flex flex-col gap-2">
-                <legend className={labelClass}>What would you prefer?<Req /></legend>
-                {(["refund", "replacement"] as const).map((value) => (
-                  <label className="flex items-center gap-3 text-sm text-ink" key={value}>
-                    <input
-                      checked={resolution === value}
-                      className="size-4 accent-primary"
-                      name={`return-${orderId}-resolution`}
-                      onChange={() => setResolution(value)}
-                      type="radio"
-                    />
-                    {value === "refund" ? refundLabel(paymentMethod, lines.filter((line) => lineIds.includes(line.id))) : "Replacement"}
-                  </label>
-                ))}
+              <div className="flex flex-col gap-2">
+                <p className={labelClass}>{refundLabel(paymentMethod, lines.filter((line) => lineIds.includes(line.id)))}</p>
                 {refundMethodLabel(paymentMethod) ? (
-                  <p className="text-xs text-muted">A refund is sent to your {refundMethodLabel(paymentMethod)} within 3 working days of approval.</p>
-                ) : (
-                  <p className="text-xs text-muted">Cash on Delivery has no payment to send back; we will arrange your refund with you.</p>
-                )}
-                <p className="text-xs text-muted">This is your preference. Our team makes the final decision.</p>
-                {shown.preferredResolution ? <p className={errorClass} role="alert">{shown.preferredResolution}</p> : null}
-              </fieldset>
+                  <p className="text-xs text-muted">Once approved, the refund goes back through your {refundMethodLabel(paymentMethod)} payment.</p>
+                ) : null}
+                <p className="text-xs text-muted">We refund returns; we do not send replacements. Want a new one instead? Place a new Order.</p>
+              </div>
 
               {asksForRefundDestination ? (
                 <fieldset className="flex flex-col gap-4 border border-line p-4">
@@ -355,8 +337,6 @@ export function ReturnRequestForm({
                   </label>
                   {showErrors && confirmError ? <p className={errorClass} role="alert">{confirmError}</p> : null}
                 </fieldset>
-              ) : resolution === "refund" ? (
-                <p className="text-xs text-muted">No cash was collected on this Cash on Delivery Order, so there is nothing to refund. Choose a replacement.</p>
               ) : null}
             </div>
 
