@@ -22,27 +22,23 @@ async function fixture() {
   await stock.move("reserve", reservationId, line); await stock.move("deduct", reservationId, line);
   await db.insert(stockReservations).values({ id: reservationId, customerId: "c1", customerName: "Maria Santos", orderId: order.id, state: "placed", lines: [line] });
   const service = createFailedDeliveries(db, stock);
-  const input = { action: "record", attemptId: randomUUID(), reason: "No rider found", customerMessage: "Staff will rebook the courier.", ...staff };
+  const input = { action: "record", attemptId: randomUUID(), reason: "Customer not home", customerMessage: "We will cancel and refund your order.", ...staff };
   return { db, order, stock, service, input };
 }
-test("No rider found: records one failure and one email, opens no cancellation, keeps dispatched and retains history when rebooked", async () => {
+test("an older attempt set to rebook (before 2026-12-07) still rebooks once, keeps dispatched and retains history", async () => {
   const { db, order, service, input } = await fixture();
-  await service.change(order.id, input); await service.change(order.id, input);
-  expect(await db.select().from(failedDeliveries)).toEqual([expect.objectContaining({ nextStep: "rebook" })]);
+  await db.insert(failedDeliveries).values({ id: input.attemptId, orderId: order.id, reason: "Customer not home", nextStep: "rebook", customerMessage: "Staff will rebook the courier.", staffId: "ana", staffName: "Ana Reyes" });
   expect(await db.select().from(orderCancellations)).toHaveLength(0);
   expect((await db.select().from(orders))[0].status).toBe("dispatched");
   const email = vi.fn(async () => {}); const audit = vi.fn(async () => {});
   const outbox = createStockReservations(db);
-  await outbox.sendPending({ audit, email }); await outbox.sendPending({ audit, email });
-  expect(email).toHaveBeenCalledTimes(1); expect(email).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("Staff will rebook") }));
-  // CREOMS records failed deliveries (failed_delivery.*); the storefront adds no second event (#841).
-  expect(audit).not.toHaveBeenCalled();
   await service.change(order.id, { action: "rebook", attemptId: input.attemptId, courier: { name: "Grab", trackingUrl: "https://grab.example/new", riderName: "Ben" }, ...staff });
   await service.change(order.id, { action: "rebook", attemptId: input.attemptId, courier: { name: "Grab", trackingUrl: "https://grab.example/new", riderName: "Ben" }, ...staff });
   expect((await db.select().from(orders))[0]).toMatchObject({ status: "dispatched", courier: "Grab", courierTrackingUrl: "https://grab.example/new", riderName: "Ben" });
   expect((await db.select().from(failedDeliveries))[0].reason).toBe(input.reason);
   await outbox.sendPending({ audit, email }); await outbox.sendPending({ audit, email });
-  expect(email).toHaveBeenCalledTimes(2);
+  expect(email).toHaveBeenCalledTimes(1);
+  expect(email).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("rebooked your delivery with Grab") }));
   expect(audit).not.toHaveBeenCalled();
 });
 test.each(["restock", "write-off"])("%s is idempotent and prevents rebooking disposed goods", async action => {
@@ -62,12 +58,20 @@ test.each(["restock", "write-off"])("%s is idempotent and prevents rebooking dis
 });
 test.each([
   ["Customer not home"], ["Recipient unreachable"], ["Wrong or incomplete address"], ["Refused the item"], ["Damaged in transit"],
-])("%s goes straight to Approvals: one cancellation waiting for a Manager, and it is never rebooked", async (reason) => {
+])("%s goes straight to Approvals: one failure, one email and one cancellation waiting for a Manager, never rebooked", async (reason) => {
   const { db, order, service, input } = await fixture();
   // An older CREOMS still sends a next step; the reason decides it.
   const failed = { ...input, reason, nextStep: "rebook", customerMessage: "We'll cancel and refund your order." };
   await service.change(order.id, failed); await service.change(order.id, failed);
   expect(await db.select().from(failedDeliveries)).toEqual([expect.objectContaining({ reason, nextStep: "request-cancellation" })]);
+  expect((await db.select().from(orders))[0].status).toBe("dispatched");
+  const email = vi.fn(async () => {}); const audit = vi.fn(async () => {});
+  const outbox = createStockReservations(db);
+  await outbox.sendPending({ audit, email }); await outbox.sendPending({ audit, email });
+  expect(email).toHaveBeenCalledTimes(1);
+  expect(email).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("cancel and refund") }));
+  // CREOMS records failed deliveries (failed_delivery.*); the storefront adds no second event (#841).
+  expect(audit).not.toHaveBeenCalled();
   expect(await db.select().from(orderCancellations)).toEqual([expect.objectContaining({
     orderId: order.id, reason: `The delivery failed: ${reason}.`, actorType: "staff", actorId: "ana", actorName: "Ana Reyes",
     status: "waiting-manager", approvalStatus: "waiting-manager",

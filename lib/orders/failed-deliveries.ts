@@ -7,11 +7,11 @@ import { staffAttribution } from "../validators/staff";
 import { textField } from "../validators/fields";
 import { courierBooking, rebookCourierBooking } from "../validators/courier";
 import { gatewayShopStock, StockUnavailableError, type ShopStock } from "./stock";
-import { nextStepFor, openFailedDeliveryCancellation } from "./lalamove-failure";
+import { openFailedDeliveryCancellation } from "./lalamove-failure";
 
 const reasonField = (label: string) => textField(label, { min: 1, max: 1000, pattern: /^[^<>\p{Cc}]+$/u, patternMessage: "Enter plain text without markup or control characters", rejectInvisible: true });
 export const failedDeliveryInput = z.discriminatedUnion("action", [
-  // The next step follows the reason (owner's decision, 2026-12-07); an older CREOMS still sends one, which is ignored.
+  // Every failure is cancelled with a refund (owner's decision, 2026-12-07); an older CREOMS still sends a next step, which is ignored.
   z.object({ action: z.literal("record"), attemptId: z.uuid(), reason: reasonField("Reason"), nextStep: z.enum(["rebook", "request-cancellation"]).optional(), customerMessage: reasonField("Customer message"), ...staffAttribution.shape }).strict(),
   z.object({ action: z.literal("rebook"), attemptId: z.uuid(), courier: rebookCourierBooking, ...staffAttribution.shape }).strict(),
   z.object({ action: z.enum(["restock", "write-off"]), attemptId: z.uuid(), ...staffAttribution.shape }).strict(),
@@ -49,15 +49,16 @@ export function createFailedDeliveries<T extends PgQueryResultHKT, S extends Rec
         } }).onConflictDoNothing();
       }
       if (input.action === "record") {
-        // No redelivery (owner's decision, 2026-12-07): every failure but "No rider found" is cancelled with a refund.
-        const nextStep = nextStepFor(input.reason);
+        // No redelivery (owner's decision, 2026-12-07): every failure is cancelled with a refund. A booking with no rider is not a
+        // failed delivery: the goods never left, so Staff replace the courier booking instead. Rebook stays only for older attempts.
+        const nextStep = "request-cancellation";
         if (existing) {
           if (existing.reason !== input.reason || existing.customerMessage !== input.customerMessage || existing.staffId !== input.staffId) throw new FailedDeliveryError("That attempt reference was already used.");
         } else {
           if (latest && !latest.rebookedAt) throw new FailedDeliveryError("Handle the previous failed attempt before recording another.");
           await tx.insert(failedDeliveries).values({ id: input.attemptId, orderId, reason: input.reason, nextStep, customerMessage: input.customerMessage, staffId: input.staffId, staffName: input.staffName });
           // Straight to Approvals: the cancellation with refund waits for a Manager, opened with the failure.
-          if (nextStep === "request-cancellation") await openFailedDeliveryCancellation(tx as never, {
+          await openFailedDeliveryCancellation(tx as never, {
             id: randomUUID(), orderId, reason: input.reason, actor: { type: "staff", id: input.staffId, name: input.staffName },
           });
           await email("delivery.failed", `${input.reason}\n\n${input.customerMessage}`);

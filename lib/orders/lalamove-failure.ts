@@ -8,20 +8,12 @@ import { orderCancellations } from "../db/schema";
  */
 export const LALAMOVE_FAILED_REASON = "Recipient unreachable";
 
-/** "No rider found" is the one failure that is booked again instead of cancelled (owner's decision, 2026-12-07). */
-export const NO_RIDER_REASON = "No rider found";
-
 /**
  * What the Customer is told after a failed delivery (owner's decision, 2026-12-07): there is no redelivery, the Order is
  * cancelled and refunded once a Manager approves, and they can order again.
  */
 export const LALAMOVE_FAILED_MESSAGE =
   "The rider couldn't reach you at the delivery address, so your order is coming back to us. We'll cancel it and refund your payment once a manager approves, and we'll email you when it's done. You're welcome to order again anytime.";
-
-/** The next step a failed delivery takes: only "No rider found" is rebooked; every other failure is cancelled with a refund. */
-export function nextStepFor(reason: string): "rebook" | "request-cancellation" {
-  return reason === NO_RIDER_REASON ? "rebook" : "request-cancellation";
-}
 
 /** The cancellation's reason, as the Customer and the Manager read it. */
 export const failedDeliveryCancellationReason = (reason: string) => `The delivery failed: ${reason}.`;

@@ -49,8 +49,8 @@ const STORE_PHONE = phones.find((phone) => phone.label === "Store")?.number ?? p
  * Staff book a Lalamove rider for a packed Delivery Order: a fresh quote (checkout quotes expire after minutes), then the
  * booking. The Order row is locked meanwhile, so two clicks never book two riders; an Order with a live booking gets that
  * booking back. Booking is an outside effect, so CREOMS waits for this answer and never shows it optimistically.
- * A dispatched Order with a failed delivery books again only when that failure is "No rider found" (owner's decision,
- * 2026-12-07; every other failure is cancelled and refunded); the new booking then replaces the failed run's link and closes it.
+ * A dispatched Order with a failed delivery books again only for an attempt recorded before 2026-12-07 with a rebook next step;
+ * since then every failure is cancelled and refunded. The new booking then replaces the failed run's link and closes it.
  */
 export async function bookLalamove(db: Db, client: LalamoveClient, orderId: number, staff: { staffId: string; staffName: string }): Promise<BookingResult> {
   return db.transaction(async (transaction) => {
@@ -70,7 +70,7 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
       };
     }
     if (!["preparing", "dispatched"].includes(order.status)) throw new LalamoveBookingError("Pack the Order before booking a rider.");
-    // After a failed delivery, only an attempt set to be rebooked ("No rider found") books again.
+    // After a failed delivery, only an older attempt set to be rebooked books again.
     const open = attempts.findLast((attempt) => !attempt.rebookedAt);
     if (order.status === "dispatched" && open) {
       if (open.disposition || open.nextStep !== "rebook") {
