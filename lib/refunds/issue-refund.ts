@@ -2,7 +2,7 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { customerRefundDestinations, orderRefunds, orders, orderXenditInvoices, type RefundSource } from "@/lib/db/schema";
 import { getDatabase } from "@/lib/db";
-import { refundDestinationLink, sendRefundEmail, type RefundEmailKind } from "@/lib/email/refund-emails";
+import { deliveryFeeKeptOf, refundDestinationLink, sendRefundEmail, type RefundEmailKind } from "@/lib/email/refund-emails";
 import { sendOnceAndRecord } from "@/lib/email/outcomes";
 import { amountDue } from "@/lib/orders/online-payment";
 import { createOrderStore } from "@/lib/orders/orders";
@@ -25,6 +25,8 @@ export type IssueInput = {
   amountInCentavos: number;
   approvedByName: string;
   reason: "CANCELLATION" | "REQUESTED_BY_CUSTOMER";
+  /** The delivery fee left out of this refund, and why (a failed delivery the Customer caused). */
+  deliveryFeeKept?: { amountInCentavos: number; reason: string };
 };
 
 export class RefundRefused extends Error {
@@ -55,7 +57,7 @@ export function refundMailer(db = getDatabase()): RefundMailer {
   return async (kind, refund) => {
     const recipient = await createOrderStore(db).customerEmailForOrder(refund.orderId);
     if (!recipient) return;
-    const email = { orderId: refund.orderId, amountInCentavos: refund.amountInCentavos, destinationMethod: refund.destinationMethod, link: refundDestinationLink(refund.id) };
+    const email = { orderId: refund.orderId, amountInCentavos: refund.amountInCentavos, destinationMethod: refund.destinationMethod, link: refundDestinationLink(refund.id), deliveryFeeKept: deliveryFeeKeptOf(refund) };
     try {
       await sendOnceAndRecord(refund.orderId, kind, (stable) => sendRefundEmail(kind, recipient, email, stable), db as never, refund.id);
     } catch (error) {
@@ -141,6 +143,8 @@ export async function issueRefund(deps: RefundDeps, input: IssueInput): Promise<
       xenditInvoiceId: choice.rail === "xendit-refund" ? choice.invoiceId : null,
       destinationMethod: choice.rail === "xendit-refund" ? WALLET[invoice?.paymentChannel?.toUpperCase() ?? ""] ?? null : null,
       approvedByName: input.approvedByName,
+      deliveryFeeKeptInCentavos: input.deliveryFeeKept?.amountInCentavos ?? null,
+      deliveryFeeKeptReason: input.deliveryFeeKept?.reason ?? null,
     });
   });
   const { created, refund } = saved;

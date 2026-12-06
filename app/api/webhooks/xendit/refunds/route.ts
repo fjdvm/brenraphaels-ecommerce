@@ -64,7 +64,10 @@ export async function POST(request: Request) {
       target: { type: "refund", id: refund.id, display_name: refund.id }, ...(refund.orderId ? { subject: orderTarget(refund.orderId) } : {}),
       description: result.outcome === "succeeded" ? `Xendit sent ${kind === "payout" ? "the payout" : "the refund"} ${refund.id} for Order #${refund.orderId}.`
         : `Xendit could not send ${kind === "payout" ? "the payout" : "the refund"} ${refund.id} for Order #${refund.orderId}: ${refund.failureReason ?? "no reason given"}.`,
-      metadata: { orderId: refund.orderId, amountInCentavos: refund.amountInCentavos, xenditId: id },
+      metadata: {
+        orderId: refund.orderId, amountInCentavos: refund.amountInCentavos, xenditId: id,
+        ...(refund.deliveryFeeKeptInCentavos ? { deliveryFeeKeptInCentavos: refund.deliveryFeeKeptInCentavos, deliveryFeeKeptReason: refund.deliveryFeeKeptReason } : {}),
+      },
       idempotency_key: `xendit-${kind}:${id}:${result.outcome}`,
     }, db);
   }

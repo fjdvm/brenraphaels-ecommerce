@@ -1,7 +1,8 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { orderRefunds } from "../lib/db/schema";
+import { orderRefunds, stockOutbox } from "../lib/db/schema";
+import { eq } from "drizzle-orm";
 import { seedPaidOrder, type TestDb } from "./helpers/refund-fixtures";
 import { createTestDatabase } from "./helpers/test-database";
 
@@ -81,4 +82,11 @@ test("finds a refund by our reference when Xendit's id was never saved", async (
   readBack.body = { id: "rfd_new_123", reference_id: "ref_1", status: "SUCCEEDED", amount: 355 };
   await post({ event: "refund.succeeded", data: { id: "rfd_new_123", reference_id: "ref_1" } });
   expect((await db.select().from(orderRefunds))[0]).toMatchObject({ status: "succeeded", xenditId: "rfd_new_123" });
+});
+
+test("the refund audit names a kept delivery fee and its reason", async () => {
+  await db.update(orderRefunds).set({ deliveryFeeKeptInCentavos: 12000, deliveryFeeKeptReason: "Customer not home" }).where(eq(orderRefunds.id, "ref_1"));
+  await post({ event: "refund.succeeded", data: { id: "rfd_123456" } });
+  const [row] = (await db.select().from(stockOutbox)).filter((r) => (r.payload as { action?: string }).action === "refund.succeeded");
+  expect((row.payload as { metadata: Record<string, unknown> }).metadata).toMatchObject({ deliveryFeeKeptInCentavos: 12000, deliveryFeeKeptReason: "Customer not home" });
 });

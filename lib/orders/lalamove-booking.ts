@@ -17,6 +17,10 @@ type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
 /** Lalamove statuses after which a booking is over and a new one may be made. */
 const ENDED = new Set(["CANCELED", "REJECTED", "EXPIRED"]);
+/** Statuses a booking never leaves for a live one: a slower, older read cannot bring it back. */
+const FINAL = new Set([...ENDED, "COMPLETED"]);
+/** The last known statuses before the rider picks the goods up; only from these does "no rider" send the Order back. */
+const BEFORE_PICKUP = new Set(["ASSIGNING_DRIVER", "ON_GOING"]);
 
 export class LalamoveBookingError extends Error {
   constructor(message: string) {
@@ -127,8 +131,11 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
   const completedAt = completed ? (saved.completedAt ?? dropOff?.deliveredAt ?? new Date()) : saved.completedAt;
 
   return db.transaction(async (transaction) => {
+    // Re-read under a lock: two webhooks for the same booking apply one after the other, each against the other's result.
+    const [current] = await transaction.select().from(orderLalamoveBookings).where(eq(orderLalamoveBookings.id, lalamoveOrderId)).for("update");
+    const status = current.status === "COMPLETED" || (FINAL.has(current.status) && !FINAL.has(booking.status)) ? current.status : booking.status;
     await transaction.update(orderLalamoveBookings).set({
-      status: booking.status,
+      status,
       shareLink: booking.shareLink ?? saved.shareLink,
       driverId: booking.driverId,
       ...(driver ? { driverName: driver.name, driverPlate: driver.plate, driverPhone: driver.phone } : {}),
@@ -138,13 +145,13 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
     }).where(eq(orderLalamoveBookings.id, lalamoveOrderId));
     // #841: each status Lalamove reports once, under Lalamove. The Order turning delivered is recorded by CREOMS
     // (order.delivered_by_courier); the rider's phone and the photo never go into the log.
-    if (booking.status !== saved.status) {
+    if (status !== current.status) {
       await queueAudit(transaction as never, {
         action: "delivery.status_changed", outcome: "success", actor: LALAMOVE, target: orderTarget(saved.orderId),
-        description: `Lalamove reported booking ${lalamoveOrderId} for Order #${saved.orderId} as ${booking.status} (was ${saved.status}).`,
-        customer_description: `Your delivery for Order #${saved.orderId} is now ${booking.status.replaceAll("_", " ").toLowerCase()}.`,
-        metadata: { bookingId: lalamoveOrderId, from: saved.status, to: booking.status },
-        idempotency_key: `lalamove:${lalamoveOrderId}:${booking.status}`,
+        description: `Lalamove reported booking ${lalamoveOrderId} for Order #${saved.orderId} as ${status} (was ${current.status}).`,
+        customer_description: `Your delivery for Order #${saved.orderId} is now ${status.replaceAll("_", " ").toLowerCase()}.`,
+        metadata: { bookingId: lalamoveOrderId, from: current.status, to: status },
+        idempotency_key: `lalamove:${lalamoveOrderId}:${status}`,
       });
     }
 
@@ -176,7 +183,7 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
 
     // No rider (owner's decision, 2026-12-06): a booking that ends before pickup leaves the goods in the shop, so the Order
     // goes back to preparing for Staff to book again or hand to a manual courier. Once only, and never after a pickup.
-    if (ENDED.has(booking.status) && saved.status !== "PICKED_UP" && !saved.noRiderAt
+    if (ENDED.has(status) && BEFORE_PICKUP.has(current.status) && !current.noRiderAt
       && !await blocksCourierDelivery(transaction, order.id, lalamoveOrderId)) {
       const [released] = await transaction.update(orders)
         .set({ status: "preparing", courier: null, courierTrackingUrl: null, riderName: null, riderPlate: null, riderPhone: null })
@@ -186,8 +193,8 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
         await queueAudit(transaction as never, {
           // The audit-logs service lists its Actions; this is a courier status change, told apart by `noRider`.
           action: "delivery.status_changed", outcome: "success", actor: LALAMOVE, target: orderTarget(order.id),
-          description: `Lalamove found no rider for booking ${lalamoveOrderId} (${booking.status}); Order #${order.id} is back in Preparing.`,
-          metadata: { bookingId: lalamoveOrderId, status: booking.status, noRider: true },
+          description: `Lalamove found no rider for booking ${lalamoveOrderId} (${status}); Order #${order.id} is back in Preparing.`,
+          metadata: { bookingId: lalamoveOrderId, status, noRider: true },
           idempotency_key: `lalamove:${lalamoveOrderId}:no-rider`,
         });
       }

@@ -37,6 +37,7 @@ export async function refundCancelledOrder(deps: RefundDeps, input: {
   const source = input.source ?? "cancellation";
 
   let amount = input.items?.amountInCentavos;
+  let deliveryFeeKept: { amountInCentavos: number; reason: string } | undefined;
   if (amount === undefined) {
     const [invoice] = await deps.db.select().from(orderXenditInvoices)
       .where(and(eq(orderXenditInvoices.orderId, order.id), inArray(orderXenditInvoices.status, ["PAID", "SETTLED"])))
@@ -48,12 +49,14 @@ export async function refundCancelledOrder(deps: RefundDeps, input: {
       const [failed] = await deps.db.select({ reason: failedDeliveries.reason }).from(failedDeliveries)
         .where(and(eq(failedDeliveries.orderId, order.id), isNull(failedDeliveries.rebookedAt)))
         .orderBy(desc(failedDeliveries.createdAt)).limit(1);
-      amount -= keptDeliveryFee({ reason: failed?.reason ?? null, deliveryFeeInCentavos: order.deliveryFeeInCentavos });
+      const kept = keptDeliveryFee({ reason: failed?.reason ?? null, deliveryFeeInCentavos: order.deliveryFeeInCentavos });
+      amount -= kept;
+      if (kept > 0) deliveryFeeKept = { amountInCentavos: kept, reason: failed!.reason };
     }
   }
   if (amount <= 0) {
     // Already refunded in full: a repeat returns the earlier refund for this source, if any.
     return createRefundStore(deps.db).bySource(source, sourceId);
   }
-  return issueRefund(deps, { orderId: order.id, source, sourceId, amountInCentavos: amount, approvedByName: input.approvedByName, reason: "CANCELLATION" });
+  return issueRefund(deps, { orderId: order.id, source, sourceId, amountInCentavos: amount, approvedByName: input.approvedByName, reason: "CANCELLATION", deliveryFeeKept });
 }

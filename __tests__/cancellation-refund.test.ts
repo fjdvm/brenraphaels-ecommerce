@@ -60,13 +60,13 @@ async function dispatchedPaid(failedReason: string | null, fee = 12000) {
 test("cancelled after a Customer-caused failed delivery: the items are refunded and the delivery fee is kept", async () => {
   const order = await dispatchedPaid("Customer not home");
   const refund = await refundCancelledOrder(deps(), { orderId: order.id, approvedByName: "Ana Reyes", source: "dispatched-cancellation", sourceId: "req-1" });
-  expect(refund).toMatchObject({ source: "dispatched-cancellation", amountInCentavos: 38000 });
+  expect(refund).toMatchObject({ source: "dispatched-cancellation", amountInCentavos: 38000, deliveryFeeKeptInCentavos: 12000, deliveryFeeKeptReason: "Customer not home" });
 });
 
 test("cancelled after damage in transit, or with no failed delivery, refunds in full", async () => {
   const damaged = await dispatchedPaid("Damaged in transit");
   expect(await refundCancelledOrder(deps(), { orderId: damaged.id, approvedByName: "Ana Reyes", source: "dispatched-cancellation", sourceId: "req-1" }))
-    .toMatchObject({ amountInCentavos: 50000 });
+    .toMatchObject({ amountInCentavos: 50000, deliveryFeeKeptInCentavos: null, deliveryFeeKeptReason: null });
   await client.close(); client = await createTestDatabase();
   const plain = await dispatchedPaid(null);
   expect(await refundCancelledOrder(deps(), { orderId: plain.id, approvedByName: "Ana Reyes", source: "dispatched-cancellation", sourceId: "req-1" }))

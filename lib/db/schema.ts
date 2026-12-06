@@ -761,6 +761,9 @@ export const orderRefunds = pgTable("order_refunds", {
   approvedByName: text("approved_by_name").notNull(),
   proofFileId: text("proof_file_id"),
   manualReference: text("manual_reference"),
+  /** The delivery fee this refund keeps after a failed delivery the Customer caused, and that failure's reason (owner's decision, 2026-12-06). */
+  deliveryFeeKeptInCentavos: integer("delivery_fee_kept_in_centavos"),
+  deliveryFeeKeptReason: text("delivery_fee_kept_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   settledAt: timestamp("settled_at", { withTimezone: true }),

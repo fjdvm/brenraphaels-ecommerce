@@ -346,3 +346,43 @@ describe("Booking Lalamove", () => {
     expect(await lalamoveDetails(never.db, lalamove, never.order.id)).toBeNull();
   });
 });
+
+describe("Lalamove events arriving late or out of order", () => {
+  const staff = { staffId: "s1", staffName: "Ana Reyes" };
+  async function booked(status: string, noRiderAt: Date | null = null) {
+    const client = await createTestDatabase(); clients.push(client);
+    const db = drizzle(client);
+    await db.insert(customers).values({ id: "c1", firstName: "Maria", lastName: "Santos", fullName: "Maria Santos", email: "maria@example.com", contactNumber: "09171234567", marketingOptIn: false });
+    const [order] = await db.insert(orders).values({ customerId: "c1", status: "dispatched", fulfillmentMethod: "delivery", paymentMethod: "gcash", subtotalInCentavos: 50000, courier: "Lalamove" }).returning();
+    await db.insert(orderLalamoveBookings).values({ id: "LL1", orderId: order.id, status, priceInCentavos: 10500, bookedById: staff.staffId, bookedByName: staff.staffName, noRiderAt });
+    return { db, order };
+  }
+  const reporting = (status: string) => ({
+    getOrder: vi.fn(async () => ({ orderId: "LL1", status, shareLink: null, priceInCentavos: 10500, driverId: null })),
+    getDriver: vi.fn(), quote: vi.fn(), placeOrder: vi.fn(), cancelOrder: vi.fn(), setWebhook: vi.fn(),
+  }) as unknown as LalamoveClient;
+
+  test("a delayed ON_GOING read never turns an ended booking back into a live one", async () => {
+    const { db } = await booked("EXPIRED", new Date());
+    await applyLalamoveEvent(db, reporting("ON_GOING"), "LL1");
+    expect((await db.select().from(orderLalamoveBookings))[0].status).toBe("EXPIRED");
+  });
+
+  test("a delayed read never undoes a COMPLETED booking either", async () => {
+    const { db } = await booked("COMPLETED");
+    await applyLalamoveEvent(db, reporting("PICKED_UP"), "LL1");
+    expect((await db.select().from(orderLalamoveBookings))[0].status).toBe("COMPLETED");
+  });
+
+  test("ON_GOING before pickup still releases on CANCELED", async () => {
+    const { db, order } = await booked("ON_GOING");
+    expect(await applyLalamoveEvent(db, reporting("CANCELED"), "LL1")).toMatchObject({ released: true });
+    expect((await db.select().from(orders).where(eq(orders.id, order.id)))[0].status).toBe("preparing");
+  });
+
+  test("only a booking last known before pickup releases: an unknown last status leaves the Order dispatched", async () => {
+    const { db, order } = await booked("SOMETHING_NEW");
+    expect(await applyLalamoveEvent(db, reporting("CANCELED"), "LL1")).toMatchObject({ released: false });
+    expect((await db.select().from(orders).where(eq(orders.id, order.id)))[0].status).toBe("dispatched");
+  });
+});
