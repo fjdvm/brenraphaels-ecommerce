@@ -14,7 +14,7 @@ export function ReturnEvidence({ returnId, number, photoFileIds, videoFileId }: 
 }) {
   const [viewer, setViewer] = useState<number | null>(null);
   const src = (fileId: string) => `/api/returns/${returnId}/evidence/${encodeURIComponent(fileId)}`;
-  const photos = photoFileIds.map((fileId, index) => ({ fileId, alt: `Photo ${index + 1} for Return ${number}` }));
+  const photos = photoFileIds.map((fileId, index) => ({ fileId, alt: `Photo ${index + 1} for refund request ${number}` }));
   if (photos.length === 0 && !videoFileId) return null;
 
   const items: PhotoViewerItem[] = [
@@ -29,14 +29,14 @@ export function ReturnEvidence({ returnId, number, photoFileIds, videoFileId }: 
     ...(videoFileId ? [{
       key: videoFileId,
       caption: "Video",
-      stage: <video aria-label={`Video for Return ${number}`} className="max-h-full max-w-full" controls playsInline preload="metadata" src={src(videoFileId)} />,
+      stage: <video aria-label={`Video for refund request ${number}`} className="max-h-full max-w-full" controls playsInline preload="metadata" src={src(videoFileId)} />,
       thumbnail: <span className="flex size-full items-center justify-center bg-primary text-white"><Play aria-hidden className="size-4" /></span>,
     }] : []),
   ];
 
   const tile = "relative flex size-20 shrink-0 items-center justify-center overflow-hidden bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
   return (
-    <section aria-label={`Photos and video for Return ${number}`} className="flex flex-col gap-2">
+    <section aria-label={`Photos and video for refund request ${number}`} className="flex flex-col gap-2">
       <p className="text-xs tracking-[0.35px] text-muted">Your photos and video</p>
       <div className="flex flex-wrap gap-2">
         {photos.map(({ fileId, alt }, index) => (
@@ -51,7 +51,7 @@ export function ReturnEvidence({ returnId, number, photoFileIds, videoFileId }: 
           </button>
         ) : null}
       </div>
-      <PhotoViewer index={viewer} items={items} label={`Return ${number} photos and video`} noun="item" onIndexChange={setViewer} />
+      <PhotoViewer index={viewer} items={items} label={`Refund request ${number} photos and video`} noun="item" onIndexChange={setViewer} />
     </section>
   );
 }

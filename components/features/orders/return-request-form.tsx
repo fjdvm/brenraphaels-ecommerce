@@ -133,10 +133,10 @@ export function ReturnRequestForm({
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-xl flex-col gap-0 overflow-hidden p-0 sm:p-0">
         {step === "confirm" ? (
           <div className="flex min-h-0 flex-col gap-6 overflow-y-auto p-8 text-center sm:p-12">
-            <DialogTitle className="font-serif text-3xl leading-tight text-primary">Send this Return request?</DialogTitle>
+            <DialogTitle className="font-serif text-3xl leading-tight text-primary">Send this refund request?</DialogTitle>
             <DialogDescription className="leading-7 text-on-surface-variant">
-              You are asking to return {selected.map((line) => `${line.productName} (${line.sizeLabel})`).join(", ")}
-              {" for a refund"}. We will review it and email you.
+              You are asking for a refund on {selected.map((line) => `${line.productName} (${line.sizeLabel})`).join(", ")}
+              . We will review it and email you.
             </DialogDescription>
             {asksForRefundDestination ? (
               <dl className="flex flex-col gap-1 border border-line p-4 text-left text-sm text-ink" aria-label="Refund destination">
@@ -162,7 +162,7 @@ export function ReturnRequestForm({
             }}
           >
             <div className="flex flex-col gap-1 border-b border-line p-6 pr-12 sm:px-10">
-              <DialogTitle className="font-serif text-2xl leading-tight text-primary">Return items</DialogTitle>
+              <DialogTitle className="font-serif text-2xl leading-tight text-primary">Request a refund</DialogTitle>
               <DialogDescription className="text-sm text-on-surface-variant">
                 We refund damaged, defective or spoiled products, subject to verification.
                 Send clear photos and a video of the product that show its batch code and expiry date, for our QA check.
@@ -174,7 +174,7 @@ export function ReturnRequestForm({
               {message ? <p className={errorClass} role="alert">{message}</p> : null}
 
               <fieldset className="flex flex-col gap-3">
-                <legend className={labelClass}>Items to return<Req /></legend>
+                <legend className={labelClass}>Items to refund<Req /></legend>
                 <p className="text-xs text-muted">Each item is returned whole, in the quantity you bought.</p>
                 {lines.map((line) => (
                   <label className="flex items-center gap-3 text-sm text-ink" key={line.id}>
@@ -187,7 +187,7 @@ export function ReturnRequestForm({
                     />
                     <span className="flex-1">
                       {line.productName} · {line.sizeLabel} × {line.quantity}
-                      {line.returnable ? null : <span className="block text-xs text-muted">Already in a Return</span>}
+                      {line.returnable ? null : <span className="block text-xs text-muted">Already in a refund request</span>}
                     </span>
                     <span className="text-muted">{formatPeso(line.priceInCentavos * line.quantity)}</span>
                   </label>

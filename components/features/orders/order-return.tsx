@@ -52,7 +52,7 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
     }
   }
 
-  if (cancelled) return <p className="text-sm font-medium text-primary" role="status">Return cancelled.</p>;
+  if (cancelled) return <p className="text-sm font-medium text-primary" role="status">Refund request cancelled.</p>;
 
   if (requestedNumber) {
     return <p className="text-sm font-medium text-primary" role="status">Return {requestedNumber} requested. We will email you once it is reviewed.</p>;
@@ -66,13 +66,13 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
         {message ? <p className="basis-full text-right text-sm text-red-700" role="alert">{message}</p> : null}
         <Dialog onOpenChange={(open) => !pending && setCancelling(open)} open={cancelling}>
           <DialogContent className="text-center">
-            <DialogTitle className="font-serif text-3xl leading-tight text-primary">Cancel this Return?</DialogTitle>
+            <DialogTitle className="font-serif text-3xl leading-tight text-primary">Cancel this refund request?</DialogTitle>
             <DialogDescription className="mt-4 leading-7 text-on-surface-variant">
               Return {offer.requested.number} will be cancelled. If the Return window is still open, you can request a new one.
             </DialogDescription>
             <div className="mt-8 flex flex-col-reverse justify-center gap-3 sm:flex-row">
-              <Button disabled={pending} onClick={() => setCancelling(false)} size="lg" type="button" variant="outline">Keep Return</Button>
-              <Button disabled={pending} onClick={confirmCancel} size="lg" type="button">{pending ? "Cancelling…" : "Yes, cancel Return"}</Button>
+              <Button disabled={pending} onClick={() => setCancelling(false)} size="lg" type="button" variant="outline">Keep request</Button>
+              <Button disabled={pending} onClick={confirmCancel} size="lg" type="button">{pending ? "Cancelling…" : "Yes, cancel request"}</Button>
             </div>
           </DialogContent>
         </Dialog>
@@ -94,17 +94,17 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
   if (!returnsOpenFor(offer.paymentMethod)) return null;
   if (offer.deliveredAtMs === null || now === undefined) return null;
   const window = returnWindow(offer.deliveredAtMs, now, offer.windowExtended);
-  if (window.state === "closed") return <p className="text-sm text-muted">Return window closed</p>;
+  if (window.state === "closed") return <p className="text-sm text-muted">Refund window closed</p>;
   if (!offer.lines.some((line) => line.returnable)) return null;
 
   return (
     <>
       {sending ? (
-        <p className="text-sm font-medium text-primary" role="status">Return requested. Sending…</p>
+        <p className="text-sm font-medium text-primary" role="status">Refund requested. Sending…</p>
       ) : (
         <>
           <span className="text-xs tracking-[0.35px] text-muted">{window.timeLeft}</span>
-          <Button onClick={() => { setFormMounted(true); setFormOpen(true); }} size="pill-sm" type="button" variant="pill-outline">Return items</Button>
+          <Button onClick={() => { setFormMounted(true); setFormOpen(true); }} size="pill-sm" type="button" variant="pill-outline">Request a refund</Button>
         </>
       )}
       {formMounted ? (

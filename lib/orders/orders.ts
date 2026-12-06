@@ -591,7 +591,7 @@ export function createOrderStore<
           customerId: updatedOrder.customerId,
           type: "order.delivered",
           title: `Your Order #${updatedOrder.id} was delivered`,
-          body: "Your Order was delivered. Your Refund window is 24 hours from delivery to request a Return. Marking the Order received closes the window early.",
+          body: "Your Order was delivered. Your Refund window is 24 hours from delivery to request a refund. Marking the Order received closes the window early.",
           link: `/profile/orders?order=${updatedOrder.id}`,
         });
       }
@@ -602,7 +602,7 @@ export function createOrderStore<
           customerId: updatedOrder.customerId,
           type: "order.collected",
           title: `Your Order #${updatedOrder.id} was picked up`,
-          body: "Your Order was picked up. Your Refund window is 24 hours from pickup to request a Return. Marking the Order received closes the window early.",
+          body: "Your Order was picked up. Your Refund window is 24 hours from pickup to request a refund. Marking the Order received closes the window early.",
           link: `/profile/orders?order=${updatedOrder.id}`,
         });
       }

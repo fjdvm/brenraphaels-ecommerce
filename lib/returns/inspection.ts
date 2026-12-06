@@ -92,8 +92,8 @@ export function createReturnInspections<T extends PgQueryResultHKT, S extends Re
       const [owner] = await tx.select({ email: customers.email }).from(orders).innerJoin(customers, eq(customers.id, orders.customerId)).where(eq(orders.id, ret.orderId));
       if (owner) {
         await tx.insert(stockOutbox).values({ key: `return.written_off:${returnId}:email`, kind: "email", payload: {
-          to: owner.email, title: `We checked the items from Return RMA-${returnId}`,
-          body: `We inspected what came back for Return RMA-${returnId} (Order #${ret.orderId}). ${damaged.map(item => item.productName).join(", ")} arrived damaged and won't be resold. Your Return continues as agreed.`,
+          to: owner.email, title: `We checked the items from refund request RMA-${returnId}`,
+          body: `We inspected what came back for refund request RMA-${returnId} (Order #${ret.orderId}). ${damaged.map(item => item.productName).join(", ")} arrived damaged and won't be resold. Your Return continues as agreed.`,
         } }).onConflictDoNothing();
       }
       return done;

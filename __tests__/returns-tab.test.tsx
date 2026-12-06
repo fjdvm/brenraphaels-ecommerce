@@ -51,7 +51,7 @@ const aReturn = (id: number, orderId: number, overrides: Partial<CustomerReturn>
 } as CustomerReturn);
 
 const orders = [2, 1].map((id) => ({ order: order(id), feedback: null, returnInProgress: false }));
-const openReturnsTab = () => fireEvent.click(screen.getByRole("button", { name: /^Returns/ }));
+const openReturnsTab = () => fireEvent.click(screen.getByRole("button", { name: /^Refunds/ }));
 
 describe("Returns tab", () => {
   test("sits after Cancelled and before All, and counts Returns the Customer did not cancel", () => {
@@ -59,9 +59,9 @@ describe("Returns tab", () => {
     render(<OrdersBrowser orders={orders} returns={returns} />);
 
     const labels = within(screen.getByRole("group", { name: "Filter orders" })).getAllByRole("button").map((button) => button.textContent);
-    expect(labels.findIndex((label) => label?.startsWith("Returns"))).toBe(labels.findIndex((label) => label?.startsWith("Cancelled")) + 1);
-    expect(labels.findIndex((label) => label?.startsWith("All"))).toBe(labels.findIndex((label) => label?.startsWith("Returns")) + 1);
-    expect(screen.getByRole("button", { name: /^Returns\s*2$/ })).toBeTruthy();
+    expect(labels.findIndex((label) => label?.startsWith("Refunds"))).toBe(labels.findIndex((label) => label?.startsWith("Cancelled")) + 1);
+    expect(labels.findIndex((label) => label?.startsWith("All"))).toBe(labels.findIndex((label) => label?.startsWith("Refunds")) + 1);
+    expect(screen.getByRole("button", { name: /^Refunds\s*2$/ })).toBeTruthy();
   });
 
   test("lists Return cards with number, Order, items and both Resolutions", () => {
@@ -136,7 +136,7 @@ describe("Returns tab", () => {
     openReturnsTab();
 
     expect(screen.getByText(/within 24 hours of delivery/i)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Return & Refund Policy/ }).getAttribute("href")).toBe("/returns");
+    expect(screen.getByRole("link", { name: /Refund Policy/ }).getAttribute("href")).toBe("/returns");
   });
 });
 
@@ -163,17 +163,17 @@ describe("Order Return badge", () => {
     render(<OrdersBrowser orders={orders} returns={[aReturn(3, 2, { photoFileIds: ["photo-a", "photo-b"], videoFileId: "video-a" })]} />);
     openReturnsTab();
 
-    const evidence = screen.getByRole("region", { name: "Photos and video for Return RMA-3" });
-    expect(within(evidence).getByRole("img", { name: "Photo 2 for Return RMA-3" }).getAttribute("src")).toBe("/api/returns/3/evidence/photo-b");
+    const evidence = screen.getByRole("region", { name: "Photos and video for refund request RMA-3" });
+    expect(within(evidence).getByRole("img", { name: "Photo 2 for refund request RMA-3" }).getAttribute("src")).toBe("/api/returns/3/evidence/photo-b");
 
     fireEvent.click(within(evidence).getByRole("button", { name: "Open photo 1" }));
-    const viewer = screen.getByRole("dialog", { name: "Return RMA-3 photos and video" });
+    const viewer = screen.getByRole("dialog", { name: "Refund request RMA-3 photos and video" });
     expect(within(viewer).getByText("1 / 3")).toBeTruthy();
     expect(viewer.querySelector('img[src="/api/returns/3/evidence/photo-a"]')).toBeTruthy();
 
     fireEvent.click(within(viewer).getByRole("button", { name: "Next item" }));
     fireEvent.click(within(viewer).getByRole("button", { name: "Next item" }));
-    const video = within(viewer).getByLabelText("Video for Return RMA-3");
+    const video = within(viewer).getByLabelText("Video for refund request RMA-3");
     expect(video.tagName).toBe("VIDEO");
     expect(video.hasAttribute("controls")).toBe(true);
     expect(video.getAttribute("src")).toBe("/api/returns/3/evidence/video-a");

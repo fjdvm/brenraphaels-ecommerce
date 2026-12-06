@@ -67,7 +67,7 @@ export function renderCompletedEmail(order: Order, orderUrl: string): Rendered {
   const line = `Order #${order.id} was ${done}. Thank you for ordering from Bren Raphael's.`;
   const collected = order.paymentMethod === "cash-on-delivery" ? order.codCollected ?? null : null;
   const collectedText = collected ? `Payment collected: ${formatPeso(collected.amountInCentavos)} on ${formatPlacedAt(collected.at)}.` : null;
-  const window = `You have 24 hours from ${pickup ? "pickup" : "delivery"} to request a Return. Marking the order received closes the window early.`;
+  const window = `You have 24 hours from ${pickup ? "pickup" : "delivery"} to request a refund. Marking the order received closes the window early.`;
   return {
     subject: `Order #${order.id} ${done}`,
     html: renderEmailLayout({

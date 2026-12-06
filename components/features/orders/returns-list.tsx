@@ -9,15 +9,15 @@ import { cn } from "@/lib/utils";
 
 const dateFormat = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" });
 
-/** The Returns tab: the Customer's Return cards, newest first as given. */
+/** The Refunds tab: the Customer's refund request cards, newest first as given. */
 export function ReturnsList({ returns }: { returns: CustomerReturn[] }) {
   if (returns.length === 0) {
     return (
       <div className="flex flex-col gap-2 border border-line bg-white p-10 text-body" role="status">
-        <p className="font-serif text-[22px] leading-[1.3] text-primary">No Returns yet</p>
+        <p className="font-serif text-[22px] leading-[1.3] text-primary">No refund requests yet</p>
         <p>
-          To request a Return, open a delivered Order within 24 hours of delivery and choose Return. Read our{" "}
-          <Link className="font-medium text-primary underline underline-offset-4" href="/returns">Return &amp; Refund Policy</Link>{" "}
+          To request a refund, open a delivered Order paid online within 24 hours of delivery and choose Request a refund. Read our{" "}
+          <Link className="font-medium text-primary underline underline-offset-4" href="/returns">Refund Policy</Link>{" "}
           first.
         </p>
       </div>
@@ -29,7 +29,7 @@ export function ReturnsList({ returns }: { returns: CustomerReturn[] }) {
 function ReturnCard({ entry }: { entry: CustomerReturn }) {
   return (
     <article
-      aria-label={`Return ${entry.number}`}
+      aria-label={`Refund request ${entry.number}`}
       className={cn("flex scroll-mt-24 flex-col gap-4 border border-line bg-white p-6 sm:p-10", entry.status === "cancelled" && "opacity-60")}
       id={`return-${entry.id}`}
     >

@@ -37,14 +37,14 @@ const row = (label: string, value: string) => `<tr>${cell(escapeHtml(label))}${c
 /** The refund email: order number, items, Delivery fee, amount, date, method, reference and the proof image (attached inline, so it never expires). */
 export function renderReturnRefundedEmail(refund: RefundedReturnEmail, orderUrl: string, withProof: boolean) {
   const number = formatReturnNumber(refund.returnId);
-  const line = `Your refund for Return ${number} (Order #${refund.orderId}) has been sent.`;
+  const line = `Your refund for request ${number} (Order #${refund.orderId}) has been sent.`;
   const amount = formatPeso(refund.amountInCentavos);
   const items = refund.items.map((item) => `${item.productName} · ${item.sizeLabel} × ${item.quantity}`);
   const itemRows = refund.items.map((item) => row(`${item.productName} · ${item.sizeLabel} × ${item.quantity}`, formatPeso(item.priceInCentavos * item.quantity))).join("\n");
   const details = [["Method", methodLabel(refund.method)], ["Date sent", paidOn(refund.paidOn)], ["Reference", refund.reference]] as const;
   const html = renderEmailLayout({
     preheader: `${line} Amount: ${amount}.`,
-    eyebrow: `Return ${number}`,
+    eyebrow: `Refund request ${number}`,
     headline: "Your refund was sent",
     subtitle: `${amount} for Order #${refund.orderId}.`,
     content: [
@@ -58,12 +58,12 @@ ${details.map(([label, value]) => row(label, value)).join("\n")}
 </table></td></tr></table>`,
       withProof ? emailImage(`cid:${REFUND_PROOF_CID}`, "Proof of refund", "Proof of refund") : "",
     ].join("\n"),
-    button: { label: "View your Return", href: orderUrl },
+    button: { label: "View your refund request", href: orderUrl },
   });
   const text = [line, "", ...items, ...(refund.deliveryFeeInCentavos > 0 ? [`Delivery fee: ${formatPeso(refund.deliveryFeeInCentavos)}`] : []),
     `Refund amount: ${amount}`, ...details.map(([label, value]) => `${label}: ${value}`),
-    ...(withProof ? ["", "The proof of refund is attached."] : []), "", `View your Return: ${orderUrl}`].join("\n");
-  return { subject: `Return ${number} refunded`, html, text };
+    ...(withProof ? ["", "The proof of refund is attached."] : []), "", `View your refund request: ${orderUrl}`].join("\n");
+  return { subject: `Refund request ${number} refunded`, html, text };
 }
 
 /** Reads what the email says from the saved Return, so a retry or Resend says the same thing. */

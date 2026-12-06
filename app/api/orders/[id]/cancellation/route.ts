@@ -4,7 +4,7 @@ import { currentVisitor } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { isSameOrigin } from "@/lib/security/same-origin";
 
-const DISPATCHED_NOT_CANCELLABLE = "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a Return.";
+const DISPATCHED_NOT_CANCELLABLE = "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a refund.";
 
 /**
  * A Customer can no longer cancel an Order once it is in To receive (owner's decision, 2026-12-06): it is already on its

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 const failed = "We couldn't delete your account. Please check your connection and try again.";
-const kindLabel = { order: "Order", return: "Return", ticket: "Ticket" } as const;
+const kindLabel = { order: "Order", return: "Refund request", ticket: "Ticket" } as const;
 
 /**
  * Deleting an account is not optimistic: the confirm dialog comes first, then the spinner shows at once and the
