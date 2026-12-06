@@ -237,6 +237,8 @@ export const orders = pgTable("orders", {
   collectedAt: timestamp("collected_at", { withTimezone: true }),
   /** Private File id of proof of delivery; empty before delivery, for legacy Orders, or after removal. */
   deliveryPhotoFileId: text("delivery_photo_file_id"),
+  /** The courier's page proving a manual booking was delivered (owner's decision, 2026-12-06); replaces the Staff photo. */
+  deliveryProofUrl: text("delivery_proof_url"),
   receivedAt: timestamp("received_at", { withTimezone: true }),
   deliveryPhotoRemovedAt: timestamp("delivery_photo_removed_at", { withTimezone: true }),
   /** Courier booking recorded at dispatch; kept after the tracking link expires. Rider details are optional. */
@@ -369,6 +371,34 @@ export const orderXenditInvoices = pgTable("order_xendit_invoices", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [index("order_xendit_invoices_order").on(table.orderId)]);
+
+/**
+ * The fee for delivering a failed Order again (owner's decision, 2026-12-06): a Manager sends the Customer a Xendit pay
+ * link for a fresh Lalamove quote, and Xendit's webhook marks it paid. Nothing is ever marked paid by hand (#826).
+ */
+export const orderRedeliveryFees = pgTable("order_redelivery_fees", {
+  id: text("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  failedDeliveryId: text("failed_delivery_id").notNull().references(() => failedDeliveries.id),
+  amountInCentavos: integer("amount_in_centavos").notNull(),
+  /** Xendit's invoice id and the external id we gave it (`redeliver-<orderId>-<n>`). */
+  xenditInvoiceId: text("xendit_invoice_id").notNull(),
+  externalId: text("external_id").notNull(),
+  invoiceUrl: text("invoice_url").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  /** waiting, paid or expired, from what Xendit reports. */
+  status: text("status").notNull().default("waiting"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  requestedById: text("requested_by_id").notNull(),
+  requestedByName: text("requested_by_name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("order_redelivery_fees_order").on(table.orderId),
+  uniqueIndex("order_redelivery_fees_invoice").on(table.xenditInvoiceId),
+  uniqueIndex("order_redelivery_fees_live").on(table.failedDeliveryId).where(sql`${table.status} in ('waiting', 'paid')`),
+  check("order_redelivery_fees_status", sql`${table.status} in ('waiting', 'paid', 'expired')`),
+]);
 
 /** A Lalamove booking Staff made from CREOMS. Rider details arrive by webhook. */
 export const orderLalamoveBookings = pgTable("order_lalamove_bookings", {
@@ -696,7 +726,13 @@ export const failedDeliveries = pgTable("failed_deliveries", {
   disposedAt: timestamp("disposed_at", { withTimezone: true }),
   rebookedAt: timestamp("rebooked_at", { withTimezone: true }),
   courier: jsonb("courier").$type<import("../validators/courier").CourierBooking>(),
-}, table => [index("failed_deliveries_order").on(table.orderId), check("failed_deliveries_disposition_check", sql`${table.disposition} in ('restock', 'write-off')`)]);
+  /** Who reported it: Staff in CREOMS, or Lalamove's own "unable to deliver" (owner's decision, 2026-12-06). */
+  source: text("source").notNull().default("staff"),
+  /** The Lalamove booking that failed, when Lalamove reported it; one failed delivery per booking. */
+  lalamoveBookingId: text("lalamove_booking_id"),
+}, table => [index("failed_deliveries_order").on(table.orderId), check("failed_deliveries_disposition_check", sql`${table.disposition} in ('restock', 'write-off')`),
+  check("failed_deliveries_source_check", sql`${table.source} in ('staff', 'lalamove')`),
+  uniqueIndex("failed_deliveries_lalamove_booking").on(table.lalamoveBookingId).where(sql`${table.lalamoveBookingId} is not null`)]);
 
 /** A request never changes an Order; CREOMS owns the named Manager/CEO approval chain. */
 export const orderCancellations = pgTable("order_cancellations", {

@@ -239,11 +239,13 @@ export function createXenditClient(config: XenditConfig, fetcher: typeof fetch =
       customerEmail?: string;
       returnUrl: string;
       description: string;
+      /** Our own id for an invoice that is not the Order's payment, such as a redelivery fee (`redeliver-<id>-<n>`). */
+      externalId?: string;
     }): Promise<XenditInvoice> {
       const seconds = Math.floor((input.expiresAt.getTime() - Date.now()) / 1000);
       if (seconds < 60) throw new XenditError("The payment deadline has passed.");
       const body = {
-        external_id: input.attempt > 1 ? `${externalIdFor(input.orderId)}-${input.attempt}` : externalIdFor(input.orderId),
+        external_id: input.externalId ?? (input.attempt > 1 ? `${externalIdFor(input.orderId)}-${input.attempt}` : externalIdFor(input.orderId)),
         amount: input.amountInCentavos / 100,
         currency: "PHP",
         description: input.description,

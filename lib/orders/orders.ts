@@ -11,8 +11,8 @@ import { gatewayProductImages, productThumbnail, type ProductImageFiles, type Pr
 import { and, asc, desc, eq, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products } from "../db/schema";
-import { courierBooking, type CourierBooking } from "../validators/courier";
+import { orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products } from "../db/schema";
+import { courierBooking, deliveryProofLink, type CourierBooking } from "../validators/courier";
 import { fileIdField } from "../validators/file-id";
 import { staffAttribution } from "../validators/staff";
 import { createCartStore } from "./cart";
@@ -114,6 +114,8 @@ export type Order = {
   /** File id of the Delivery photo; null before delivery, for legacy Orders, or after retention removes it. */
   deliveryPhotoFileId: string | null;
   deliveryPhotoRemovedAt: Date | null;
+  /** The courier's page proving a manual booking was delivered (owner's decision, 2026-12-06). */
+  deliveryProofUrl?: string | null;
   /** The cash a Cash on Delivery Order collected, saved by Staff when completing it; null for any other Order or before it is recorded. */
   codCollected?: { amountInCentavos: number; at: Date } | null;
   /** The booking recorded at dispatch of a Delivery Order; null for Pickup and before dispatch. */
@@ -166,6 +168,8 @@ export type AdvanceOrderInput = {
   confirmation?: OrderConfirmation;
   deliveryFeeInCentavos?: number;
   deliveryPhotoFileId?: string;
+  /** The courier's page proving a manual booking was delivered; replaces the photo (owner's decision, 2026-12-06). */
+  deliveryProofUrl?: string;
   /** The cash collected on a Cash on Delivery Order, saved with the move to delivered; it must equal the Order total. */
   codCollection?: { amountInCentavos: number; staffId: string; staffName: string };
   courier?: CourierBooking;
@@ -342,6 +346,7 @@ export function createOrderStore<
       onlinePayment: row.paidById === "xendit" ? await onlinePaymentOf(row.id) : null,
       deliveryPhotoFileId: row.deliveryPhotoFileId,
       deliveryPhotoRemovedAt: row.deliveryPhotoRemovedAt,
+      deliveryProofUrl: row.deliveryProofUrl,
       codCollected: row.codCollectedAmountInCentavos !== null && row.codCollectedAt ? { amountInCentavos: row.codCollectedAmountInCentavos, at: row.codCollectedAt } : null,
       courier: row.courier === null ? null : {
         name: row.courier as "Lalamove" | "Grab", trackingUrl: row.courierTrackingUrl,
@@ -423,8 +428,8 @@ export function createOrderStore<
     if (input.status === "delivered" && persistedOrder.deliveryPhotoFileId !== null) {
       throw new OrderStatusUpdateError("Delivery photo is already set.");
     }
-    if (input.status !== "delivered" && input.deliveryPhotoFileId !== undefined) {
-      throw new OrderStatusUpdateError("A Delivery photo can only be set when marking an Order delivered.");
+    if (input.status !== "delivered" && (input.deliveryPhotoFileId !== undefined || input.deliveryProofUrl !== undefined)) {
+      throw new OrderStatusUpdateError("A Delivery photo or link can only be set when marking an Order delivered.");
     }
 
     if (input.courier !== undefined && input.status !== "dispatched") {
@@ -464,7 +469,11 @@ export function createOrderStore<
       const early = confirmationProblem(persistedOrder, input.confirmation);
       if (early) throw new OrderStatusUpdateError(early);
     }
-    const deliveryPhotoFileId = input.status === "delivered" ? fileIdField.parse(input.deliveryPhotoFileId) : undefined;
+    if (input.status === "delivered" && (input.deliveryProofUrl === undefined) === (input.deliveryPhotoFileId === undefined)) {
+      throw new OrderStatusUpdateError("Give the courier's delivery link to mark this Order delivered.");
+    }
+    const deliveryPhotoFileId = input.status === "delivered" && input.deliveryPhotoFileId !== undefined ? fileIdField.parse(input.deliveryPhotoFileId) : undefined;
+    const deliveryProofUrl = input.status === "delivered" && input.deliveryProofUrl !== undefined ? deliveryProofLink.parse(input.deliveryProofUrl) : undefined;
     const codCollection = input.codCollection;
     if (codCollection) {
       if (input.status !== "delivered" || persistedOrder.paymentMethod !== "cash-on-delivery") {
@@ -533,6 +542,13 @@ export function createOrderStore<
       if (input.status === "delivered") {
         const failed = await transaction.select().from(failedDeliveries).where(eq(failedDeliveries.orderId, orderId));
         if (failed.some(attempt => attempt.disposition || !attempt.rebookedAt)) throw new OrderStatusUpdateError("Handle the failed delivery before marking this Order delivered.");
+        // A rider booked through the app is marked delivered by Lalamove itself, with its proof (owner's decision, 2026-12-06).
+        const [booking] = await transaction.select({ id: orderLalamoveBookings.id, status: orderLalamoveBookings.status }).from(orderLalamoveBookings)
+          .where(eq(orderLalamoveBookings.orderId, orderId)).orderBy(desc(orderLalamoveBookings.createdAt)).limit(1);
+        if (persistedOrder.courier === "Lalamove" && booking && !["CANCELED", "REJECTED", "EXPIRED"].includes(booking.status)
+          && !failed.some(attempt => attempt.lalamoveBookingId === booking.id)) {
+          throw new OrderStatusUpdateError("Lalamove marks this Order delivered itself when the rider completes it.");
+        }
       }
       const [updatedOrder] = await transaction
         .update(orders)
@@ -543,7 +559,7 @@ export function createOrderStore<
             courier: courier.name, courierTrackingUrl: courier.trackingUrl,
             riderName: courier.riderName || null, riderPlate: courier.riderPlate || null, riderPhone: courier.riderPhone || null,
           } : {}),
-          ...(input.status === "delivered" ? { deliveredAt: new Date(), deliveryPhotoFileId } : {}),
+          ...(input.status === "delivered" ? { deliveredAt: new Date(), deliveryPhotoFileId, deliveryProofUrl } : {}),
           ...(codCollection ? {
             codCollectedAmountInCentavos: codCollection.amountInCentavos, codCollectedAt: new Date(),
             codCollectedById: codCollection.staffId, codCollectedByName: codCollection.staffName,

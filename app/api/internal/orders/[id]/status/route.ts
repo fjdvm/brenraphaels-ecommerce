@@ -68,7 +68,7 @@ export async function POST(
 
   try {
     const update = parseInternalOrderStatusUpdate(await request.json());
-    if (update.status === "delivered") await verifyDeliveryPhoto(update.deliveryPhotoFileId);
+    if (update.status === "delivered" && update.deliveryPhotoFileId !== undefined) await verifyDeliveryPhoto(update.deliveryPhotoFileId);
     const orderStore = createOrderStore(getDatabase());
     let replayed = false;
     let paymentAccountId: string | undefined;

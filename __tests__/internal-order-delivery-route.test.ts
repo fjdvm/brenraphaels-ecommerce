@@ -70,7 +70,8 @@ test("delivers a dispatched Order with a verified Temporary photo, persists it a
 });
 
 test.each([
-  [{ status: "delivered" }, "File id is required"],
+  [{ status: "delivered" }, "delivery link"],
+  [{ status: "delivered", deliveryProofUrl: "https://grab.example/done", deliveryPhotoFileId: "photo-1" }, "delivery link"],
   [{ status: "delivered", deliveryPhotoFileId: "" }, "File id is required"],
   [{ status: "preparing", staffId: "ana", staffName: "Ana", deliveryPhotoFileId: "photo-1" }, "Unrecognized key"],
 ])("refuses an invalid photo request without changing the Order: %j", async (body, message) => {

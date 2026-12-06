@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { failedDeliveries, orders, orderXenditInvoices, type RefundSource } from "@/lib/db/schema";
+import { LALAMOVE_FAILED_REASON } from "@/lib/orders/lalamove-failure";
 import { amountDue } from "@/lib/orders/online-payment";
 
 import { issueRefund, type RefundDeps } from "./issue-refund";
@@ -11,7 +12,7 @@ import { createRefundStore, type Refund } from "./store";
  * because the rider's trip was paid for; any other reason refunds in full. CREOMS keeps the same list in
  * `features/orders/delivery-fee-kept.ts` to show the amount before a Manager settles.
  */
-export const CUSTOMER_FAULT_REASONS: readonly string[] = ["Customer not home", "Wrong or incomplete address", "Refused the item"];
+export const CUSTOMER_FAULT_REASONS: readonly string[] = ["Customer not home", "Wrong or incomplete address", "Refused the item", LALAMOVE_FAILED_REASON];
 
 /** The delivery fee the shop keeps for this failed-delivery reason; 0 when the Customer did not cause it. */
 export function keptDeliveryFee(input: { reason: string | null; deliveryFeeInCentavos: number | null }): number {

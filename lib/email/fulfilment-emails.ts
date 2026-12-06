@@ -6,6 +6,7 @@ import { createBrevoTransport } from "./brevo-transport";
 import { EMAIL_TOKENS as t, emailNote as note, emailPanel as panel, emailParagraph, emailStrong as strong, escapeHtml, renderEmailLayout } from "./layout";
 import { pickupBlock, viewOrderUrl } from "./order-pickup-confirmed-email";
 import { stableMessageId } from "./stable-message-id";
+import { loadDeliveryProof, type DeliveryProof } from "../orders/delivery-proof";
 
 /**
  * The four fulfilment Status emails (epic-crms#608). Each has one stable id per Order (`order-<id>-<kind>`), so a
@@ -61,13 +62,18 @@ export function renderReadyForPickupEmail(order: Order, instructions: PickupInst
 }
 
 /** Delivered or Picked up. A Cash on Delivery Order whose cash Staff recorded also confirms the payment collected, in this one email. */
-export function renderCompletedEmail(order: Order, orderUrl: string): Rendered {
+export function renderCompletedEmail(order: Order, orderUrl: string, proof: DeliveryProof | null = null): Rendered {
   const pickup = order.fulfillmentMethod === "pickup";
   const done = pickup ? "picked up" : "delivered";
   const line = `Order #${order.id} was ${done}. Thank you for ordering from Bren Raphael's.`;
   const collected = order.paymentMethod === "cash-on-delivery" ? order.codCollected ?? null : null;
   const collectedText = collected ? `Payment collected: ${formatPeso(collected.amountInCentavos)} on ${formatPlacedAt(collected.at)}.` : null;
   const window = `You have 24 hours from ${pickup ? "pickup" : "delivery"} to request a refund. Marking the order received closes the window early.`;
+  // Proof of delivery (owner's decision, 2026-12-06): the courier's own record, not a photo Staff took.
+  const proofLines = !pickup && proof ? [
+    ...(proof.deliveredAt ? [`Delivered: ${formatPlacedAt(proof.deliveredAt)}`] : []),
+    ...(proof.link ? [`Delivery details from ${proof.courier}: ${proof.link}`] : []),
+  ] : [];
   return {
     subject: `Order #${order.id} ${done}`,
     html: renderEmailLayout({
@@ -78,11 +84,16 @@ export function renderCompletedEmail(order: Order, orderUrl: string): Rendered {
       content: [
         emailParagraph(line),
         collected ? panel("Payment collected", [`${strong(formatPeso(collected.amountInCentavos))} on ${escapeHtml(formatPlacedAt(collected.at))}`]) : "",
+        !pickup && proof ? panel("Proof of delivery", [
+          ...(proof.deliveredAt ? [`${strong("Delivered:")} ${escapeHtml(formatPlacedAt(proof.deliveredAt))}`] : []),
+          ...(proof.photo ? [`<img src="${escapeHtml(proof.photo)}" alt="Proof of delivery photo" width="240" style="max-width:100%;border-radius:8px;" />`] : []),
+          ...(proof.link ? [`<a href="${escapeHtml(proof.link)}" style="color:${t.primary};">See the delivery details from ${escapeHtml(proof.courier)}</a>`] : []),
+        ]) : "",
         note(escapeHtml(window)),
       ].join("\n"),
       button: view(orderUrl),
     }),
-    text: [line, ...(collectedText ? ["", collectedText] : []), "", window, "", `View Order: ${orderUrl}`].join("\n"),
+    text: [line, ...(collectedText ? ["", collectedText] : []), ...(proofLines.length ? ["", ...proofLines] : []), "", window, "", `View Order: ${orderUrl}`].join("\n"),
   };
 }
 
@@ -92,7 +103,10 @@ export async function renderFulfilmentEmail(kind: FulfilmentEmailKind, order: Or
   if (kind === "preparing") return renderPreparingEmail(order, url);
   if (kind === "dispatched") return renderDispatchedEmail(order, url);
   if (kind === "ready-for-pickup") return renderReadyForPickupEmail(order, await loadPickupInstructions(), url);
-  return renderCompletedEmail(order, url);
+  if (order.fulfillmentMethod !== "delivery") return renderCompletedEmail(order, url);
+  const lalamove = await loadDeliveryProof(order.id).catch(() => null);
+  const manual = order.deliveryProofUrl ? { courier: order.courier?.name ?? "the courier", deliveredAt: null, link: order.deliveryProofUrl, photo: null } : null;
+  return renderCompletedEmail(order, url, lalamove ?? manual);
 }
 
 /** Sends one fulfilment email under its stable id and hands back Notification's accepted message id. */

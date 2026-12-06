@@ -202,7 +202,9 @@ describe("Booking Lalamove", () => {
     const lalamove = fakeLalamove();
     await bookLalamove(db, lalamove, order.id, staff);
     await db.update(orders).set({ status: "dispatched", courier: "Lalamove", courierTrackingUrl: null }).where(eq(orders.id, order.id));
-    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: true, delivered: false, released: false });
+    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: true, delivered: false, released: false, notices: [{ kind: "rider-assigned", occurrence: "LL1.d1" }] });
+    // The same rider again emails nothing new.
+    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ notices: [] });
     const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
     expect(row).toMatchObject({ riderName: "Juan Dela Cruz", riderPlate: "ABC 1234", riderPhone: "09181234567", courierTrackingUrl: "https://share.sandbox.lalamove.com/x" });
     expect(await applyLalamoveEvent(db, lalamove, "unknown")).toMatchObject({ kind: "ignored" });
@@ -276,7 +278,7 @@ describe("Booking Lalamove", () => {
   test("EXPIRED with no rider moves a dispatched Lalamove Order back to preparing", async () => {
     const { db, order } = await dispatchedWithLalamove();
     await db.update(orders).set({ riderName: "Juan", riderPlate: "ABC 1234", riderPhone: "09181234567" }).where(eq(orders.id, order.id));
-    expect(await applyLalamoveEvent(db, endedLalamove("EXPIRED"), "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: false, delivered: false, released: true });
+    expect(await applyLalamoveEvent(db, endedLalamove("EXPIRED"), "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: false, delivered: false, released: true, notices: [{ kind: "finding-rider", occurrence: "LL1" }] });
     const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
     expect(row).toMatchObject({ status: "preparing", courier: null, courierTrackingUrl: null, riderName: null, riderPlate: null, riderPhone: null });
     const [booking] = await db.select().from(orderLalamoveBookings);
@@ -325,6 +327,62 @@ describe("Booking Lalamove", () => {
     const waiting = await dispatchedWithLalamove();
     await waiting.db.insert(orderCancelRequests).values({ id: "00000000-0000-4000-8000-000000000001", orderId: waiting.order.id, reason: "Changed my mind", requestedById: "c1", requestedByName: "Maria Santos" } as never);
     expect(await applyLalamoveEvent(waiting.db, endedLalamove("EXPIRED"), "LL1")).toMatchObject({ released: false });
+  });
+
+  function failedDropOff(status = "PICKED_UP") {
+    const lalamove = fakeLalamove();
+    (lalamove.getOrder as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
+      orderId: "LL1", status, shareLink: "https://share.sandbox.lalamove.com/x", priceInCentavos: 10500, driverId: "d1",
+      stops: [
+        { lat: 14.6, lng: 121.1, address: "Store", pod: null },
+        { lat: 14.57, lng: 121.08, address: "1 Rizal St", pod: { status: "FAILED", image: null, deliveredAt: null, failedAt: new Date("2026-12-06T12:03:00Z") } },
+      ],
+    }));
+    return lalamove;
+  }
+
+  test("unable to deliver: a FAILED drop-off records one failed delivery from Lalamove, and the Order stays dispatched", async () => {
+    const { db, order } = await dispatchedWithLalamove();
+    await db.update(orderLalamoveBookings).set({ status: "PICKED_UP" });
+    const lalamove = failedDropOff();
+    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ failed: true, delivered: false, released: false, notices: [{ kind: "delivery-failed", occurrence: "LL1" }] });
+    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ failed: false });
+    const attempts = await db.select().from(failedDeliveries);
+    expect(attempts).toEqual([expect.objectContaining({
+      orderId: order.id, reason: "Recipient unreachable", nextStep: "await-customer", source: "lalamove", lalamoveBookingId: "LL1",
+      staffName: "Lalamove", createdAt: new Date("2026-12-06T12:03:00Z"), rebookedAt: null,
+    })]);
+    const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row.status).toBe("dispatched");
+    expect(await db.select().from(customerNotifications)).toEqual([expect.objectContaining({ type: "order.delivery-failed" })]);
+    expect((await db.select().from(stockOutbox)).filter((r) => r.key.endsWith(":unable-to-deliver"))).toHaveLength(1);
+    // A COMPLETED read later (the rider brought the goods back) never marks it delivered while the failure is open.
+    expect(await applyLalamoveEvent(db, completedLalamove(), "LL1")).toMatchObject({ delivered: false });
+  });
+
+  test("the pickup emails the Customer once, with the rider", async () => {
+    const { db } = await dispatchedWithLalamove();
+    const lalamove = fakeLalamove();
+    (lalamove.getOrder as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => ({ orderId: "LL1", status: "PICKED_UP", shareLink: "https://share.sandbox.lalamove.com/x", priceInCentavos: 10500, driverId: "d1" }));
+    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ notices: [{ kind: "picked-up", occurrence: "LL1" }] });
+    expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ notices: [] });
+  });
+
+  test("unable to deliver: CANCELED after PICKED_UP is a failed delivery too", async () => {
+    const { db } = await dispatchedWithLalamove();
+    await db.update(orderLalamoveBookings).set({ status: "PICKED_UP" });
+    expect(await applyLalamoveEvent(db, endedLalamove("CANCELED"), "LL1")).toMatchObject({ failed: true, released: false });
+    expect(await db.select().from(failedDeliveries)).toHaveLength(1);
+  });
+
+  test("unable to deliver: nothing is recorded on an older booking, or over a failed delivery Staff already recorded", async () => {
+    const older = await dispatchedWithLalamove();
+    await older.db.insert(orderLalamoveBookings).values({ id: "LL2", orderId: older.order.id, status: "ON_GOING", priceInCentavos: 10500, bookedById: "s1", bookedByName: "Ana", createdAt: new Date(Date.now() + 60_000) });
+    expect(await applyLalamoveEvent(older.db, failedDropOff(), "LL1")).toMatchObject({ failed: false });
+    const staffFirst = await dispatchedWithLalamove();
+    await staffFirst.db.insert(failedDeliveries).values({ id: "f1", orderId: staffFirst.order.id, reason: "Customer not home", nextStep: "rebook", customerMessage: "We will try again.", staffId: "s1", staffName: "Ana" });
+    expect(await applyLalamoveEvent(staffFirst.db, failedDropOff(), "LL1")).toMatchObject({ failed: false });
+    expect(await staffFirst.db.select().from(failedDeliveries)).toHaveLength(1);
   });
 
   test("details: live from Lalamove, the saved booking when Lalamove is down, null when never booked", async () => {

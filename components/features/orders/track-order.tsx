@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPlacedAt } from "@/lib/orders/order-view";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, ExternalLink, Phone } from "lucide-react";
@@ -157,11 +158,19 @@ export function TrackOrder({ delivery }: { delivery: CustomerDelivery }) {
             {delivery.address ? <p className="mt-3 text-sm text-muted">Deliver to: {delivery.address}</p> : null}
           </section>
 
-          {delivery.proofOfDeliveryUrl ? (
+          {delivered && (delivery.proofOfDeliveryUrl || delivery.deliveredAt) ? (
             <section aria-label="Proof of delivery" className="border border-line bg-white p-4">
               <p className="text-xs uppercase tracking-wide text-muted">Proof of delivery</p>
-              {/* eslint-disable-next-line @next/next/no-img-element -- the courier's own photo address */}
-              <img alt={`Proof of delivery for Order #${delivery.id}`} className="mt-2 max-h-64 w-full border border-line object-contain" src={delivery.proofOfDeliveryUrl} referrerPolicy="no-referrer" />
+              {delivery.deliveredAt ? <p className="mt-2 text-sm text-ink">Delivered {formatPlacedAt(delivery.deliveredAt)}</p> : null}
+              {delivery.proofOfDeliveryUrl ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- the courier's own photo address */}
+                  <img alt={`Proof of delivery for Order #${delivery.id}`} className="mt-2 max-h-64 w-full border border-line object-contain" src={delivery.proofOfDeliveryUrl} referrerPolicy="no-referrer" />
+                </>
+              ) : null}
+              <a className="mt-2 inline-block text-sm text-primary underline underline-offset-4" href={delivery.trackingUrl} rel="noreferrer" target="_blank">
+                See the delivery details from {delivery.courier}
+              </a>
             </section>
           ) : null}
         </aside>

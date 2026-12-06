@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { courierBooking } from "../validators/courier";
+import { courierBooking, deliveryProofLink } from "../validators/courier";
 import { fileIdField } from "../validators/file-id";
 import { staffAttribution } from "../validators/staff";
 import { orderStatuses } from "./orders";
@@ -28,7 +28,9 @@ const statusUpdate = z.discriminatedUnion("status", [
   }).strict(),
   z.object({
     status: z.literal("delivered"),
-    deliveryPhotoFileId: fileIdField,
+    /** The courier's page for this delivery (owner's decision, 2026-12-06). Older CREOMS builds send a photo instead. */
+    deliveryProofUrl: deliveryProofLink.optional(),
+    deliveryPhotoFileId: fileIdField.optional(),
     deliveryFeeInCentavos: z.number().int().nonnegative().optional(),
     /** The cash Staff collected on a Cash on Delivery Order, saved with the move (epic-crms#601). */
     codCollection: z.object({ amountInCentavos: z.number().int().nonnegative(), ...staffAttribution.shape }).strict().optional(),
@@ -68,9 +70,13 @@ export function parseInternalOrderStatusUpdate(payload: unknown) {
     totalInCentavos: update.totalInCentavos,
     ...(update.paymentAccountId === undefined ? {} : { paymentAccountId: update.paymentAccountId }),
   };
+  if (update.status === "delivered" && (update.deliveryProofUrl === undefined) === (update.deliveryPhotoFileId === undefined)) {
+    throw new z.ZodError([{ code: "custom", path: ["deliveryProofUrl"], message: "Give the courier's delivery link to mark this Order delivered.", input: payload }]);
+  }
   if (update.status === "delivered") return {
     status: update.status,
-    deliveryPhotoFileId: update.deliveryPhotoFileId,
+    ...(update.deliveryProofUrl === undefined ? {} : { deliveryProofUrl: update.deliveryProofUrl }),
+    ...(update.deliveryPhotoFileId === undefined ? {} : { deliveryPhotoFileId: update.deliveryPhotoFileId }),
     ...(update.deliveryFeeInCentavos === undefined ? {} : { deliveryFeeInCentavos: update.deliveryFeeInCentavos }),
     ...(update.codCollection === undefined ? {} : { codCollection: update.codCollection }),
   };

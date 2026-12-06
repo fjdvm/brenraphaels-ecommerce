@@ -11,6 +11,7 @@ vi.mock("../lib/email/brevo-transport", () => ({
   requiredEnvironment: () => "https://shop.example.test",
 }));
 vi.mock("../lib/email/layout", async (importOriginal) => ({ ...(await importOriginal<typeof import("../lib/email/layout")>()), logoAttachment: async () => ({ filename: "logo.jpeg", content: Buffer.from(""), cid: "x" }) }));
+vi.mock("../lib/orders/delivery-proof", () => ({ loadDeliveryProof: async () => null }));
 vi.mock("../lib/pickup/instructions", async (importOriginal) => ({ ...(await importOriginal<typeof import("../lib/pickup/instructions")>()), loadPickupInstructions: loadPickup }));
 
 const order = (extra: Partial<Order> = {}) => ({ id: 8, fulfillmentMethod: "delivery", paymentMethod: "gcash", subtotalInCentavos: 100000, courier: null, ...extra }) as unknown as Order;
@@ -60,6 +61,14 @@ describe("Delivered or Picked up", () => {
   test("a prepaid Order, or COD with nothing recorded, says nothing about collected payment", () => {
     expect(renderCompletedEmail(order({ codCollected: null }), url).text).not.toContain("Payment collected");
     expect(renderCompletedEmail(order({ paymentMethod: "cash-on-delivery", codCollected: null }), url).text).not.toContain("Payment collected");
+  });
+  test("a Lalamove delivery carries Lalamove's proof: when, the photo and the link", () => {
+    const proof = { courier: "Lalamove", deliveredAt: new Date("2026-12-06T12:01:00Z"), link: "https://share.sandbox.lalamove.com/x", photo: "https://pod.lalamove.com/1.jpg" };
+    const { text, html } = renderCompletedEmail(order(), url, proof);
+    expect(text).toContain("Delivery details from Lalamove: https://share.sandbox.lalamove.com/x");
+    expect(html).toContain("Proof of delivery");
+    expect(html).toContain("https://pod.lalamove.com/1.jpg");
+    expect(renderCompletedEmail(order({ fulfillmentMethod: "pickup" }), url, proof).html).not.toContain("Proof of delivery");
   });
   test("a Pickup Order says picked up", () => {
     expect(renderCompletedEmail(order({ fulfillmentMethod: "pickup" }), url).subject).toBe("Order #8 picked up");
