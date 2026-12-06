@@ -1,4 +1,4 @@
-import { CUSTOMER_CANCELLABLE } from "./customer-cancellable";
+import { customerCancelMode } from "./customer-cancellable";
 import { CANCEL_REQUEST_FROZEN, CancelRequestError } from "./cancel-requests";
 import { after } from "next/server";
 import { createStockReservations } from "./stock-reservations";
@@ -179,6 +179,10 @@ export type AdvanceOrderInput = {
   cancelRequestId?: string;
 };
 
+export type CustomerCancelOutcome =
+  | { outcome: "cancelled"; order: Order }
+  | { outcome: "requested"; requestId: string; replayed: boolean };
+
 export type OrderStore = {
   place(
     customerId: string,
@@ -191,11 +195,14 @@ export type OrderStore = {
   ): Promise<Order>;
   /** Staff add or fix the booking while the Delivery Order is dispatched. The whole booking is replaced; the Customer is not emailed again. */
   updateCourier(orderId: number, courier: CourierBooking): Promise<Order>;
-  /** A Customer asks to cancel; nothing changes on the Order until Staff approve. */
-  requestCancel(customerId: string, orderId: number, reason: string): Promise<{ requestId: string; replayed: boolean }>;
+  /**
+   * The Customer's Cancel, by phase: To pay cancels the Order at once; To ship opens a request a Manager decides
+   * (nothing changes on the Order until then); To receive onward is refused.
+   */
+  cancelByCustomer(customerId: string, orderId: number, reason: string): Promise<CustomerCancelOutcome>;
   /** The Customer takes back a waiting request. */
   withdrawCancel(customerId: string, orderId: number): Promise<void>;
-  /** Staff decline a waiting request with a reason; the Order is untouched. */
+  /** A Manager declines a waiting request with a reason; the Order is untouched. */
   declineCancel(orderId: number, requestId: string, reason: string, staff: { staffId: string; staffName: string }): Promise<{ replayed: boolean }>;
   /** Confirms with the final amounts; repeating the same call changes nothing and reports `replayed`. */
   confirm(orderId: number, confirmation: OrderConfirmation): Promise<{ order: Order; replayed: boolean }>;
@@ -726,30 +733,57 @@ export function createOrderStore<
     return toOrder(changed, await linesForOrder(orderId));
   }
 
-  /** A Customer asks to cancel, with a reason, until the Order is paid or being prepared. A person decides; the Order is not changed. */
-  async function requestCancel(customerId: string, orderId: number, reason: string): Promise<{ requestId: string; replayed: boolean }> {
+  /** The Customer's Cancel. The phase is judged on the locked row, so a payment that lands first turns it into a request. */
+  async function cancelByCustomer(customerId: string, orderId: number, reason: string): Promise<CustomerCancelOutcome> {
     const text = reason.trim();
     if (!text) throw new Error("Tell us why you are cancelling.");
-    return db.transaction(async tx => {
-      const [order] = await tx.select({ id: orders.id, status: orders.status, packingStartedAt: orders.packingStartedAt, packedAt: orders.packedAt, customerName: customers.fullName }).from(orders)
+    let releaseId: string | undefined;
+    let cancelledRow: typeof orders.$inferSelect | undefined;
+    const outcome = await db.transaction(async (tx): Promise<{ outcome: "cancelled" } | Extract<CustomerCancelOutcome, { outcome: "requested" }>> => {
+      const [order] = await tx.select({ id: orders.id, status: orders.status, paymentMethod: orders.paymentMethod, customerName: customers.fullName }).from(orders)
         .innerJoin(customers, eq(customers.id, orders.customerId))
         .where(and(eq(orders.id, orderId), eq(orders.customerId, customerId))).for("update", { of: orders });
       if (!order) throw new Error("Order was not found.");
-      // A paid Order has money in it, so it goes to Staff as a refund; after dispatch it is a Manager's decision.
-      if (!CUSTOMER_CANCELLABLE.includes(order.status) || (order.packingStartedAt !== null && order.packedAt === null)) throw new OrderTransitionError("cancelled", order.status as OrderStatus);
+      const mode = customerCancelMode({ status: order.status as OrderStatus, paymentMethod: order.paymentMethod as PaymentMethod });
+      if (!mode) throw new OrderTransitionError("cancelled", order.status as OrderStatus);
+      const [cancellation] = await tx.select({ id: orderCancellations.id }).from(orderCancellations).where(eq(orderCancellations.orderId, orderId));
+      if (cancellation) throw new OrderTransitionError("cancelled", order.status as OrderStatus);
+      const actor = customerActor({ id: customerId, fullName: order.customerName });
+
+      if (mode === "instant") {
+        // To pay: no money has moved, so nobody needs to approve. A waiting request from before this rule closes with it.
+        const [updated] = await tx.update(orders).set({ status: "cancelled", cancelReason: text })
+          .where(and(eq(orders.id, orderId), eq(orders.status, order.status))).returning();
+        if (!updated) throw new OrderStatusUpdateError("Order status changed before it could be cancelled. Refresh before retrying.");
+        await tx.update(orderCancelRequests).set({ status: "approved", decidedById: customerId, decidedByName: order.customerName, decidedAt: new Date() })
+          .where(and(eq(orderCancelRequests.orderId, orderId), eq(orderCancelRequests.status, "waiting")));
+        releaseId = await createStockReservations(tx, stock).releaseItems(orderId, undefined, actor);
+        await queueAudit(tx as never, { action: "order.cancelled", outcome: "success", actor, target: orderTarget(orderId),
+          description: `${order.customerName} cancelled Order #${orderId} before paying: ${text}`, idempotency_key: `order.cancelled:${orderId}:customer` });
+        await tx.insert(customerNotifications).values({ idempotencyKey: `order.cancelled:${orderId}`, orderId, customerId, type: "order.cancelled",
+          title: `Order #${orderId} was cancelled`, body: "You cancelled this Order before paying. Nothing was charged.",
+          link: `/profile/orders?order=${orderId}` }).onConflictDoNothing();
+        cancelledRow = updated;
+        return { outcome: "cancelled" };
+      }
+
+      // To ship: money or packing may be involved, so a Manager decides. The Order is frozen until then.
       const [open] = await tx.select({ id: orderCancelRequests.id }).from(orderCancelRequests)
         .where(and(eq(orderCancelRequests.orderId, orderId), eq(orderCancelRequests.status, "waiting")));
-      if (open) return { requestId: open.id, replayed: true };
+      if (open) return { outcome: "requested", requestId: open.id, replayed: true };
       const requestId = crypto.randomUUID();
       await tx.insert(orderCancelRequests).values({ id: requestId, orderId, reason: text, requestedById: customerId, requestedByName: order.customerName });
-      await queueAudit(tx as never, { action: "order.cancel_requested", outcome: "success",
-        actor: customerActor({ id: customerId, fullName: order.customerName }), target: orderTarget(orderId),
+      await queueAudit(tx as never, { action: "order.cancel_requested", outcome: "success", actor, target: orderTarget(orderId),
         description: `${order.customerName} asked to cancel Order #${orderId}.`, idempotency_key: `cancel-request:${requestId}:requested` });
       await tx.insert(customerNotifications).values({ idempotencyKey: `order.cancel-requested:${requestId}`, orderId, customerId, type: "order.cancel-requested",
-        title: `Cancellation requested for Order #${orderId}`, body: "We received your request. A team member will review it and email you the decision. Your Order stays as it is until then.",
+        title: `Cancellation requested for Order #${orderId}`, body: "We received your request. A manager will review it and email you the decision. Your Order stays as it is until then.",
         link: `/profile/orders?order=${orderId}` }).onConflictDoNothing();
-      return { requestId, replayed: false };
+      return { outcome: "requested", requestId, replayed: false };
     });
+    deferRelease(releaseId);
+    if (outcome.outcome === "cancelled" && cancelledRow) return { outcome: "cancelled", order: await toOrder(cancelledRow, await linesForOrder(orderId)) };
+    if (outcome.outcome === "cancelled") throw new OrderStatusUpdateError("Order could not be cancelled. Refresh before retrying.");
+    return outcome;
   }
 
   async function withdrawCancel(customerId: string, orderId: number): Promise<void> {
@@ -960,5 +994,5 @@ export function createOrderStore<
     }
   }
 
-  return { place, listForCustomer, advance, updateCourier, confirm, requestCancel, withdrawCancel, declineCancel, cancelItems, customerEmailForOrder, getById, customerIdForOrder };
+  return { place, listForCustomer, advance, updateCourier, confirm, cancelByCustomer, withdrawCancel, declineCancel, cancelItems, customerEmailForOrder, getById, customerIdForOrder };
 }

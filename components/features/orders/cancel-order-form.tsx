@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { cancelOrder, withdrawCancelRequest, type OrderCancellationState } from "@/app/(site)/(protected)/profile/orders/actions";
 import { Button } from "@/components/ui/button";
 import type { CancelRequestView } from "@/lib/orders/cancel-requests";
+import type { CustomerCancelMode } from "@/lib/orders/customer-cancellable";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
@@ -12,10 +13,11 @@ const initialState: OrderCancellationState = {};
 export const CANCEL_REASONS = ["I entered the wrong address", "I ordered by mistake", "I want to change my order", "Other reason"] as const;
 
 /**
- * The Order card's footer: "Cancel order" opens a dialog asking why and sends a request. A person at the shop approves it, so the
- * Order stays as it is until then; the Customer can withdraw a waiting request. `defaultOpen` lets a "Cancel order" link open the dialog.
+ * The Order card's footer, by phase (owner's decision, 2026-12-06). To pay (`instant`): "Cancel order" asks why and cancels at once,
+ * since nothing was paid. To ship (`request`): it sends a request a Manager decides, so the Order stays as it is until then, and the
+ * Customer can withdraw it. Neither is optimistic: cancelling releases stock and emails. `defaultOpen` lets a link open the dialog.
  */
-export function CancelOrderForm({ orderId, defaultOpen = false, request = null }: { orderId: number; defaultOpen?: boolean; request?: CancelRequestView | null }) {
+export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = null }: { orderId: number; mode: CustomerCancelMode | null; defaultOpen?: boolean; request?: CancelRequestView | null }) {
   const [state, action, pending] = useActionState(cancelOrder, initialState);
   useReportLoading(pending);
   const [open, setOpen] = useState(defaultOpen);
@@ -27,20 +29,28 @@ export function CancelOrderForm({ orderId, defaultOpen = false, request = null }
   const [withdrawn, setWithdrawn] = useState(false);
   const waiting = !withdrawn && (state.requested === true || request?.status === "waiting");
   const declined = !state.requested && request?.status === "declined" ? request : null;
+  const instant = mode === "instant";
   const withdraw = () => startWithdraw(async () => {
     setWithdrawMessage(null);
     const result = await withdrawCancelRequest(orderId);
     if (result.ok) setWithdrawn(true); else setWithdrawMessage(result.message);
   });
 
+  if (state.cancelled) return <p className="text-sm font-medium text-primary" role="status">Order cancelled. Nothing was charged, and we emailed you a confirmation.</p>;
+  if (!waiting && mode === null) return null;
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <p className="mr-auto text-xs tracking-[0.35px] text-muted">{waiting ? "Your cancellation request is waiting for the shop to review it. Your order stays as it is until then." : "You can ask to cancel this order until the shop starts preparing it. The shop reviews every request."}</p>
+        <p className="mr-auto text-xs tracking-[0.35px] text-muted">{waiting
+          ? "Your cancellation request is waiting for a manager to review it. Your order stays as it is until then."
+          : instant
+            ? "You haven't paid yet, so you can cancel this order straight away."
+            : "Your order is being prepared. You can ask to cancel it until it ships; a manager reviews every request."}</p>
         {waiting ? (
           <Button aria-busy={withdrawing} disabled={withdrawing} onClick={withdraw} size="pill-sm" type="button" variant="pill-outline">{withdrawing ? "Withdrawing…" : "Withdraw request"}</Button>
         ) : (
-          <Button onClick={() => { setWithdrawn(false); setOpen(true); }} size="pill-sm" type="button" variant="pill-outline">Cancel order</Button>
+          <Button onClick={() => { setWithdrawn(false); setOpen(true); }} size="pill-sm" type="button" variant="pill-outline">{instant ? "Cancel order" : "Request cancellation"}</Button>
         )}
       </div>
       <Dialog onOpenChange={(next) => !pending && setOpen(next)} open={open && !waiting}>
@@ -48,8 +58,10 @@ export function CancelOrderForm({ orderId, defaultOpen = false, request = null }
           <form action={action}>
             <input name="orderId" type="hidden" value={orderId} />
             <input name="reason" type="hidden" value={reason} />
-            <DialogTitle className="font-serif text-3xl leading-tight text-primary">Ask to cancel order #{orderId}?</DialogTitle>
-            <DialogDescription className="mt-3 leading-7 text-on-surface-variant">Tell us why you need to cancel. The shop will review your request and email you its decision. Your order is not cancelled until then.</DialogDescription>
+            <DialogTitle className="font-serif text-3xl leading-tight text-primary">{instant ? `Cancel order #${orderId}?` : `Ask to cancel order #${orderId}?`}</DialogTitle>
+            <DialogDescription className="mt-3 leading-7 text-on-surface-variant">{instant
+              ? "Tell us why you need to cancel. Your order is cancelled straight away and its items go back on sale. Nothing is charged."
+              : "Tell us why you need to cancel. A manager will review your request and email you the decision. If you already paid, the refund goes back through Xendit once it is approved. Your order is not cancelled until then."}</DialogDescription>
             <fieldset className="mt-5 flex flex-col gap-2">
               <legend className="mb-2 text-sm font-medium text-ink">Why do you want to cancel?</legend>
               {CANCEL_REASONS.map((value) => (
@@ -65,12 +77,12 @@ export function CancelOrderForm({ orderId, defaultOpen = false, request = null }
             {state.message ? <p className="mt-3 text-sm text-red-700" role="alert">{state.message}</p> : null}
             <div className="mt-6 flex flex-col-reverse justify-end gap-3 sm:flex-row">
               <Button disabled={pending} onClick={() => setOpen(false)} size="lg" type="button" variant="outline">Keep my order</Button>
-              <Button aria-busy={pending} disabled={pending || !reason} size="lg" type="submit">{pending ? "Sending…" : "Send request"}</Button>
+              <Button aria-busy={pending} disabled={pending || !reason} size="lg" type="submit">{pending ? (instant ? "Cancelling…" : "Sending…") : (instant ? "Cancel order" : "Send request")}</Button>
             </div>
           </form>
         </DialogContent>
       </Dialog>
-      {waiting ? <p className="text-sm font-medium text-primary" role="status">Cancellation requested. We will email you the decision.</p> : null}
+      {waiting ? <p className="text-sm font-medium text-primary" role="status">Cancellation requested. A manager will review it and we will email you the decision.</p> : null}
       {declined && !waiting ? <p className="text-sm text-body" role="status">Your last request was declined{declined.decidedByName ? ` by ${declined.decidedByName}` : ""}: {declined.declineReason}. Your order carries on.</p> : null}
       {withdrawMessage ? <p className="text-sm text-red-700" role="alert">{withdrawMessage}</p> : null}
     </div>

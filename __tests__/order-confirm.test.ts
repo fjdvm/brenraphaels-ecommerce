@@ -81,11 +81,11 @@ describe("confirming an Order", () => {
     await expect(cancelThroughRequest(store, "customer-1", second, "Changed my mind")).resolves.toMatchObject({ status: "cancelled" });
   });
 
-  test("a Customer cannot cancel once the shop is preparing it; Staff reject with a reason", async () => {
+  test("once the shop is preparing it, a Customer's Cancel waits for a Manager; Staff reject with a reason", async () => {
     const { store, id } = await placeDelivery();
     await store.confirm(id, amounts);
     await store.advance(id, { status: "preparing", staffId: "ana", staffName: "Ana" });
-    await expect(cancelThroughRequest(store, "customer-1", id, "Changed my mind")).rejects.toThrow(/not a legal transition/);
+    await expect(store.cancelByCustomer("customer-1", id, "Changed my mind")).resolves.toMatchObject({ outcome: "requested" });
     const { id: placed } = await placeDelivery();
     await expect(store.advance(placed, { status: "cancelled", cancelReason: "Out of stock" })).resolves.toMatchObject({ status: "cancelled", cancelReason: "Out of stock" });
   });

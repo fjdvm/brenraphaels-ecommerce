@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { isTestMode, xenditConfig } from "@/lib/payments/xendit";
+import { createXenditClient, isTestMode, xenditConfig } from "@/lib/payments/xendit";
+import { reconcilePendingPayments } from "@/lib/orders/settle-invoice";
+import { orderPhaseOf } from "@/lib/orders/order-view";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -35,7 +37,15 @@ async function OrdersPageContent({ searchParams }: { searchParams: PageProps<"/p
   const { order: orderParam, action: actionParam } = await searchParams;
   const focusOrderId = typeof orderParam === "string" && /^\d+$/.test(orderParam) ? Number(orderParam) : undefined;
   const customer = await requireCustomer();
-  const orders = await createOrderStore(getDatabase()).listForCustomer(customer.userId);
+  const store = createOrderStore(getDatabase());
+  let orders = await store.listForCustomer(customer.userId);
+  // Opening My orders checks any Order still in To pay with Xendit, in case its webhook was late (never on a timer).
+  const config = xenditConfig();
+  const toPay = orders.filter((order) => orderPhaseOf(order) === "to-pay").map((order) => order.id);
+  if (config && toPay.length > 0) {
+    const paid = await reconcilePendingPayments(getDatabase(), createXenditClient(config), { orderIds: toPay, customerId: customer.userId });
+    if (paid.length > 0) orders = await store.listForCustomer(customer.userId);
+  }
   const feedbackStore = createOrderFeedbackStore(getDatabase());
   const withReturnInProgress = await createOrderReceiptStore(getDatabase()).orderIdsWithReturnInProgress(customer.userId);
   const returnOffers = await createReturnOfferStore(getDatabase()).forCustomer(customer.userId, orders);

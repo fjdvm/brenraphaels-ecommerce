@@ -1,33 +1,22 @@
 import { and, eq } from "drizzle-orm";
 import { orders, orderCancellations } from "@/lib/db/schema";
-import { after } from "next/server";
-import { ZodError } from "zod";
 import { currentVisitor } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
-import { createOrderCancellations, CancellationError } from "@/lib/orders/cancellations";
-import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
-import { createStockReservations } from "@/lib/orders/stock-reservations";
 import { isSameOrigin } from "@/lib/security/same-origin";
 
+const DISPATCHED_NOT_CANCELLABLE = "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a Return.";
+
+/**
+ * A Customer can no longer cancel an Order once it is in To receive (owner's decision, 2026-12-06): it is already on its
+ * way, so a problem after it arrives is a Return. A Manager's own cancellation after dispatch stays in CREOMS.
+ */
 export async function POST(request: Request, context: RouteContext<"/api/orders/[id]/cancellation">) {
   const visitor = await currentVisitor();
   if (visitor.state !== "customer") return Response.json({ error: "Sign in as a Customer to continue." }, { status: 401 });
   if (!isSameOrigin(request)) return Response.json({ error: "Request origin is not allowed." }, { status: 403 });
   const id = Number((await context.params).id);
   if (!Number.isSafeInteger(id) || id < 1) return Response.json({ error: "Invalid Order number." }, { status: 400 });
-  try {
-    const result = await createOrderCancellations(getDatabase()).request(id, await request.json(), {
-      type: "customer", id: visitor.customer.userId, name: visitor.customer.fullName,
-    });
-    scheduleStaffSignal("Return");
-    after(() => createStockReservations(getDatabase()).sendPending());
-    return Response.json(result, { status: 202 });
-  } catch (e) {
-    if (e instanceof ZodError) return Response.json({ error: e.issues[0].message }, { status: 400 });
-    if (e instanceof SyntaxError) return Response.json({ error: "Invalid JSON." }, { status: 400 });
-    if (e instanceof CancellationError) return Response.json({ error: e.message }, { status: 409 });
-    return Response.json({ error: "Cancellation request could not be confirmed. Refresh before retrying." }, { status: 503 });
-  }
+  return Response.json({ error: DISPATCHED_NOT_CANCELLABLE }, { status: 409 });
 }
 
 export async function GET(_request: Request, context: RouteContext<"/api/orders/[id]/cancellation">) {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { customers, products, sizes } from "../lib/db/schema";
 import { listCustomerCancelRequests } from "../lib/orders/cancel-requests";
-import { createOrderStore } from "../lib/orders/orders";
+import { createOrderStore, type OrderStore } from "../lib/orders/orders";
 import { createStockReservations } from "../lib/orders/stock-reservations";
 import { createTestDatabase } from "./helpers/test-database";
 
@@ -36,50 +36,90 @@ async function order(status = "placed", method = "cash-on-delivery") {
 const statusOf = async (id: number) => (await client.query<{ status: string }>("select status from orders where id=$1", [id])).rows[0].status;
 const requestStatus = async (id: string) => (await client.query<{ status: string }>("select status from order_cancel_requests where id=$1", [id])).rows[0].status;
 
-describe("a Customer's cancellation request", () => {
-  test("is only a request: the Order stays as it is until a person approves", async () => {
+/** The Customer's Cancel on a To ship Order: a request that waits for a Manager. */
+async function request(store: OrderStore, customerId: string, orderId: number, reason: string) {
+  const outcome = await store.cancelByCustomer(customerId, orderId, reason);
+  if (outcome.outcome !== "requested") throw new Error(`Expected a request, got ${outcome.outcome}`);
+  return { requestId: outcome.requestId, replayed: outcome.replayed };
+}
+
+describe("a Customer's Cancel in To pay", () => {
+  test.each([
+    ["placed", "cash-on-delivery"],
+    ["placed", "gcash"],
+    ["confirmed", "gcash"],
+    ["awaiting payment", "maya"],
+  ])("cancels a %s %s Order at once, with the Customer's reason, and tells them", async (status, method) => {
+    const store = createOrderStore(drizzle(client)), id = await order(status, method);
+    const outcome = await store.cancelByCustomer("customer-1", id, "  I ordered by mistake ");
+    expect(outcome).toMatchObject({ outcome: "cancelled", order: { id, status: "cancelled", cancelReason: "I ordered by mistake" } });
+    expect(await statusOf(id)).toBe("cancelled");
+    expect((await client.query("select 1 from order_cancel_requests where order_id=$1", [id])).rowCount).toBe(0);
+    const note = await client.query<{ type: string }>("select type from customer_notifications where order_id=$1", [id]);
+    expect(note.rows.map((row) => row.type)).toEqual(["order.cancelled"]);
+    const audit = await client.query<{ payload: { action: string; actor: { type: string } } }>("select payload from stock_outbox where kind='audit'");
+    expect(audit.rows.map((row) => row.payload)).toContainEqual(expect.objectContaining({ action: "order.cancelled", actor: expect.objectContaining({ type: "customer" }) }));
+  });
+
+  test("closes a request left waiting from before the rule", async () => {
+    const store = createOrderStore(drizzle(client)), id = await order("placed");
+    await client.query("insert into order_cancel_requests (id, order_id, reason, requested_by_id, requested_by_name) values ('11111111-1111-4111-8111-111111111111', $1, 'Old ask', 'customer-1', 'Jane Doe')", [id]);
+    await store.cancelByCustomer("customer-1", id, "Changed my mind");
+    expect(await requestStatus("11111111-1111-4111-8111-111111111111")).toBe("approved");
+  });
+
+  test("a payment that landed first turns the Cancel into a request for a Manager", async () => {
+    const store = createOrderStore(drizzle(client)), id = await order("confirmed", "gcash");
+    await client.query("update orders set status='paid', paid_at=now() where id=$1", [id]);
+    const outcome = await store.cancelByCustomer("customer-1", id, "Changed my mind");
+    expect(outcome).toMatchObject({ outcome: "requested", replayed: false });
+    expect(await statusOf(id)).toBe("paid");
+  });
+});
+
+describe("a Customer's cancellation request in To ship", () => {
+  test("is only a request: the Order stays as it is until a Manager approves", async () => {
     const store = createOrderStore(drizzle(client)), id = await order("confirmed");
-    const { requestId, replayed } = await store.requestCancel("customer-1", id, "Wrong address");
+    const { requestId, replayed } = await request(store, "customer-1", id, "Wrong address");
     expect(replayed).toBe(false);
     expect(await statusOf(id)).toBe("confirmed");
     expect(await requestStatus(requestId)).toBe("waiting");
   });
 
-  test("needs a reason, and only works on the Customer's own Order before payment", async () => {
-    const store = createOrderStore(drizzle(client)), id = await order("placed");
-    await expect(store.requestCancel("customer-1", id, "  ")).rejects.toThrow(/why you are cancelling/);
-    await expect(store.requestCancel("customer-2", id, "Mine now")).rejects.toThrow("Order was not found.");
-    const paid = await order("paid", "gcash");
-    await expect(store.requestCancel("customer-1", paid, "Changed my mind")).rejects.toThrow(/not a legal transition/);
-    const dispatched = await order("dispatched");
-    await expect(store.requestCancel("customer-1", dispatched, "Changed my mind")).rejects.toThrow(/not a legal transition/);
+  test("needs a reason, works only on the Customer's own Order, covers paid and packed Orders, and never To receive", async () => {
+    const store = createOrderStore(drizzle(client)), id = await order("paid", "gcash");
+    await expect(request(store, "customer-1", id, "  ")).rejects.toThrow(/why you are cancelling/);
+    await expect(request(store, "customer-2", id, "Mine now")).rejects.toThrow("Order was not found.");
+    await expect(request(store, "customer-1", id, "Changed my mind")).resolves.toMatchObject({ replayed: false });
+    await expect(request(store, "customer-1", await order("preparing", "gcash"), "Changed my mind")).resolves.toMatchObject({ replayed: false });
+    for (const status of ["dispatched", "ready for pickup", "delivered", "collected", "received", "cancelled"]) {
+      await expect(store.cancelByCustomer("customer-1", await order(status), "Changed my mind")).rejects.toThrow(/not a legal transition/);
+    }
   });
 
   test("a second ask while one is waiting returns the same request", async () => {
-    const store = createOrderStore(drizzle(client)), id = await order("awaiting payment", "gcash");
-    const first = await store.requestCancel("customer-1", id, "Changed my mind");
-    const again = await store.requestCancel("customer-1", id, "Changed my mind");
+    const store = createOrderStore(drizzle(client)), id = await order("paid", "gcash");
+    const first = await request(store, "customer-1", id, "Changed my mind");
+    const again = await request(store, "customer-1", id, "Changed my mind");
     expect(again).toEqual({ requestId: first.requestId, replayed: true });
   });
 
-  test("freezes the Order: Staff cannot confirm, pack or mark it paid, and the Customer cannot send a proof", async () => {
+  test("freezes the Order until a Manager decides: Staff cannot pack, ship or cancel it another way", async () => {
     const store = createOrderStore(drizzle(client));
-    const placed = await order("placed");
-    await store.requestCancel("customer-1", placed, "Changed my mind");
-    await expect(store.advance(placed, { status: "confirmed" })).rejects.toThrow(/cancellation request is waiting/);
-    await expect(store.advance(placed, { status: "cancelled", cancelReason: "Out of stock" })).rejects.toThrow(/cancellation request is waiting/);
     const cod = await order("confirmed");
-    await store.requestCancel("customer-1", cod, "Changed my mind");
+    await request(store, "customer-1", cod, "Changed my mind");
     await expect(store.advance(cod, { status: "preparing", ...staff })).rejects.toThrow(/cancellation request is waiting/);
-    const online = await order("awaiting payment", "gcash");
-    await store.requestCancel("customer-1", online, "Changed my mind");
-    await expect(store.advance(online, { status: "paid", ...staff })).rejects.toThrow(/cancellation request is waiting/);
-    expect(await statusOf(placed)).toBe("placed");
+    await expect(store.advance(cod, { status: "cancelled", cancelReason: "Out of stock" })).rejects.toThrow(/cancellation request is waiting/);
+    const packed = await order("preparing", "gcash");
+    await request(store, "customer-1", packed, "Changed my mind");
+    await expect(store.advance(packed, { status: "ready for pickup" })).rejects.toThrow(/cancellation request is waiting/);
+    expect(await statusOf(cod)).toBe("confirmed");
+    expect(await statusOf(packed)).toBe("preparing");
   });
 
   test("approving cancels the Order with the Customer's reason and closes the request, once", async () => {
     const store = createOrderStore(drizzle(client)), id = await order("confirmed");
-    const { requestId } = await store.requestCancel("customer-1", id, "Wrong address");
+    const { requestId } = await request(store, "customer-1", id, "Wrong address");
     const cancelled = await store.advance(id, { status: "cancelled", cancelReason: "Wrong address", cancelRequestId: requestId, ...staff });
     expect(cancelled).toMatchObject({ status: "cancelled", cancelReason: "Wrong address" });
     expect(await requestStatus(requestId)).toBe("approved");
@@ -90,7 +130,7 @@ describe("a Customer's cancellation request", () => {
 
   test("declining needs a reason, keeps the Order, unfreezes it, and lets the Customer ask again", async () => {
     const store = createOrderStore(drizzle(client)), id = await order("confirmed");
-    const { requestId } = await store.requestCancel("customer-1", id, "Changed my mind");
+    const { requestId } = await request(store, "customer-1", id, "Changed my mind");
     await expect(store.declineCancel(id, requestId, "  ", staff)).rejects.toThrow(/reason/);
     await expect(store.declineCancel(id, requestId, "Already packed", staff)).resolves.toEqual({ replayed: false });
     await expect(store.declineCancel(id, requestId, "Already packed", staff)).resolves.toEqual({ replayed: true });
@@ -99,16 +139,16 @@ describe("a Customer's cancellation request", () => {
     const note = await client.query("select 1 from customer_notifications where order_id=$1 and type='order.cancel-declined'", [id]);
     expect(note.rowCount).toBe(1);
     const other = await order("confirmed");
-    const first = await store.requestCancel("customer-1", other, "Changed my mind");
+    const first = await request(store, "customer-1", other, "Changed my mind");
     await store.declineCancel(other, first.requestId, "No", staff);
-    const next = await store.requestCancel("customer-1", other, "Please, wrong address");
+    const next = await request(store, "customer-1", other, "Please, wrong address");
     expect(next.requestId).not.toBe(first.requestId);
     expect(next.replayed).toBe(false);
   });
 
   test("the Customer can withdraw a waiting request, and the Order carries on", async () => {
     const store = createOrderStore(drizzle(client)), id = await order("confirmed");
-    const { requestId } = await store.requestCancel("customer-1", id, "Changed my mind");
+    const { requestId } = await request(store, "customer-1", id, "Changed my mind");
     await expect(store.withdrawCancel("customer-2", id)).rejects.toThrow("Order was not found.");
     await store.withdrawCancel("customer-1", id);
     expect(await requestStatus(requestId)).toBe("withdrawn");
@@ -116,26 +156,28 @@ describe("a Customer's cancellation request", () => {
     await expect(store.advance(id, { status: "preparing", ...staff })).resolves.toMatchObject({ status: "preparing" });
   });
 
-  test("is refused once packing has started", async () => {
+  test("still goes to a Manager once packing has started", async () => {
     const store = createOrderStore(drizzle(client)), id = await order("confirmed");
     await client.query("update orders set packing_started_at = now() where id=$1", [id]);
-    await expect(store.requestCancel("customer-1", id, "Changed my mind")).rejects.toThrow(/not a legal transition/);
+    await expect(request(store, "customer-1", id, "Changed my mind")).resolves.toMatchObject({ replayed: false });
   });
 
   test("the Customer's list shows the latest request per Order and nobody else's", async () => {
     const store = createOrderStore(drizzle(client)), id = await order("confirmed");
-    const first = await store.requestCancel("customer-1", id, "Changed my mind");
+    const first = await request(store, "customer-1", id, "Changed my mind");
     await store.declineCancel(id, first.requestId, "Already packed", staff);
-    await store.requestCancel("customer-1", id, "Really sure");
+    await request(store, "customer-1", id, "Really sure");
     const mine = await listCustomerCancelRequests(drizzle(client), "customer-1");
     expect(mine.get(id)).toMatchObject({ status: "waiting", reason: "Really sure" });
     expect((await listCustomerCancelRequests(drizzle(client), "customer-2")).size).toBe(0);
   });
 
   test("payment-window expiry still cancels the Order and closes the waiting request", async () => {
-    const db = drizzle(client), store = createOrderStore(db), id = await order("confirmed", "gcash");
+    const db = drizzle(client), id = await order("confirmed", "gcash");
     await client.query("update orders set confirmed_at = '2026-11-01T00:00:00Z', payment_deadline_at = '2026-11-02T00:00:00Z' where id=$1", [id]);
-    const { requestId } = await store.requestCancel("customer-1", id, "Changed my mind");
+    // A request from before the To pay rule, still waiting.
+    const requestId = "22222222-2222-4222-8222-222222222222";
+    await client.query("insert into order_cancel_requests (id, order_id, reason, requested_by_id, requested_by_name) values ($1, $2, 'Changed my mind', 'customer-1', 'Jane Doe')", [requestId, id]);
     const stock = { productForSize: async () => "p1", move: async () => "released" } as never;
     expect(await createStockReservations(db, stock).expire(new Date("2026-11-02T00:00:01Z"))).toBe(1);
     expect(await statusOf(id)).toBe("cancelled");

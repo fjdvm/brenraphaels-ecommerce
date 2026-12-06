@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("@/app/(site)/(protected)/profile/orders/actions", () => ({ submitOrderFeedback: vi.fn() }));
+vi.mock("@/app/(site)/(protected)/profile/orders/actions", () => ({ submitOrderFeedback: vi.fn(), cancelOrder: vi.fn(), withdrawCancelRequest: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { OrdersBrowser } from "@/components/features/orders/orders-browser";
@@ -28,8 +28,18 @@ const order = (status: Order["status"]): Order => ({
 });
 
 describe("cancelling from My orders", () => {
-  test.each(["preparing", "dispatched"] as const)("a %s Order offers no way to cancel", (status) => {
-    render(<OrdersBrowser orders={[{ order: order(status), feedback: null, returnInProgress: false }]} />);
+  // Owner's decision, 2026-12-06: To pay cancels at once, To ship asks a Manager, To receive onward cannot be cancelled.
+  test.each([
+    ["placed", "Cancel order"],
+    ["confirmed", "Request cancellation"],
+    ["preparing", "Request cancellation"],
+  ] as const)("a %s Cash on Delivery Order offers %s", (status, label) => {
+    render(<OrdersBrowser focusOrderId={1} orders={[{ order: order(status), feedback: null, returnInProgress: false }]} />);
+    expect(screen.getByRole("button", { name: label })).toBeTruthy();
+  });
+
+  test.each(["dispatched", "delivered"] as const)("a %s Order offers no way to cancel", (status) => {
+    render(<OrdersBrowser focusOrderId={1} orders={[{ order: order(status), feedback: null, returnInProgress: false }]} />);
     expect(screen.queryByRole("button", { name: /cancel order|request cancellation/i })).toBeNull();
     expect(screen.queryByText(/rider already has your order/i)).toBeNull();
   });

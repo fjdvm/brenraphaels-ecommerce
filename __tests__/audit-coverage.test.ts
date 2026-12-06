@@ -56,6 +56,7 @@ const exempt: Record<string, string> = {
   "app/api/internal/price-sync/route.ts#POST": "creoms: CREOMS records product_price.changed",
   "app/api/internal/returns/[id]/refund-destination/route.ts#POST": "creoms: CREOMS records return.refund_destination_changed",
   "app/api/internal/returns/[id]/status/route.ts#POST": "creoms: CREOMS records the Return decision (return.*)",
+  "app/api/orders/[id]/cancellation/route.ts#POST": "read-only: refuses every Customer cancellation once an Order is To receive (2026-12-06); nothing is written",
 };
 
 const units = writeUnits();

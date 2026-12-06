@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { isTestMode, xenditConfig } from "@/lib/payments/xendit";
+import { createXenditClient, isTestMode, xenditConfig } from "@/lib/payments/xendit";
+import { reconcilePendingPayments } from "@/lib/orders/settle-invoice";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
@@ -18,6 +19,9 @@ async function OrderPlacedContent({ params }: { params: PageProps<"/checkout/pla
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
   const customer = await requireCustomer();
+  // Back from Xendit: if its webhook is late, ask Xendit directly so a paid Order does not stay in To pay.
+  const config = xenditConfig();
+  if (config) await reconcilePendingPayments(getDatabase(), createXenditClient(config), { orderIds: [Number(id)], customerId: customer.userId });
   const orders = await createOrderStore(getDatabase()).listForCustomer(customer.userId);
   const order = orders.find((candidate) => candidate.id === Number(id));
   if (!order) notFound();

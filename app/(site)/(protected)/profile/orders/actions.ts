@@ -3,6 +3,7 @@
 
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { orderTarget, recordCustomerAudit } from "@/lib/audit/record";
@@ -18,11 +19,15 @@ import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
 import { queueFeedbackThankYou } from "@/lib/notifications/gateway";
 import { orderFeedbackInput } from "@/lib/orders/feedback-input";
 import { createOrderReceiptStore, OrderReceiptConflictError, OrderReceiptNotFoundError } from "@/lib/orders/receipt";
-import { createOrderStore, OrderTransitionError } from "@/lib/orders/orders";
+import { createOrderStore, OrderStatusUpdateError, OrderTransitionError, type CustomerCancelOutcome } from "@/lib/orders/orders";
+import { sendOrderCancelledEmail } from "@/lib/email/order-cancelled-email";
+import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
+import { createStockReservations } from "@/lib/orders/stock-reservations";
 import { liveOrdersUrl } from "@/lib/orders/live";
 import { positiveIntegerField } from "@/lib/validators/fields";
 import { OnlinePaymentError, startOnlinePayment } from "@/lib/orders/online-payment";
 import { createXenditClient, xenditConfig } from "@/lib/payments/xendit";
+import { reconcilePendingPayments } from "@/lib/orders/settle-invoice";
 import { siteUrl } from "@/lib/site/site-url";
 
 export type OrderFeedbackState = {
@@ -32,7 +37,10 @@ export type OrderFeedbackState = {
 };
 
 export type OrderCancellationState = {
+  /** To ship: the request now waits for a Manager. */
   requested?: boolean;
+  /** To pay: the Order is cancelled. */
+  cancelled?: boolean;
   message?: string;
 };
 
@@ -43,7 +51,10 @@ export type OrderReceivedState = {
 
 const cancellationInput = z.object({ orderId: positiveIntegerField("Order ID"), reason: z.string().trim().min(1, "Tell us why you are cancelling.").max(1000) });
 
-/** Asks to cancel a Customer-owned Order that is still before payment and preparing. Staff decide; the Order is unchanged until they approve. */
+/**
+ * The Customer's Cancel (owner's decision, 2026-12-06). To pay: the Order is cancelled at once and the Customer emailed.
+ * To ship: a request a Manager decides; CREOMS is signalled so the Managers are emailed. To receive onward: refused.
+ */
 export async function cancelOrder(
   _previousState: OrderCancellationState,
   formData: FormData,
@@ -53,19 +64,35 @@ export async function cancelOrder(
   if (!parsed.success) return { message: parsed.error.issues.find((i) => i.path[0] === "reason")?.message ?? "We couldn't send your request. Please try again." };
 
   const customer = await requireCustomer();
+  const store = createOrderStore(getDatabase());
+  let outcome: CustomerCancelOutcome;
   try {
-    await createOrderStore(getDatabase()).requestCancel(customer.userId, parsed.data.orderId, parsed.data.reason);
+    outcome = await store.cancelByCustomer(customer.userId, parsed.data.orderId, parsed.data.reason);
   } catch (error) {
     if (error instanceof OrderTransitionError) {
-      return { message: "This Order can no longer be cancelled here." };
+      return { message: "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a Return." };
     }
-    console.error("Requesting Order cancellation failed", error);
-    return { message: "We couldn't send your request. Please try again." };
+    if (error instanceof OrderStatusUpdateError) return { message: error.message };
+    console.error("Cancelling the Order failed", error);
+    return { message: "We couldn't cancel your Order. Please try again." };
   }
 
   scheduleOrdersChanged();
   revalidatePath("/profile/orders");
-  return { requested: true };
+  if (outcome.outcome === "requested") {
+    if (!outcome.replayed) scheduleStaffSignal("Order");
+    return { requested: true };
+  }
+  const order = outcome.order;
+  after(async () => {
+    try {
+      const recipient = await store.customerEmailForOrder(order.id);
+      if (recipient) await sendOrderCancelledEmail(recipient, order);
+    } catch (error) { console.error("Order-cancelled email could not be sent", error); }
+    try { await createStockReservations(getDatabase()).sendPending(); } catch (error) { console.error("Cancellation audit stays queued for the cron job", error); }
+    await publishAfterCommit(Promise.resolve(customer.userId), { type: "order.updated", orderId: String(order.id) }, publishCustomerOrderEvent);
+  });
+  return { cancelled: true };
 }
 
 /** Takes back a waiting cancellation request so the Order carries on. */
@@ -166,6 +193,12 @@ export async function payOrderOnline(orderId: number): Promise<{ ok: true; invoi
   const config = xenditConfig();
   if (!config) return { ok: false, message: "Online payment is unavailable right now. Please try again later." };
   try {
+    // A payment Xendit took but has not told us about yet must not open a second payment page.
+    const settled = await reconcilePendingPayments(getDatabase(), createXenditClient(config), { orderIds: [id.data], customerId: customer.userId });
+    if (settled.length > 0) {
+      revalidatePath("/profile/orders");
+      return { ok: false, message: "Your payment already went through. Your Order is now To ship." };
+    }
     const { invoiceUrl } = await startOnlinePayment(getDatabase(), createXenditClient(config), {
       customerId: customer.userId,
       orderId: id.data,
