@@ -21,6 +21,7 @@ import type { Cart, CartLine } from "@/lib/orders/cart";
 import { checkoutHref } from "@/lib/orders/cart-selection";
 import { setCustomerCartCount } from "@/lib/orders/customer-cart-count";
 import { trackLoading } from "@/lib/loading-bar/store";
+import { COD_ENABLED } from "@/lib/orders/cod";
 
 type DisplayLine = Pick<CartLine, "id" | "sizeId" | "productSlug" | "productName" | "sizeLabel" | "imageUrl" | "priceInCentavos" | "quantity" | "available" | "left" | "blockedReason">;
 
@@ -328,7 +329,7 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
           )}
           <p className="flex items-center gap-2.5 text-xs tracking-wide text-muted">
             <Wallet aria-hidden className="size-[18px] shrink-0" />
-            Pay thru Online or Cash on Delivery at the next step.
+            {COD_ENABLED ? "Pay thru Online or Cash on Delivery at the next step." : "Pay online with GCash, Maya or bank at the next step."}
           </p>
         </aside>
       </div>

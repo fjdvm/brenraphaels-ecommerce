@@ -1,4 +1,5 @@
 import type { FaqGroup } from "./faq-search";
+import { COD_ENABLED } from "@/lib/orders/cod";
 
 /** The questions customers ask most, grouped by topic. */
 export const faqGroups: FaqGroup[] = [
@@ -75,7 +76,7 @@ export const faqGroups: FaqGroup[] = [
           paragraphs: [
             "Orders are placed on this website. Sign in, add the products you want to your cart, choose your delivery address and drop a pin on the map, then pick how you want to pay.",
             "If you pay online with GCash, Maya or bank transfer, you pay on Xendit's secure page right after checkout. Your order is confirmed as soon as the payment goes through, and we email you a receipt.",
-            "If you choose Cash on Delivery, our team confirms your order before we start preparing it.",
+            ...(COD_ENABLED ? ["If you choose Cash on Delivery, our team confirms your order before we start preparing it."] : []),
             "We deliver through Lalamove. You can follow your order, the rider and the map from My orders."
           ]
         }
@@ -101,7 +102,7 @@ export const faqGroups: FaqGroup[] = [
             "We accept the following payment options:"
           ],
           bullets: [
-            "Cash on Delivery (COD)",
+            ...(COD_ENABLED ? ["Cash on Delivery (COD)"] : []),
             "GCash, paid on Xendit's secure page",
             "Maya, paid on Xendit's secure page",
             "Online bank transfer, paid on Xendit's secure page"

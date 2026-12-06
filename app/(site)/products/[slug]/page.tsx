@@ -17,6 +17,7 @@ import { productMetadata } from "@/lib/catalog/product-metadata";
 import { parseProductDescription } from "@/lib/catalog/description";
 import { currentVisitor } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
+import { COD_ENABLED } from "@/lib/orders/cod";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ type ProductPageProps = { params: Promise<{ slug: string }> };
 const fulfilment = [
   // Store pickup is hidden for now (2026-12-04): checkout offers delivery only.
   { icon: Truck, title: "Delivery", text: "By Lalamove, with the fee quoted live for your pin at checkout" },
-  { icon: CreditCard, title: "Payment", text: "GCash, Maya or bank transfer through Xendit, or Cash on Delivery" },
+  { icon: CreditCard, title: "Payment", text: COD_ENABLED ? "GCash, Maya or bank transfer through Xendit, or Cash on Delivery" : "GCash, Maya or bank transfer through Xendit" },
 ];
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {

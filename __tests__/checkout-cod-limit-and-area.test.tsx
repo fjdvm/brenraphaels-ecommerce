@@ -4,6 +4,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 const actions = vi.hoisted(() => ({ addCheckoutAddress: vi.fn(), placeOrder: vi.fn(), quoteCheckoutDelivery: vi.fn() }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+// Cash on Delivery is switched off in the shop (2026-12-06); these tests cover its kept code, switched on.
+vi.mock("@/lib/orders/cod", async (original) => ({ ...(await original<typeof import("@/lib/orders/cod")>()), COD_ENABLED: true }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/(site)/(protected)/checkout/actions", () => actions);
 // The pin map builds Leaflet after mount; a stub keeps jsdom from drawing tiles.

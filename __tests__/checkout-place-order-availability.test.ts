@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ availability: vi.fn(), place: vi.fn(), startOnlinePayment: vi.fn(), xenditConfig: vi.fn(() => null as unknown), payOnlineEmail: vi.fn(), after: vi.fn() }));
+// Cash on Delivery is switched off in the shop (2026-12-06); these tests cover its kept code, switched on.
+vi.mock("@/lib/orders/cod", async (original) => ({ ...(await original<typeof import("@/lib/orders/cod")>()), COD_ENABLED: true }));
 vi.mock("@/lib/payments/xendit", () => ({ xenditConfig: mocks.xenditConfig, createXenditClient: () => ({}) }));
 vi.mock("@/lib/site/site-url", () => ({ siteUrl: () => "https://shop.example.com" }));
 vi.mock("@/lib/orders/online-payment", async (original) => ({

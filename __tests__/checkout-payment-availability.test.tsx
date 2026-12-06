@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const push = vi.fn();
+// Cash on Delivery is switched off in the shop (2026-12-06); these tests cover its kept code, switched on.
+vi.mock("@/lib/orders/cod", async (original) => ({ ...(await original<typeof import("@/lib/orders/cod")>()), COD_ENABLED: true }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 const placeOrder = vi.fn();
 vi.mock("@/app/(site)/(protected)/checkout/actions", () => ({ addCheckoutAddress: vi.fn(), placeOrder: (...a: unknown[]) => placeOrder(...a) }));
@@ -53,6 +55,7 @@ describe("Checkout offers Delivery only", () => {
     render(view());
     expect(screen.queryByLabelText(/pickup/i)).toBeNull();
     expect(screen.queryByLabelText(/^Delivery/)).toBeNull();
-    expect(screen.getByLabelText(/^Cash on Delivery/).closest("label")?.textContent).toContain("when your Order is delivered");
+    expect(screen.getByLabelText(/^Cash on Delivery/)).toBeTruthy();
+    expect(screen.getByTestId("payment-detail-cash-on-delivery").textContent).toContain("We accept Cash on Delivery");
   });
 });

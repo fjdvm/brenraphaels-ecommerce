@@ -42,21 +42,29 @@ import type { PaymentMethod } from "@/lib/orders/orders";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { PAY_FIRST_NEEDS_QUOTE } from "@/lib/orders/pay-first";
 import { codAllowed, COD_LIMIT_HINT, COD_LIMIT_NOTE, COD_OVER_LIMIT_MESSAGE } from "@/lib/orders/cod-limit";
+import { COD_ENABLED } from "@/lib/orders/cod";
 import { deliveryAreaOptions, isInDeliveryArea, isPsgcInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "@/lib/orders/delivery-area";
 import type { LocatedAddress } from "@/lib/address/locate";
 import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "@/lib/orders/payment-methods";
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
 const ONLINE_PREPAID = [
-  { method: "gcash", icon: Wallet, description: "Pay now with GCash on Xendit's secure page." },
-  { method: "maya", icon: Wallet, description: "Pay now with Maya on Xendit's secure page." },
-  { method: "bank-transfer", icon: Wallet, description: "Pay now by bank or card on Xendit's secure page." },
+  { method: "gcash", icon: Wallet, description: "You'll be redirected to Xendit's secure page to pay with GCash." },
+  { method: "maya", icon: Wallet, description: "You'll be redirected to Xendit's secure page to pay with Maya." },
+  { method: "bank-transfer", icon: Wallet, description: "You'll be redirected to Xendit's secure page to pay by bank or card." },
 ] as const;
 
 /** The add-address dialog offers only the delivery area: NCR, and Rizal in CALABARZON. */
 const loadDeliveryAreaOptions: LoadOptions = async (query) => deliveryAreaOptions(query, await fetchPsgcOptions(query));
 
 type QuoteState = { state: "idle" } | { state: "loading" } | { state: "ok"; priceInCentavos: number } | { state: "failed"; message: string };
+
+/** A cached quote is shown again only while Lalamove still honours it, with this much to spare. */
+const QUOTE_MARGIN_MS = 30_000;
+
+/** One quote per Address, pin (to the 6 decimals the server keeps) and Cart lines. */
+const quoteKey = (addressId: number, pin: Pin, sizeIds?: number[]) =>
+  `${addressId}|${pin.lat.toFixed(6)},${pin.lng.toFixed(6)}|${sizeIds?.join(",") ?? "all"}`;
 
 
 const initialAddressState: CheckoutAddressState = {};
@@ -69,6 +77,7 @@ export function CheckoutView({
   availability = ALL_PAYMENT_METHODS_AVAILABLE,
   liveQuotes = false,
   onlinePayments = false,
+  codEnabled = COD_ENABLED,
 }: {
   cart: Cart;
   /** The Cart lines (by Size) the Customer chose to check out; absent for the whole Cart. */
@@ -83,6 +92,8 @@ export function CheckoutView({
   liveQuotes?: boolean;
   /** Xendit is set up: prepaid Orders are paid online instead of by uploading a proof. */
   onlinePayments?: boolean;
+  /** Cash on Delivery is offered; switched off for now (owner's decision, 2026-12-06). */
+  codEnabled?: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTrackedTransition();
@@ -90,9 +101,9 @@ export function CheckoutView({
   const [confirming, setConfirming] = useState(false);
   // Delivery is automatic: the Customer is not asked how to get the Order.
   const fulfillmentMethod = "delivery" as const;
-  const [chosenPayment, setPaymentMethod] = useState<PaymentMethod>("cash-on-delivery");
+  const [chosenPayment, setPaymentMethod] = useState<PaymentMethod>(codEnabled ? "cash-on-delivery" : "gcash");
   // Cash on Delivery is only for items of ₱1,000 or less; the server judges the same amount.
-  const codOk = codAllowed(cart.subtotalInCentavos);
+  const codOk = codEnabled && codAllowed(cart.subtotalInCentavos);
   const usable = (method: PaymentMethod) => method === "cash-on-delivery" ? codOk : availability[method];
   // A method that can't be used (switched off by the shop, or COD over the limit) falls back to COD, then to the first online method.
   const fallbackPayment = codOk ? "cash-on-delivery" : ONLINE_PREPAID.map(({ method }) => method).find((method) => availability[method]);
@@ -109,6 +120,8 @@ export function CheckoutView({
   const [pin, setPin] = useState<Pin | null>(null);
   const [quote, setQuote] = useState<QuoteState>({ state: "idle" });
   const quoteRequest = useRef(0);
+  // Quotes already fetched on this visit: switching back to an Address shows its fee at once, without asking Lalamove again.
+  const quoteCache = useRef(new Map<string, { priceInCentavos: number; expiresAt: number }>());
 
   // Judged on the subtotal, exactly as on the server.
   const freeDelivery = fulfillmentMethod === "delivery"
@@ -121,15 +134,23 @@ export function CheckoutView({
   const requestQuote = useCallback((nextPin: Pin, nextAddressId: number | undefined) => {
     if (!liveQuotes || !nextAddressId) return;
     const request = ++quoteRequest.current;
+    const key = quoteKey(nextAddressId, nextPin, sizeIds);
+    const cached = quoteCache.current.get(key);
+    if (cached && cached.expiresAt - QUOTE_MARGIN_MS > Date.now()) {
+      setQuote({ state: "ok", priceInCentavos: cached.priceInCentavos });
+      return;
+    }
     setQuote({ state: "loading" });
     quoteCheckoutDelivery({ addressId: nextAddressId, pin: nextPin, ...(sizeIds ? { sizeIds } : {}) })
       .then((result) => {
+        if (result.ok) quoteCache.current.set(key, { priceInCentavos: result.priceInCentavos, expiresAt: Date.parse(result.expiresAt) });
         if (request !== quoteRequest.current) return;
         setQuote(result.ok ? { state: "ok", priceInCentavos: result.priceInCentavos } : { state: "failed", message: result.message });
       })
       .catch(() => { if (request === quoteRequest.current) setQuote({ state: "failed", message: "We couldn't get a delivery quote. The shop will confirm your delivery fee." }); });
   }, [liveQuotes, sizeIds]);
   const onPinChange = useCallback((next: Pin) => { setPin(next); requestQuote(next, addressId); }, [addressId, requestQuote]);
+  const onAddressIdChange = useCallback((id: number) => { setAddressId(id); if (pin) requestQuote(pin, id); }, [pin, requestQuote]);
 
   function submitOrder() {
     setMessage(undefined);
@@ -199,7 +220,7 @@ export function CheckoutView({
       <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           {fulfillmentMethod === "delivery" ? (
-            <DeliveryAddressChoice addresses={addresses} addressId={addressId} onAddressIdChange={(id) => { setAddressId(id); if (pin) requestQuote(pin, id); }}>
+            <DeliveryAddressChoice addresses={addresses} addressId={addressId} onAddressIdChange={onAddressIdChange}>
               {/* Always there, so a Customer can choose their location even before an Address in the delivery area is picked. */}
               {liveQuotes ? (
                 <DeliveryPinMap
@@ -211,40 +232,39 @@ export function CheckoutView({
             </DeliveryAddressChoice>
           ) : null}
           <Panel title="Payment method">
-            <fieldset className="grid gap-4 sm:grid-cols-2">
+            <fieldset className="flex flex-col border border-line bg-white" data-testid="payment-options">
               <legend className="sr-only">Payment method</legend>
               {ONLINE_PREPAID.map(({ method, icon, description }) => (
-                <Choice
+                <PaymentRow
                   checked={paymentMethod === method}
                   description={description}
                   disabled={!availability[method]}
                   icon={icon}
                   key={method}
                   label={PAYMENT_LABELS[method]}
-                  name="payment"
                   onChange={() => setPaymentMethod(method)}
                   value={method}
                 />
               ))}
-              <Choice
-                checked={paymentMethod === "cash-on-delivery"}
-                description="Pay cash when your Order is delivered."
-                disabled={!codOk}
-                disabledText={COD_LIMIT_HINT}
-                icon={Package}
-                label="Cash on Delivery"
-                name="payment"
-                onChange={() => setPaymentMethod("cash-on-delivery")}
-                value="cash-on-delivery"
-              />
+              {codEnabled ? (
+                <PaymentRow
+                  checked={paymentMethod === "cash-on-delivery"}
+                  description="Pay cash when your Order is delivered."
+                  disabled={!codOk}
+                  disabledText={COD_LIMIT_HINT}
+                  icon={Package}
+                  label="Cash on Delivery"
+                  onChange={() => setPaymentMethod("cash-on-delivery")}
+                  value="cash-on-delivery"
+                >
+                  <div className="flex flex-col gap-3 text-left" data-testid="cod-note">
+                    <p>{COD_LIMIT_NOTE}</p>
+                    <p>Please prepare the exact amount for COD and ensure your contact details are correct, as our team may reach out for order confirmation before processing. Thank you!</p>
+                  </div>
+                </PaymentRow>
+              ) : null}
             </fieldset>
-            {paymentMethod === "cash-on-delivery" ? (
-              <div className="flex flex-col gap-3 border border-line bg-surface-soft p-4 text-sm tracking-[0.35px] text-body" data-testid="cod-note">
-                <p>{COD_LIMIT_NOTE}</p>
-                <p>Please prepare the exact amount for COD and ensure your contact details are correct, as our team may reach out for order confirmation before processing. Thank you!</p>
-              </div>
-            ) : null}
-            {!codOk ? <p className="text-sm tracking-[0.35px] text-warning" data-testid="cod-over-limit-note">{COD_OVER_LIMIT_MESSAGE}</p> : null}
+            {codEnabled && !codOk ? <p className="text-sm tracking-[0.35px] text-warning" data-testid="cod-over-limit-note">{COD_OVER_LIMIT_MESSAGE}</p> : null}
             {noPaymentMethod ? <p className="text-sm font-medium tracking-[0.35px] text-warning" data-testid="no-payment-method-note">Online payment can&apos;t be used right now. Please try again shortly.</p> : null}
             {payFirst ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pay-first-note">You&apos;ll go to Xendit&apos;s secure page to pay. Once paid, your Order goes straight to the shop and we email your receipt.</p> : null}
             {paymentMethod !== "cash-on-delivery" && !onlinePayments ? <p className="text-sm tracking-[0.35px] text-body" data-testid="pending-confirmation-note">Your Order will show Pending Confirmation. Once the shop confirms it, we show where to pay.</p> : null}
@@ -412,17 +432,29 @@ function RadioDot({ checked }: { checked: boolean }) {
   );
 }
 
-function Choice({ checked, description, disabled = false, disabledText = "Unavailable right now. Choose another payment method.", icon: Icon, label, name, onChange, value }: { checked: boolean; description: string; disabled?: boolean; disabledText?: string; icon: typeof Truck; label: string; name: string; onChange: () => void; value: string }) {
+/** One row of the payment list; the chosen row opens to say where the Customer pays. */
+function PaymentRow({ checked, children, description, disabled = false, disabledText = "Unavailable right now. Choose another payment method.", icon: Icon, label, onChange, value }: { checked: boolean; children?: ReactNode; description: string; disabled?: boolean; disabledText?: string; icon: typeof Truck; label: string; onChange: () => void; value: string }) {
   return (
-    <label className={disabled ? "flex cursor-not-allowed items-start gap-4 border border-line bg-surface-soft px-6 py-5 opacity-60" : optionClass(checked)}>
-      <input checked={checked} className="sr-only" disabled={disabled} name={name} onChange={onChange} type="radio" value={value} />
-      <RadioDot checked={checked} />
-      <Icon aria-hidden className="size-[22px] shrink-0 text-ink" />
-      <span className="flex min-w-0 flex-1 flex-col gap-1 leading-normal tracking-wide">
-        <span className="text-sm font-medium text-ink">{label}</span>
-        <span className="text-xs text-body">{disabled ? disabledText : description}</span>
-      </span>
-    </label>
+    <div className="border-b border-line last:border-b-0">
+      <label
+        className={`flex items-center gap-4 px-6 py-4 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-primary ${
+          disabled ? "cursor-not-allowed bg-surface-soft opacity-60" : checked ? "cursor-pointer bg-lavender-soft" : "cursor-pointer hover:bg-surface-soft"
+        }`}
+      >
+        <input checked={checked} className="sr-only" disabled={disabled} name="payment" onChange={onChange} type="radio" value={value} />
+        <RadioDot checked={checked} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-normal tracking-wide">
+          <span className="text-sm font-medium text-ink">{label}</span>
+          {disabled ? <span className="text-xs text-body">{disabledText}</span> : null}
+        </span>
+        <Icon aria-hidden className="size-[22px] shrink-0 text-ink" />
+      </label>
+      {checked && !disabled ? (
+        <div className="border-t border-line bg-surface-soft px-6 py-5 text-center text-sm leading-normal tracking-[0.35px] text-body" data-testid={`payment-detail-${value}`}>
+          {children ?? description}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -444,11 +476,37 @@ function DeliveryAddressChoice({ addresses, addressId, onAddressIdChange, childr
   </Panel>;
 }
 
+/** Opens the add-address form; it closes and starts over once the Address is saved and chosen. */
 function AddAddressDialog({ onAddressAdded }: { onAddressAdded: (id: number) => void; }) {
+  const [open, setOpen] = useState(false);
+  // Each opening gets a fresh form, so a saved Address never lingers in the next one.
+  const [formKey, setFormKey] = useState(0);
+  return (
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (next) setFormKey((key) => key + 1); }}>
+      <DialogTrigger asChild><Button type="button" variant="link" size="link-sm"><Plus aria-hidden className="size-4" />Add an address</Button></DialogTrigger>
+      <DialogContent>
+        <DialogTitle className="font-serif text-3xl text-primary">Add an Address</DialogTitle>
+        <DialogDescription className="mt-2 text-on-surface-variant">Save a new Address in the Philippines and use it for this Delivery Order.</DialogDescription>
+        <AddAddressForm key={formKey} onAdded={(id) => { setOpen(false); onAddressAdded(id); }} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AddAddressForm({ onAdded }: { onAdded: (id: number) => void }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(addCheckoutAddress, initialAddressState);
   useReportLoading(pending);
-  useEffect(() => { if (state.addressId) { onAddressAdded(state.addressId); router.refresh(); } }, [onAddressAdded, router, state.addressId]);
+  // Each saved Address is handled once, however often the checkout re-renders.
+  const handled = useRef<number | undefined>(undefined);
+  const onAddedRef = useRef(onAdded);
+  useEffect(() => { onAddedRef.current = onAdded; });
+  useEffect(() => {
+    if (!state.addressId || handled.current === state.addressId) return;
+    handled.current = state.addressId;
+    onAddedRef.current(state.addressId);
+    router.refresh();
+  }, [router, state.addressId]);
   const streetError = state.fieldErrors?.street?.[0];
   const postalError = state.fieldErrors?.postalCode?.[0];
   const [street, setStreet] = useState("");
@@ -463,31 +521,24 @@ function AddAddressDialog({ onAddressAdded }: { onAddressAdded: (id: number) => 
     return undefined;
   };
   return (
-    <Dialog>
-      <DialogTrigger asChild><Button type="button" variant="link" size="link-sm"><Plus aria-hidden className="size-4" />Add an address</Button></DialogTrigger>
-      <DialogContent>
-        <DialogTitle className="font-serif text-3xl text-primary">Add an Address</DialogTitle>
-        <DialogDescription className="mt-2 text-on-surface-variant">Save a new Address in the Philippines and use it for this Delivery Order.</DialogDescription>
-        <form action={action} className="mt-6 grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2"><UseMyLocation onLocated={fillFromLocation} /></div>
-          <div className="sm:col-span-2">
-            <Label htmlFor="checkout-label" required>Label</Label>
-            <select className="mt-1 h-11 w-full border border-input bg-white px-3" defaultValue="Home" id="checkout-label" name="label"><option>Home</option><option>Work</option><option>Other</option></select>
-          </div>
-          <PsgcAddressFields errors={state.fieldErrors ?? {}} fill={fill} loadOptions={loadDeliveryAreaOptions} />
-          <div className="sm:col-span-2">
-            <Label htmlFor="checkout-street" required>Street address</Label>
-            <Input aria-describedby={streetError ? "checkout-street-error" : undefined} aria-invalid={Boolean(streetError)} autoComplete="street-address" id="checkout-street" name="street" onChange={(event) => setStreet(event.target.value)} onInput={sanitizeStreetInput} required value={street} />
-            {streetError ? <p className="mt-1 text-sm text-red-700" id="checkout-street-error" role="alert">{streetError}</p> : null}
-          </div>
-          <div>
-            <Label htmlFor="postalCode-checkout" required>Postal code</Label>
-            <Input aria-describedby={postalError ? "postalCode-checkout-error" : undefined} aria-invalid={Boolean(postalError)} autoComplete="postal-code" id="postalCode-checkout" inputMode="numeric" maxLength={4} name="postalCode" onChange={(event) => setPostalCode(event.target.value)} onInput={sanitizePostalCodeInput} required value={postalCode} />
-            {postalError ? <p className="mt-1 text-sm text-red-700" id="postalCode-checkout-error" role="alert">{postalError}</p> : null}
-          </div>
-          <Button className="sm:col-span-2" disabled={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <form action={action} className="mt-6 grid gap-4 sm:grid-cols-2">
+      <div className="sm:col-span-2"><UseMyLocation onLocated={fillFromLocation} /></div>
+      <div className="sm:col-span-2">
+        <Label htmlFor="checkout-label" required>Label</Label>
+        <select className="mt-1 h-11 w-full border border-input bg-white px-3" defaultValue="Home" id="checkout-label" name="label"><option>Home</option><option>Work</option><option>Other</option></select>
+      </div>
+      <PsgcAddressFields errors={state.fieldErrors ?? {}} fill={fill} loadOptions={loadDeliveryAreaOptions} />
+      <div className="sm:col-span-2">
+        <Label htmlFor="checkout-street" required>Street address</Label>
+        <Input aria-describedby={streetError ? "checkout-street-error" : undefined} aria-invalid={Boolean(streetError)} autoComplete="street-address" id="checkout-street" name="street" onChange={(event) => setStreet(event.target.value)} onInput={sanitizeStreetInput} required value={street} />
+        {streetError ? <p className="mt-1 text-sm text-red-700" id="checkout-street-error" role="alert">{streetError}</p> : null}
+      </div>
+      <div>
+        <Label htmlFor="postalCode-checkout" required>Postal code</Label>
+        <Input aria-describedby={postalError ? "postalCode-checkout-error" : undefined} aria-invalid={Boolean(postalError)} autoComplete="postal-code" id="postalCode-checkout" inputMode="numeric" maxLength={4} name="postalCode" onChange={(event) => setPostalCode(event.target.value)} onInput={sanitizePostalCodeInput} required value={postalCode} />
+        {postalError ? <p className="mt-1 text-sm text-red-700" id="postalCode-checkout-error" role="alert">{postalError}</p> : null}
+      </div>
+      <Button className="sm:col-span-2" disabled={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button>
+    </form>
   );
 }
