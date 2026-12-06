@@ -760,7 +760,7 @@ export function createOrderStore<
         releaseId = await createStockReservations(tx, stock).releaseItems(orderId, undefined, actor);
         await queueAudit(tx as never, { action: "order.cancelled", outcome: "success", actor, target: orderTarget(orderId),
           description: `${order.customerName} cancelled Order #${orderId} before paying: ${text}`, idempotency_key: `order.cancelled:${orderId}:customer` });
-        await tx.insert(customerNotifications).values({ idempotencyKey: `order.cancelled:${orderId}:customer`, orderId, customerId, type: "order.cancelled",
+        await tx.insert(customerNotifications).values({ idempotencyKey: `order.cancelled:${orderId}`, orderId, customerId, type: "order.cancelled",
           title: `Order #${orderId} was cancelled`, body: "You cancelled this Order before paying. Nothing was charged.",
           link: `/profile/orders?order=${orderId}` }).onConflictDoNothing();
         cancelledRow = updated;

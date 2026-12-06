@@ -17,7 +17,7 @@ vi.mock("@/lib/orders/feedback", async (original) => ({
   ...await original<typeof import("@/lib/orders/feedback")>(), createOrderFeedbackStore: () => ({ submit: deps.submit }),
 }));
 vi.mock("@/lib/orders/orders", async (original) => ({
-  ...await original<typeof import("@/lib/orders/orders")>(), createOrderStore: () => ({ requestCancel: deps.cancel }),
+  ...await original<typeof import("@/lib/orders/orders")>(), createOrderStore: () => ({ cancelByCustomer: deps.cancel }),
 }));
 vi.mock("@/lib/support/tickets", async (original) => ({
   ...await original<typeof import("@/lib/support/tickets")>(),
@@ -53,6 +53,8 @@ const events = [
   { expected: { created: true, ticketId: 12 }, kind: "Ticket", run: () => createTicket({}, form({ subject: "Missing Delivery", category: "Delivery Issue", body: "Please check my Delivery." })), fail: deps.open },
   { expected: { sent: true, messageId: 2 }, kind: "Ticket", run: () => sendMessage(12, {}, form({ body: "Any update on my Delivery?" })), fail: deps.message },
   { expected: { submitted: true }, kind: "Feedback", run: () => feedback("3"), fail: deps.submit },
+  // A Customer's To ship cancel request: CREOMS syncs it and emails the Managers.
+  { expected: { requested: true }, kind: "Order", run: () => cancelOrder({}, form({ orderId: "12", reason: "Ordered the wrong size" })), fail: deps.cancel },
   { expected: { id: 1, number: "RMA-1", status: "requested" }, kind: "Return", run: () => requestReturn(new Request("https://store.test/api/orders/12/returns", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }), { params: Promise.resolve({ id: "12" }) }), fail: deps.request },
 ];
 beforeEach(() => {
@@ -63,11 +65,12 @@ beforeEach(() => {
   fetcher.mockReset().mockResolvedValue(new Response(null, { status: 202 }));
   deps.verify.mockResolvedValue("verified");
   deps.submit.mockResolvedValue({ rating: 3 }); deps.open.mockResolvedValue({ id: 12, messages: [] });
+  deps.cancel.mockResolvedValue({ outcome: "requested", requestId: "r1", replayed: false });
   deps.message.mockResolvedValue({ messageId: 2 }); deps.request.mockResolvedValue({ id: 1, number: "RMA-1", status: "requested" });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 /** The bell signal, plus the Staff Orders signal for Payments and Returns, or the Tickets or Clients list signal. */
-const signals = (kind: string) => (["Payment", "Return", "Ticket", "Customer"].includes(kind) ? 2 : 1);
+const signals = (kind: string) => (["Payment", "Return", "Ticket", "Customer", "Order"].includes(kind) ? 2 : 1);
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
@@ -79,7 +82,7 @@ test.each(events)("$kind action sends exactly one kind-only signal after respond
   expect(fetcher).toHaveBeenCalledTimes(signals(kind));
   const list = { Ticket: "tickets", Customer: "customers" }[kind as string];
   if (list) expect(fetcher).toHaveBeenCalledWith("https://gateway.test/notifications/staff/changed", expect.objectContaining({ body: JSON.stringify({ topic: list }) }));
-  if (["Payment", "Return"].includes(kind)) expect(fetcher).toHaveBeenCalledWith("https://gateway.test/notifications/orders/changed", expect.objectContaining({ body: "{}" }));
+  if (["Payment", "Return", "Order"].includes(kind)) expect(fetcher).toHaveBeenCalledWith("https://gateway.test/notifications/orders/changed", expect.objectContaining({ body: "{}" }));
   expect(fetcher).toHaveBeenCalledWith("https://gateway.test/creoms/notifications/signal", expect.objectContaining({
     method: "POST", headers: { Authorization: "Bearer storefront-key", "Content-Type": "application/json" }, body: JSON.stringify({ kind }),
   }));
@@ -125,13 +128,14 @@ test.each(events)("$kind action survives a scheduling failure", async ({ run }) 
 });
 
 const orderChanges = [
-  { name: "Customer cancellation request", run: () => cancelOrder({}, form({ orderId: "12", reason: "Ordered the wrong size" })), write: deps.cancel },
+  // A repeat of a waiting request changes no Order and does not signal Staff again, but My orders still refreshes.
+  { name: "Customer cancellation request", run: () => cancelOrder({}, form({ orderId: "12", reason: "Ordered the wrong size" })), write: deps.cancel, result: { outcome: "requested", requestId: "r1", replayed: true } },
   { name: "Customer receipt action", run: () => markOrderReceived(12), write: deps.received },
   { name: "Customer receipt endpoint", run: () => receiveOrder(new Request("https://store.test/api/orders/12/received", { method: "POST" }), { params: Promise.resolve({ id: "12" }) }), write: deps.received },
   { name: "Customer Return cancellation", run: () => cancelReturn(new Request("https://store.test/api/returns/1/cancel", { method: "POST" }), { params: Promise.resolve({ id: "1" }) }), write: deps.cancelReturn },
 ];
-test.each(orderChanges)("$name publishes only after a committed change", async ({ run, write }) => {
-  write.mockResolvedValue({ id: 12, status: "cancelled" });
+test.each(orderChanges)("$name publishes only after a committed change", async ({ run, write, result }: { run: () => Promise<unknown>; write: typeof deps.cancel; result?: object }) => {
+  write.mockResolvedValue(result ?? { id: 12, status: "cancelled" });
   await run();
   expect(fetcher).not.toHaveBeenCalled();
   for (const [callback] of deps.after.mock.calls) await callback();

@@ -255,7 +255,7 @@ test("partial packing failure fences cancellation and resumes without double ded
   stock.failDeductProduct = stock.productForSize(second.id);
   await expect(store.advance(order.id, { status: "preparing", staffId: "ana", staffName: "Ana" })).rejects.toThrow();
   expect((await store.listForCustomer("jane"))[0]).toMatchObject({ status: "confirmed", packedBy: null });
-  await expect(cancelThroughRequest(store, "jane", order.id, "Changed my mind")).rejects.toThrow();
+  await expect(store.advance(order.id, { status: "cancelled", cancelReason: "Changed my mind", staffId: "ben", staffName: "Ben" })).rejects.toThrow();
   await expect(store.cancelItems(order.id, [1], { staffId: "ben", staffName: "Ben" }, "confirmed")).rejects.toThrow("Packing has started");
   stock.failDeductProduct = undefined;
   expect(await store.advance(order.id, { status: "preparing", staffId: "ana", staffName: "Ana" })).toMatchObject({ status: "preparing", packedBy: { id: "ana" } });

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const { requestCancel, createOrderFeedbackStore, createOrderStore, getDatabase, revalidatePath, requireCustomer, sendOrderCancelledEmail, submit } = vi.hoisted(() => ({
-  requestCancel: vi.fn(),
+const { cancelByCustomer, createOrderFeedbackStore, createOrderStore, getDatabase, revalidatePath, requireCustomer, sendOrderCancelledEmail, submit } = vi.hoisted(() => ({
+  cancelByCustomer: vi.fn(),
   createOrderFeedbackStore: vi.fn(),
-  createOrderStore: vi.fn(() => ({ requestCancel })),
+  createOrderStore: vi.fn(() => ({ cancelByCustomer, customerEmailForOrder: async () => "jane@example.com" })),
   getDatabase: vi.fn(),
   revalidatePath: vi.fn(),
   requireCustomer: vi.fn(),
@@ -23,6 +23,10 @@ vi.mock("@/lib/orders/orders", async (importOriginal) => ({
   createOrderStore,
 }));
 vi.mock("next/cache", () => ({ revalidatePath }));
+const afterTasks: (() => Promise<void>)[] = [];
+vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => { afterTasks.push(task); } }));
+vi.mock("@/lib/orders/stock-reservations", () => ({ createStockReservations: () => ({ sendPending: vi.fn() }) }));
+vi.mock("@/lib/orders/live-events", () => ({ publishAfterCommit: vi.fn(), publishCustomerOrderEvent: vi.fn() }));
 
 import { cancelOrder, submitOrderFeedback } from "@/app/(site)/(protected)/profile/orders/actions";
 import { OrderTransitionError } from "@/lib/orders/orders";
@@ -45,8 +49,8 @@ function cancellationFormData(orderId = "12") {
 describe("Order actions", () => {
   beforeEach(() => {
     createOrderFeedbackStore.mockReset().mockReturnValue({ submit });
-    createOrderStore.mockReset().mockReturnValue({ requestCancel });
-    requestCancel.mockReset().mockResolvedValue({ requestId: "r1", replayed: false });
+    createOrderStore.mockReset().mockReturnValue({ cancelByCustomer, customerEmailForOrder: async () => "jane@example.com" });
+    cancelByCustomer.mockReset().mockResolvedValue({ outcome: "requested", requestId: "r1", replayed: false });
     getDatabase.mockReset();
     revalidatePath.mockReset();
     requireCustomer.mockReset().mockResolvedValue({ userId: "customer-1", email: "jane@example.com" });
@@ -107,30 +111,39 @@ describe("Order actions", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  test("asks to cancel the Customer's Order, changes nothing on it, and refreshes the order history", async () => {
-    requestCancel.mockResolvedValueOnce({ requestId: "r1", replayed: false });
+  test("in To ship, asks a Manager to cancel the Customer's Order, changes nothing on it, and refreshes the order history", async () => {
+    cancelByCustomer.mockResolvedValueOnce({ outcome: "requested", requestId: "r1", replayed: false });
     await expect(cancelOrder({}, cancellationFormData())).resolves.toEqual({ requested: true });
 
-    expect(requestCancel).toHaveBeenCalledWith("customer-1", 12, "I ordered by mistake");
+    expect(cancelByCustomer).toHaveBeenCalledWith("customer-1", 12, "I ordered by mistake");
     expect(sendOrderCancelledEmail).not.toHaveBeenCalled();
     expect(revalidatePath).toHaveBeenCalledWith("/profile/orders");
   });
 
-  test("returns a message when the Order can no longer be cancelled", async () => {
-    requestCancel.mockRejectedValueOnce(new OrderTransitionError("cancelled", "dispatched"));
+  test("in To pay, cancels the Order at once and emails the Customer after responding", async () => {
+    const cancelled = { id: 12, status: "cancelled" };
+    cancelByCustomer.mockResolvedValueOnce({ outcome: "cancelled", order: cancelled });
+    await expect(cancelOrder({}, cancellationFormData())).resolves.toEqual({ cancelled: true });
+    for (const task of afterTasks.splice(0)) await task();
+    expect(sendOrderCancelledEmail).toHaveBeenCalledWith("jane@example.com", cancelled);
+    expect(revalidatePath).toHaveBeenCalledWith("/profile/orders");
+  });
+
+  test("returns a message when the Order is already on its way", async () => {
+    cancelByCustomer.mockRejectedValueOnce(new OrderTransitionError("cancelled", "dispatched"));
 
     await expect(cancelOrder({}, cancellationFormData())).resolves.toEqual({
-      message: "This Order can no longer be cancelled here.",
+      message: "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a Return.",
     });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   test("returns a message instead of failing when the request cannot be saved", async () => {
-    requestCancel.mockRejectedValueOnce(new Error("database unavailable"));
+    cancelByCustomer.mockRejectedValueOnce(new Error("database unavailable"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await expect(cancelOrder({}, cancellationFormData())).resolves.toEqual({
-      message: "We couldn't send your request. Please try again.",
+      message: "We couldn't cancel your Order. Please try again.",
     });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -139,7 +152,7 @@ describe("Order actions", () => {
     const formData = cancellationFormData();
     formData.set("reason", "  ");
     await expect(cancelOrder({}, formData)).resolves.toEqual({ message: "Tell us why you are cancelling." });
-    expect(requestCancel).not.toHaveBeenCalled();
+    expect(cancelByCustomer).not.toHaveBeenCalled();
   });
 
   test("rejects a malformed Order id without attempting cancellation", async () => {
@@ -147,6 +160,6 @@ describe("Order actions", () => {
       message: "We couldn't send your request. Please try again.",
     });
     expect(requireCustomer).not.toHaveBeenCalled();
-    expect(requestCancel).not.toHaveBeenCalled();
+    expect(cancelByCustomer).not.toHaveBeenCalled();
   });
 });
