@@ -90,7 +90,7 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
 
 export type LalamoveEventOutcome =
   | { kind: "ignored"; reason: string }
-  | { kind: "updated"; orderId: number; riderChanged: boolean; delivered: boolean };
+  | { kind: "updated"; orderId: number; riderChanged: boolean; delivered: boolean; released: boolean };
 
 /** Why a COMPLETED booking may still leave the Order for Staff to mark delivered. */
 async function blocksCourierDelivery(transaction: Pick<Db, "select">, orderId: number, bookingId: string): Promise<boolean> {
@@ -150,7 +150,7 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
 
     const [order] = await transaction.select().from(orders)
       .where(and(eq(orders.id, saved.orderId), eq(orders.status, "dispatched"), eq(orders.courier, "Lalamove"))).for("update");
-    if (!order) return { kind: "updated", orderId: saved.orderId, riderChanged: false, delivered: false } as const;
+    if (!order) return { kind: "updated", orderId: saved.orderId, riderChanged: false, delivered: false, released: false } as const;
 
     let changed = false;
     if (driver) {
@@ -174,8 +174,28 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
       }
     }
 
+    // No rider (owner's decision, 2026-12-06): a booking that ends before pickup leaves the goods in the shop, so the Order
+    // goes back to preparing for Staff to book again or hand to a manual courier. Once only, and never after a pickup.
+    if (ENDED.has(booking.status) && saved.status !== "PICKED_UP" && !saved.noRiderAt
+      && !await blocksCourierDelivery(transaction, order.id, lalamoveOrderId)) {
+      const [released] = await transaction.update(orders)
+        .set({ status: "preparing", courier: null, courierTrackingUrl: null, riderName: null, riderPlate: null, riderPhone: null })
+        .where(and(eq(orders.id, order.id), eq(orders.status, "dispatched"))).returning({ id: orders.id });
+      if (released) {
+        await transaction.update(orderLalamoveBookings).set({ noRiderAt: new Date() }).where(eq(orderLalamoveBookings.id, lalamoveOrderId));
+        await queueAudit(transaction as never, {
+          // The audit-logs service lists its Actions; this is a courier status change, told apart by `noRider`.
+          action: "delivery.status_changed", outcome: "success", actor: LALAMOVE, target: orderTarget(order.id),
+          description: `Lalamove found no rider for booking ${lalamoveOrderId} (${booking.status}); Order #${order.id} is back in Preparing.`,
+          metadata: { bookingId: lalamoveOrderId, status: booking.status, noRider: true },
+          idempotency_key: `lalamove:${lalamoveOrderId}:no-rider`,
+        });
+      }
+      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: Boolean(released) } as const;
+    }
+
     if (!completed || await blocksCourierDelivery(transaction, order.id, lalamoveOrderId)) {
-      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false } as const;
+      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: false } as const;
     }
     const [delivered] = await transaction.update(orders).set({ status: "delivered", deliveredAt: completedAt ?? new Date() })
       .where(and(eq(orders.id, order.id), eq(orders.status, "dispatched"))).returning({ id: orders.id, customerId: orders.customerId });
@@ -190,7 +210,7 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
         link: `/profile/orders?order=${delivered.id}`,
       }).onConflictDoNothing();
     }
-    return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: Boolean(delivered) } as const;
+    return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: Boolean(delivered), released: false } as const;
   });
 }
 

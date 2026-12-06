@@ -5,6 +5,7 @@ import { getDatabase } from "@/lib/db";
 import { sendFulfilmentEmail } from "@/lib/email/fulfilment-emails";
 import { sendOnceAndRecord } from "@/lib/email/outcomes";
 import { sendPendingCustomerNotifications } from "@/lib/notifications/outbox";
+import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
 import { applyLalamoveEvent } from "@/lib/orders/lalamove-booking";
 import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
 import { createOrderStore } from "@/lib/orders/orders";
@@ -53,7 +54,9 @@ export async function POST(request: Request) {
     const outcome = await applyLalamoveEvent(db, createLalamoveClient(config), lalamoveOrderId);
     if (outcome.kind === "updated") {
       scheduleOrdersChanged();
-      if (outcome.riderChanged || outcome.delivered) {
+      // No rider: CREOMS alerts everyone holding Fulfilment and the Customer's Order shows Preparing again.
+      if (outcome.released) scheduleStaffSignal("Order");
+      if (outcome.riderChanged || outcome.delivered || outcome.released) {
         const orderStore = createOrderStore(db);
         after(() => publishAfterCommit(orderStore.customerIdForOrder(outcome.orderId), { type: "order.updated", orderId: String(outcome.orderId) }, publishCustomerOrderEvent));
       }
