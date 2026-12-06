@@ -61,7 +61,7 @@ function openPage() {
   }
   render(<Page />);
   act(() => deliver.onOpen());
-  // Every Order, so a card that moves from To receive to Completed stays in view.
+  // Every Order, so a card that moves from Ongoing to Completed stays in view.
   fireEvent.click(screen.getByRole("button", { name: /^All/ }));
   return (event: Parameters<typeof deliver.onEvent>[0]) => act(() => deliver.onEvent(event));
 }
