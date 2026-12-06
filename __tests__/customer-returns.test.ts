@@ -264,7 +264,8 @@ describe("Which Orders can be returned (refund-only, online-paid, 2026-12-06)", 
 
   test("a replacement is refused, and an omitted preference means a refund", async () => {
     await expect(service().request("customer-1", orderId, { ...request(), preferredResolution: "replacement" })).rejects.toThrow("refunded only");
-    const { preferredResolution: _omitted, ...rest } = request();
+    const rest = request();
+    delete rest.preferredResolution;
     expect(await service().request("customer-1", orderId, rest)).toMatchObject({ preferredResolution: "refund" });
   });
 });
