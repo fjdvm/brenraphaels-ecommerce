@@ -1,4 +1,4 @@
-import { customerCancelMode } from "./customer-cancellable";
+import { customerCancelMode, PACKING_STARTED } from "./customer-cancellable";
 import { CANCEL_REQUEST_FROZEN, CancelRequestError } from "./cancel-requests";
 import { after } from "next/server";
 import { createStockReservations } from "./stock-reservations";
@@ -11,7 +11,8 @@ import { gatewayProductImages, productThumbnail, type ProductImageFiles, type Pr
 import { and, asc, desc, eq, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products } from "../db/schema";
+import { orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products, stockOutbox } from "../db/schema";
+import { cancelRequestDeclinedEmail, cancelRequestReceivedEmail } from "../email/cancel-request-emails";
 import { courierBooking, deliveryProofLink, type CourierBooking } from "../validators/courier";
 import { fileIdField } from "../validators/file-id";
 import { staffAttribution } from "../validators/staff";
@@ -43,6 +44,14 @@ export const orderStatuses = [
 export type OrderStatus = (typeof orderStatuses)[number];
 
 export class OrderStatusUpdateError extends Error {}
+
+/** A Customer's Cancel after packing started: the window is closed, and the Customer is pointed to "Contact us". */
+export class PackingStartedError extends OrderStatusUpdateError {
+  constructor() {
+    super(PACKING_STARTED);
+    this.name = "PackingStartedError";
+  }
+}
 
 /** The requested status does not follow the Order lifecycle. */
 export class OrderTransitionError extends OrderStatusUpdateError {
@@ -106,6 +115,8 @@ export type Order = {
   /** The Free delivery threshold in force when judged, in centavos; null before the rule has been judged. */
   freeDeliveryThresholdInCentavos?: number | null;
   packedBy?: { id: string; name: string; at: Date } | null;
+  /** When Staff began packing; from then the Customer's cancel request window is closed (owner's decision, 2026-12-07). */
+  packingStartedAt?: Date | null;
   paidById: string | null;
   paidByName: string | null;
   paidAt: Date | null;
@@ -340,6 +351,7 @@ export function createOrderStore<
       freeDelivery: row.freeDelivery,
       freeDeliveryThresholdInCentavos: row.freeDeliveryThresholdInCentavos,
       packedBy: row.packedById && row.packedByName && row.packedAt ? { id: row.packedById, name: row.packedByName, at: row.packedAt } : null,
+      packingStartedAt: row.packingStartedAt,
       paidById: row.paidById,
       paidByName: row.paidByName,
       paidAt: row.paidAt,
@@ -391,6 +403,9 @@ export function createOrderStore<
       if (!(order.status === "paid" || order.status === "confirmed" && order.paymentMethod === "cash-on-delivery")) {
         throw new OrderStatusUpdateError("Only a paid or confirmed Cash on Delivery Order can be packed.");
       }
+      // The packing race (epic-crms#914): a Customer's request that landed after the check outside this lock still wins.
+      // Both sides lock the Order row, so either the request sees packing started or packing sees the request.
+      await assertNotFrozen(tx, orderId);
       if (!order.packingStartedAt) await tx.update(orders).set({
         packingStartedAt: new Date(),
       }).where(eq(orders.id, orderId));
@@ -756,12 +771,19 @@ export function createOrderStore<
     let releaseId: string | undefined;
     let cancelledRow: typeof orders.$inferSelect | undefined;
     const outcome = await db.transaction(async (tx): Promise<{ outcome: "cancelled" } | Extract<CustomerCancelOutcome, { outcome: "requested" }>> => {
-      const [order] = await tx.select({ id: orders.id, status: orders.status, paymentMethod: orders.paymentMethod, customerName: customers.fullName }).from(orders)
+      const [order] = await tx.select({ id: orders.id, status: orders.status, paymentMethod: orders.paymentMethod, packingStartedAt: orders.packingStartedAt, customerName: customers.fullName, customerEmail: customers.email }).from(orders)
         .innerJoin(customers, eq(customers.id, orders.customerId))
         .where(and(eq(orders.id, orderId), eq(orders.customerId, customerId))).for("update", { of: orders });
       if (!order) throw new Error("Order was not found.");
-      const mode = customerCancelMode({ status: order.status as OrderStatus, paymentMethod: order.paymentMethod as PaymentMethod });
+      const mode = customerCancelMode({ status: order.status as OrderStatus, paymentMethod: order.paymentMethod as PaymentMethod, packingStartedAt: order.packingStartedAt });
       if (!mode) throw new OrderTransitionError("cancelled", order.status as OrderStatus);
+      // Packing has started (owner's decision, 2026-12-07): no new request. A request already waiting is answered as a replay.
+      if (mode === "contact") {
+        const [open] = await tx.select({ id: orderCancelRequests.id }).from(orderCancelRequests)
+          .where(and(eq(orderCancelRequests.orderId, orderId), eq(orderCancelRequests.status, "waiting")));
+        if (open) return { outcome: "requested", requestId: open.id, replayed: true };
+        throw new PackingStartedError();
+      }
       const [cancellation] = await tx.select({ id: orderCancellations.id }).from(orderCancellations).where(eq(orderCancellations.orderId, orderId));
       if (cancellation) throw new OrderTransitionError("cancelled", order.status as OrderStatus);
       const actor = customerActor({ id: customerId, fullName: order.customerName });
@@ -794,6 +816,9 @@ export function createOrderStore<
       await tx.insert(customerNotifications).values({ idempotencyKey: `order.cancel-requested:${requestId}`, orderId, customerId, type: "order.cancel-requested",
         title: `Cancellation requested for Order #${orderId}`, body: "We received your request. A manager will review it and email you the decision. Your Order stays as it is until then.",
         link: `/profile/orders?order=${orderId}` }).onConflictDoNothing();
+      // Cancel request received (epic-crms#914): one email per request, sent from the outbox after the commit.
+      await tx.insert(stockOutbox).values({ key: `cancel-request:${requestId}:received-email`, kind: "email",
+        payload: cancelRequestReceivedEmail(order.customerEmail, orderId) }).onConflictDoNothing();
       return { outcome: "requested", requestId, replayed: false };
     });
     deferRelease(releaseId);
@@ -823,7 +848,8 @@ export function createOrderStore<
     const text = reason.trim();
     if (!text) throw new CancelRequestError("Enter a reason for declining the cancellation request.");
     return db.transaction(async tx => {
-      const [order] = await tx.select({ id: orders.id, customerId: orders.customerId }).from(orders).where(eq(orders.id, orderId)).for("update");
+      const [order] = await tx.select({ id: orders.id, customerId: orders.customerId, customerEmail: customers.email }).from(orders)
+        .innerJoin(customers, eq(customers.id, orders.customerId)).where(eq(orders.id, orderId)).for("update", { of: orders });
       const [request] = await tx.select().from(orderCancelRequests).where(and(eq(orderCancelRequests.id, requestId), eq(orderCancelRequests.orderId, orderId))).for("update");
       if (!order || !request) throw new CancelRequestError("Cancellation request was not found.");
       if (request.status === "declined") return { replayed: true };
@@ -833,6 +859,9 @@ export function createOrderStore<
       await tx.insert(customerNotifications).values({ idempotencyKey: `order.cancel-declined:${requestId}`, orderId, customerId: order.customerId, type: "order.cancel-declined",
         title: `Order #${orderId} was not cancelled`, body: `${actor.staffName} declined your cancellation request: ${text}. Your Order carries on.`,
         link: `/profile/orders?order=${orderId}` }).onConflictDoNothing();
+      // Cancel request declined, with the reason (epic-crms#914); it names no one, as the after-dispatch decision email does.
+      await tx.insert(stockOutbox).values({ key: `cancel-request:${requestId}:declined-email`, kind: "email",
+        payload: cancelRequestDeclinedEmail(order.customerEmail, orderId, text) }).onConflictDoNothing();
       return { replayed: false };
     });
   }

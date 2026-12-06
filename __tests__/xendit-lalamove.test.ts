@@ -278,7 +278,7 @@ describe("Booking Lalamove", () => {
   test("EXPIRED with no rider moves a dispatched Lalamove Order back to preparing", async () => {
     const { db, order } = await dispatchedWithLalamove();
     await db.update(orders).set({ riderName: "Juan", riderPlate: "ABC 1234", riderPhone: "09181234567" }).where(eq(orders.id, order.id));
-    expect(await applyLalamoveEvent(db, endedLalamove("EXPIRED"), "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: false, delivered: false, released: true, notices: [{ kind: "finding-rider", occurrence: "LL1" }] });
+    expect(await applyLalamoveEvent(db, endedLalamove("EXPIRED"), "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: false, delivered: false, released: true, notices: [{ kind: "delivery-delayed", occurrence: "LL1" }] });
     const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
     expect(row).toMatchObject({ status: "preparing", courier: null, courierTrackingUrl: null, riderName: null, riderPlate: null, riderPhone: null });
     const [booking] = await db.select().from(orderLalamoveBookings);

@@ -9,7 +9,7 @@ import { viewOrderUrl } from "./order-pickup-confirmed-email";
 import { stableMessageId } from "./stable-message-id";
 
 /** One email per refund per kind: the occurrence is the refund's id, so a retry or resend is never a second email. */
-export const REFUND_EMAIL_KINDS = ["refund-started", "refund-sent", "refund-need-account"] as const;
+export const REFUND_EMAIL_KINDS = ["refund-started", "refund-sent", "refund-need-account", "refund-account-reminder-3d", "refund-account-reminder-7d", "refund-failed"] as const;
 export type RefundEmailKind = (typeof REFUND_EMAIL_KINDS)[number];
 
 export type RefundEmail = {
@@ -65,6 +65,29 @@ export function renderRefundEmail(kind: RefundEmailKind, refund: RefundEmail) {
       more: "We send it as soon as you save your account details.",
       headline: "Where should we send your refund?",
       button: { label: "Give your account details", href: refund.link },
+    },
+    // Bank refund reminders at 3 and 7 days (epic-crms#914). The money never expires; it waits for the account.
+    "refund-account-reminder-3d": {
+      subject: `Reminder: tell us where to send your ${amount} refund`,
+      line: `Your ${amount} refund for ${order} is ready, but we don't know where to send it yet. Tell us which GCash, Maya or bank account to use.`,
+      more: "Your refund doesn't expire. We send it as soon as you save your account details.",
+      headline: "Your refund is waiting for you",
+      button: { label: "Give your account details", href: refund.link },
+    },
+    "refund-account-reminder-7d": {
+      subject: `Your ${amount} refund for ${order} is still waiting`,
+      line: `We still need your GCash, Maya or bank account to send your ${amount} refund for ${order}.`,
+      more: "Your refund doesn't expire. If you need help, reply from your order page and our team will reach out.",
+      headline: "We're still holding your refund",
+      button: { label: "Give your account details", href: refund.link },
+    },
+    // Xendit refused the refund (epic-crms#914): the team retries it, switches it to a payout or sends it by hand.
+    "refund-failed": {
+      subject: `Your refund for ${order} is delayed`,
+      line: `We tried to send your ${amount} refund for ${order}, but the payment provider couldn't complete it.`,
+      more: "Your money is safe. Our team is fixing it now, and we'll email you as soon as it's on its way.",
+      headline: "Your refund is delayed",
+      button: { label: "View your Order", href: viewOrderUrl(refund.orderId) },
     },
   }[kind];
   const note = keptNote(refund.deliveryFeeKept);

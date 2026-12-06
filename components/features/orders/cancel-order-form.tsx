@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { cancelOrder, withdrawCancelRequest, type OrderCancellationState } from "@/app/(site)/(protected)/profile/orders/actions";
 import { Button } from "@/components/ui/button";
 import type { CancelRequestView } from "@/lib/orders/cancel-requests";
-import type { CustomerCancelMode } from "@/lib/orders/customer-cancellable";
+import { contactUsHref, type CustomerCancelMode } from "@/lib/orders/customer-cancellable";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
@@ -15,7 +16,8 @@ export const CANCEL_REASONS = ["I entered the wrong address", "I ordered by mist
 /**
  * The Order card's footer, by phase (owner's decision, 2026-12-06). To pay (`instant`): "Cancel order" asks why and cancels at once,
  * since nothing was paid. To ship (`request`): it sends a request a Manager decides, so the Order stays as it is until then, and the
- * Customer can withdraw it. Neither is optimistic: cancelling releases stock and emails. `defaultOpen` lets a link open the dialog.
+ * Customer can withdraw it. Once packing has started (`contact`, owner's decision 2026-12-07) there is no request: "Contact us" opens
+ * a Ticket about the Order. Neither is optimistic: cancelling releases stock and emails. `defaultOpen` lets a link open the dialog.
  */
 export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = null }: { orderId: number; mode: CustomerCancelMode | null; defaultOpen?: boolean; request?: CancelRequestView | null }) {
   const [state, action, pending] = useActionState(cancelOrder, initialState);
@@ -38,6 +40,7 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
 
   if (state.cancelled) return <p className="text-sm font-medium text-primary" role="status">Order cancelled. Nothing was charged, and we emailed you a confirmation.</p>;
   if (!waiting && mode === null) return null;
+  if (!waiting && (mode === "contact" || state.packingStarted)) return <PackingStarted orderId={orderId} />;
 
   return (
     <div className="flex flex-col gap-3">
@@ -85,6 +88,16 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
       {waiting ? <p className="text-sm font-medium text-primary" role="status">Cancellation requested. A manager will review it and we will email you the decision.</p> : null}
       {declined && !waiting ? <p className="text-sm text-body" role="status">Your last request was declined{declined.decidedByName ? ` by ${declined.decidedByName}` : ""}: {declined.declineReason}. Your order carries on.</p> : null}
       {withdrawMessage ? <p className="text-sm text-red-700" role="alert">{withdrawMessage}</p> : null}
+    </div>
+  );
+}
+
+/** The request window closed when packing started: the Customer writes to the shop instead, in a Ticket about the Order. */
+function PackingStarted({ orderId }: { orderId: number }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <p className="mr-auto text-xs tracking-[0.35px] text-muted" role="status">Packing has started, so this order can no longer be cancelled here.</p>
+      <Button asChild size="pill-sm" variant="pill-outline"><Link href={contactUsHref(orderId)}>Contact us</Link></Button>
     </div>
   );
 }

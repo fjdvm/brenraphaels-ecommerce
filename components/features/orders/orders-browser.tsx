@@ -41,7 +41,7 @@ import {
   type OrderBadge,
   type OrderTab,
 } from "@/lib/orders/order-view";
-import { customerCancelMode } from "@/lib/orders/customer-cancellable";
+import { contactUsHref, customerCancelMode } from "@/lib/orders/customer-cancellable";
 import type { Order } from "@/lib/orders/orders";
 import type { CustomerReturn } from "@/lib/returns/customer-reads";
 import type { ReturnOffer } from "@/lib/returns/return-offers";
@@ -395,6 +395,8 @@ function OrderDetails({
 
       {order.status === "delivered" || order.status === "received" ? <DeliveryPhoto fileId={order.deliveryPhotoFileId} removedAt={order.deliveryPhotoRemovedAt} orderId={order.id} /> : null}
 
+      {order.status === "delivered" && order.fulfillmentMethod === "delivery" ? <MessageUsAboutOrder orderId={order.id} /> : null}
+
       {onlinePayments && needsPayment(order) ? (
         <PayOnlineButton
           amountInCentavos={order.totalInCentavos ?? total}
@@ -427,6 +429,19 @@ function OrderDetails({
         <RequestCancellation request={{ status: "cancelled", reason: order.cancelReason ?? null, declineReason: null }} />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * "Not received" after Lalamove reported the drop-off Completed (epic-crms#914): the Customer opens a Ticket about the Order.
+ * The Order stays delivered; the team checks Lalamove's proof of delivery with them.
+ */
+function MessageUsAboutOrder({ orderId }: { orderId: number }) {
+  return (
+    <p className="text-right text-xs tracking-[0.35px] text-muted">
+      Didn&apos;t get your order, or something isn&apos;t right?{" "}
+      <Link className="font-medium text-primary underline-offset-4 hover:underline" href={contactUsHref(orderId)}>Message us about this Order</Link>
+    </p>
   );
 }
 

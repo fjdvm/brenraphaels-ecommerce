@@ -13,7 +13,7 @@ import { stableMessageId } from "./stable-message-id";
  * timer. Each is sent once per booking (`occurrence` is the booking id; for a rider, the booking and the rider), so a rebook
  * or a second rider emails again. Rider details go to the Customer, as Track Order already shows them.
  */
-export const DELIVERY_EMAIL_KINDS = ["rider-assigned", "picked-up", "finding-rider", "delivery-failed"] as const;
+export const DELIVERY_EMAIL_KINDS = ["rider-assigned", "picked-up", "finding-rider", "delivery-delayed", "delivery-failed"] as const;
 export type DeliveryEmailKind = (typeof DELIVERY_EMAIL_KINDS)[number];
 
 export type DeliveryEmailBooking = {
@@ -64,6 +64,14 @@ export function renderDeliveryEmail(kind: DeliveryEmailKind, booking: DeliveryEm
       headline: "We're finding a new rider",
       line: `The Lalamove rider for Order #${id} couldn't take it. Your order is still with us, and we're booking a new rider.`,
       extra: "We'll email you again when a rider accepts.",
+      button: { label: "View Order", href: orderUrl }, withRider: false,
+    },
+    // Lalamove found no rider at all (the booking expired, epic-crms#914): the goods never left, and the shop books again.
+    "delivery-delayed": {
+      subject: `Order #${id} is delayed: no rider was available`,
+      headline: "Your delivery is delayed",
+      line: `Lalamove couldn't find a rider for Order #${id}, so it hasn't left our shop yet. Your order is safe with us, and we're booking a rider again.`,
+      extra: "We'll email you as soon as a rider accepts. You don't need to do anything.",
       button: { label: "View Order", href: orderUrl }, withRider: false,
     },
     "delivery-failed": {

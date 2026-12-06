@@ -19,7 +19,8 @@ import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
 import { queueFeedbackThankYou } from "@/lib/notifications/gateway";
 import { orderFeedbackInput } from "@/lib/orders/feedback-input";
 import { createOrderReceiptStore, OrderReceiptConflictError, OrderReceiptNotFoundError } from "@/lib/orders/receipt";
-import { createOrderStore, OrderStatusUpdateError, OrderTransitionError, type CustomerCancelOutcome } from "@/lib/orders/orders";
+import { createOrderStore, OrderStatusUpdateError, OrderTransitionError, PackingStartedError, type CustomerCancelOutcome } from "@/lib/orders/orders";
+import { closeOpenInvoices } from "@/lib/orders/close-invoices";
 import { sendOrderCancelledEmail } from "@/lib/email/order-cancelled-email";
 import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
 import { createStockReservations } from "@/lib/orders/stock-reservations";
@@ -39,6 +40,8 @@ export type OrderFeedbackState = {
 export type OrderCancellationState = {
   /** To ship: the request now waits for a Manager. */
   requested?: boolean;
+  /** Packing started before the request arrived: the Customer is pointed to "Contact us". */
+  packingStarted?: boolean;
   /** To pay: the Order is cancelled. */
   cancelled?: boolean;
   message?: string;
@@ -69,6 +72,7 @@ export async function cancelOrder(
   try {
     outcome = await store.cancelByCustomer(customer.userId, parsed.data.orderId, parsed.data.reason);
   } catch (error) {
+    if (error instanceof PackingStartedError) return { message: error.message, packingStarted: true };
     if (error instanceof OrderTransitionError) {
       return { message: "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a refund." };
     }
@@ -80,11 +84,15 @@ export async function cancelOrder(
   scheduleOrdersChanged();
   revalidatePath("/profile/orders");
   if (outcome.outcome === "requested") {
+    // The "request received" email waits in the outbox, which the stock-reservations job sends within minutes.
     if (!outcome.replayed) scheduleStaffSignal("Order");
     return { requested: true };
   }
   const order = outcome.order;
   after(async () => {
+    // To pay: close the Xendit invoice so it stops taking money. If Xendit refuses, the cancel still stands.
+    const config = xenditConfig();
+    await closeOpenInvoices(getDatabase(), config ? createXenditClient(config) : null, order.id);
     try {
       const recipient = await store.customerEmailForOrder(order.id);
       if (recipient) await sendOrderCancelledEmail(recipient, order);

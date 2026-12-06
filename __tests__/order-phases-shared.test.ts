@@ -17,7 +17,13 @@ describe("the Order phase both apps share (CREOMS holds the same table)", () => 
 
 describe("what a Customer's Cancel does in each phase", () => {
   test.each(cases.filter((c) => !c.failedOpen))("$status · $paymentMethod ($phase)", ({ status, paymentMethod, phase }) => {
-    const expected = phase === "to-pay" ? "instant" : phase === "to-ship" ? "request" : null;
+    // The request window closes when packing starts (owner's decision, 2026-12-07): `preparing` gets "Contact us".
+    const expected = phase === "to-pay" ? "instant" : phase === "to-ship" ? (status === "preparing" ? "contact" : "request") : null;
     expect(customerCancelMode({ status, paymentMethod })).toBe(expected);
+  });
+
+  test("a paid Order whose packing has started is past the request window", () => {
+    expect(customerCancelMode({ status: "paid", paymentMethod: "gcash", packingStartedAt: new Date() })).toBe("contact");
+    expect(customerCancelMode({ status: "paid", paymentMethod: "gcash", packingStartedAt: null })).toBe("request");
   });
 });
