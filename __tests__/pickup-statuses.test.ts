@@ -6,7 +6,7 @@ import { customers, orders } from "../lib/db/schema";
 import { completedAtOf } from "../lib/orders/completion";
 import { createFeedbackRequestStore } from "../lib/orders/feedback-requests";
 import { parseInternalOrderStatusUpdate } from "../lib/orders/internal-status";
-import { orderBadges, orderFilterOf, orderTrackerSteps } from "../lib/orders/order-view";
+import { orderBadges, orderPhaseOf, orderTrackerSteps } from "../lib/orders/order-view";
 import { createOrderStore, type OrderStatus } from "../lib/orders/orders";
 import { createOrderReceiptStore } from "../lib/orders/receipt";
 import { createReplacementOrders } from "../lib/orders/replacement-orders";
@@ -109,8 +109,8 @@ test("the new statuses are accepted by the internal status request and show as t
   expect(parseInternalOrderStatusUpdate({ status: "collected", staffId: "a", staffName: "Ana" })).toEqual({ status: "collected" });
   const view = { fulfillmentMethod: "pickup", paymentMethod: "cash-on-delivery", status: "collected", deliveryFeeInCentavos: null,
     paymentProof: null, paymentProofRejection: null, paymentUnderManagerReview: false } as const;
-  expect(orderBadges(view)[0].text).toBe("Picked up");
-  expect(orderFilterOf(view)).toBe("completed");
-  expect(orderFilterOf({ ...view, status: "ready for pickup" })).not.toBe("completed");
+  expect(orderBadges(view)[0].text).toBe("Completed");
+  expect(orderPhaseOf(view)).toBe("completed");
+  expect(orderPhaseOf({ ...view, status: "ready for pickup" })).toBe("to-receive");
   expect(orderTrackerSteps(view)!.every((step) => step.state === "done")).toBe(true);
 });

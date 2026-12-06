@@ -7,7 +7,7 @@ import { customers, orders, orderReturns, returnStatuses } from "../lib/db/schem
 import { createOrderFeedbackStore } from "../lib/orders/feedback";
 import { createFeedbackRequestStore } from "../lib/orders/feedback-requests";
 import { parseInternalOrderStatusUpdate } from "../lib/orders/internal-status";
-import { orderBadges, orderFilterOf, orderTrackerSteps } from "../lib/orders/order-view";
+import { orderBadges, orderPhaseOf, orderTrackerSteps } from "../lib/orders/order-view";
 import { createOrderStore, orderStatuses, type OrderStatus } from "../lib/orders/orders";
 import { createOrderReceiptStore, OrderReceiptConflictError, OrderReceiptNotFoundError } from "../lib/orders/receipt";
 import { createTestDatabase } from "./helpers/test-database";
@@ -90,9 +90,9 @@ test("receipt preserves the original two-day Feedback timer, and completed displ
   expect((await feedbackRequests.due(new Date("2026-10-01T11:59:59Z"))).some((o) => o.orderId === created.id)).toBe(false);
   expect((await feedbackRequests.due(deliveredAt)).some((o) => o.orderId === created.id)).toBe(true);
   const received = (await store.listForCustomer("customer-1")).find((o) => o.id === created.id)!;
-  expect(orderFilterOf(received)).toBe("completed");
+  expect(orderPhaseOf(received)).toBe("completed");
   expect(orderTrackerSteps(received)?.every((step) => step.state === "done")).toBe(true);
-  expect(orderBadges(received)).toEqual([{ text: "Received", tone: "lavender" }]);
+  expect(orderBadges(received)).toEqual([{ text: "Completed", tone: "lavender" }]);
   await expect(createOrderFeedbackStore(db).submit("customer-1", { orderId: created.id, rating: 5, comment: "Thank you" }))
     .resolves.toMatchObject({ orderId: created.id, rating: 5 });
 });

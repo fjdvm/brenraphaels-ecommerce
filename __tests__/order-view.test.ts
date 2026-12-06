@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { formatPlacedAt, orderBadges, orderFilterOf, orderTrackerSteps, type OrderView } from "../lib/orders/order-view";
+import { formatPlacedAt, isToRate, orderBadges, orderPhaseOf, orderTrackerSteps, type OrderView } from "../lib/orders/order-view";
 
 const base: OrderView = {
   fulfillmentMethod: "pickup",
@@ -14,20 +14,29 @@ const order = (overrides: Partial<OrderView>): OrderView => ({ ...base, ...overr
 describe("orderTrackerSteps", () => {
   test("names the pickup steps and marks the current one", () => {
     const steps = orderTrackerSteps(order({ status: "confirmed" }));
-    expect(steps?.map((step) => step.label)).toEqual(["Placed", "Confirmed", "Preparing", "Ready for pickup", "Completed"]);
-    expect(steps?.map((step) => step.state)).toEqual(["done", "current", "upcoming", "upcoming", "upcoming"]);
+    expect(steps?.map((step) => step.label)).toEqual(["To pay", "To ship", "Ready for pickup", "Completed"]);
+    expect(steps?.map((step) => step.state)).toEqual(["done", "current", "upcoming", "upcoming"]);
   });
 
   test("names the delivery steps", () => {
     const steps = orderTrackerSteps(order({ fulfillmentMethod: "delivery", status: "dispatched" }));
-    expect(steps?.map((step) => step.label)).toEqual(["Placed", "Confirmed", "Preparing", "Out for delivery", "Completed"]);
-    expect(steps?.[3].state).toBe("current");
+    expect(steps?.map((step) => step.label)).toEqual(["To pay", "To ship", "To receive", "Completed"]);
+    expect(steps?.[2].state).toBe("current");
   });
 
-  test("treats payment statuses as Confirmed", () => {
-    for (const status of ["awaiting payment", "paid"] as const) {
-      expect(orderTrackerSteps(order({ status }))?.[1].state).toBe("current");
+  test("Cash on Delivery starts in To pay until the shop confirms it", () => {
+    expect(orderTrackerSteps(order({ status: "placed" }))?.[0].state).toBe("current");
+  });
+
+  test("a prepaid Order stays on To pay until it is paid", () => {
+    for (const status of ["placed", "confirmed", "awaiting payment"] as const) {
+      expect(orderTrackerSteps(order({ status, paymentMethod: "gcash" }))?.[0].state).toBe("current");
     }
+    expect(orderTrackerSteps(order({ status: "paid", paymentMethod: "gcash" }))?.[1].state).toBe("current");
+  });
+
+  test("a failed delivery stays on To receive", () => {
+    expect(orderTrackerSteps(order({ fulfillmentMethod: "delivery", status: "dispatched" }), true)?.[2].state).toBe("current");
   });
 
   test("completes every step once delivered", () => {
@@ -39,35 +48,60 @@ describe("orderTrackerSteps", () => {
   });
 });
 
-describe("orderFilterOf", () => {
+describe("orderPhaseOf", () => {
   test.each([
-    [{ status: "placed" }, "ongoing"],
-    [{ status: "preparing" }, "ongoing"],
-    [{ status: "awaiting payment", paymentMethod: "gcash" }, "ongoing"],
-    [{ status: "confirmed", paymentMethod: "gcash" }, "ongoing"],
-    [{ status: "dispatched" }, "ongoing"],
-    [{ status: "ready for pickup" }, "ongoing"],
+    [{ status: "placed" }, "to-pay"],
+    [{ status: "placed", paymentMethod: "gcash" }, "to-pay"],
+    [{ status: "confirmed", paymentMethod: "gcash" }, "to-pay"],
+    [{ status: "awaiting payment", paymentMethod: "gcash" }, "to-pay"],
+    [{ status: "confirmed" }, "to-ship"],
+    [{ status: "paid", paymentMethod: "gcash" }, "to-ship"],
+    [{ status: "preparing" }, "to-ship"],
+    [{ status: "dispatched" }, "to-receive"],
+    [{ status: "ready for pickup" }, "to-receive"],
     [{ status: "delivered" }, "completed"],
+    [{ status: "collected" }, "completed"],
     [{ status: "received" }, "completed"],
     [{ status: "cancelled" }, "cancelled"],
-  ] as const)("files %j under %s", (overrides, filter) => {
-    expect(orderFilterOf(order(overrides))).toBe(filter);
+  ] as const)("files %j under %s", (overrides, phase) => {
+    expect(orderPhaseOf(order(overrides))).toBe(phase);
+  });
+
+  test("a dispatched Order with an open failed delivery is Failed", () => {
+    expect(orderPhaseOf(order({ status: "dispatched" }), true)).toBe("failed");
+  });
+});
+
+describe("isToRate", () => {
+  test("only a completed Order without a rating is To rate", () => {
+    expect(isToRate(order({ status: "delivered" }), false)).toBe(true);
+    expect(isToRate(order({ status: "received" }), true)).toBe(false);
+    expect(isToRate(order({ status: "dispatched" }), false)).toBe(false);
   });
 });
 
 describe("orderBadges", () => {
   test("shows the status plus what the Customer still has to do", () => {
     expect(orderBadges(order({ status: "confirmed", paymentMethod: "gcash" }))).toEqual([
-      { text: "Confirmed", tone: "lavender" },
+      { text: "To pay", tone: "lavender" },
       { text: "Payment needed", tone: "warning" },
     ]);
   });
 
   test("flags a Delivery Order whose fee is still being quoted", () => {
     expect(orderBadges(order({ fulfillmentMethod: "delivery" }))).toEqual([
-      { text: "Placed", tone: "neutral" },
+      { text: "To pay", tone: "lavender" },
+      { text: "Pay on delivery", tone: "neutral" },
       { text: "Delivery fee pending", tone: "warning" },
     ]);
+  });
+
+  test("a Cash on Delivery pickup Order waiting for confirmation says to pay at pickup", () => {
+    expect(orderBadges(order({}))).toEqual([{ text: "To pay", tone: "lavender" }, { text: "Pay at pickup", tone: "neutral" }]);
+  });
+
+  test("a failed delivery shows Failed", () => {
+    expect(orderBadges(order({ fulfillmentMethod: "delivery", status: "dispatched", deliveryFeeInCentavos: 100 }), true)).toEqual([{ text: "Failed", tone: "warning" }]);
   });
 
   test("an Order waiting for payment never shows a proof badge: manual proofs are retired", () => {

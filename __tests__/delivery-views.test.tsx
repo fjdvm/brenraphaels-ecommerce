@@ -30,7 +30,7 @@ describe("the Delivery list", () => {
       delivery({ id: 40, status: "received", courier: "Grab" }),
     ]} />);
     const onTheWay = screen.getByRole("article", { name: "Order #38" });
-    expect(within(onTheWay).getByText("Out for delivery")).toBeTruthy();
+    expect(within(onTheWay).getByText("To receive")).toBeTruthy();
     expect(within(onTheWay).getByRole("link", { name: "Track Order" }).getAttribute("href")).toBe("/profile/delivery/38");
     expect(within(onTheWay).queryByRole("link", { name: /Go to order/ })).toBeNull();
     expect(within(onTheWay).getByText("120 Mesh Ube Powder · 100g × 1")).toBeTruthy();
@@ -41,7 +41,7 @@ describe("the Delivery list", () => {
     expect(within(delivered).getByText(/^Delivered Nov 20, 2026/)).toBeTruthy();
 
     const received = screen.getByRole("article", { name: "Order #40" });
-    expect(within(received).getByText("Received")).toBeTruthy();
+    expect(within(received).getByText("Completed")).toBeTruthy();
     expect(within(received).getByRole("link", { name: /Go to order/ }).getAttribute("href")).toBe("/profile/orders?order=40");
   });
 });

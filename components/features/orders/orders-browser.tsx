@@ -30,13 +30,15 @@ import {
   formatPlacedAt,
   needsPayment,
   paymentDeadline,
+  isToRate,
+  OPEN_PHASES,
   orderBadges,
-  orderFilterOf,
-  ORDER_FILTERS,
+  orderPhaseOf,
+  ORDER_TABS,
   orderTotalInCentavos,
   orderTrackerSteps,
   type OrderBadge,
-  type OrderFilter,
+  type OrderTab,
 } from "@/lib/orders/order-view";
 import { CUSTOMER_CANCELLABLE } from "@/lib/orders/customer-cancellable";
 import type { Order } from "@/lib/orders/orders";
@@ -46,11 +48,23 @@ import { countedReturns, returnStatusLabel } from "@/lib/returns/return-view";
 import { cn } from "@/lib/utils";
 
 export type OrderFeedbackSummary = GivenFeedback;
-export type OrderWithFeedback = { order: Order; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null };
+export type OrderWithFeedback = { order: Order; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null; failedDelivery?: string | null };
 
-type Tab = "all" | OrderFilter | "returns";
+/** The Order's phase chip: Failed while a failed delivery waits to be rebooked. */
+const phaseOf = ({ order, failedDelivery }: OrderWithFeedback) => orderPhaseOf(order, Boolean(failedDelivery));
 
-const tabs: { id: Tab; label: string }[] = [...ORDER_FILTERS, { id: "returns", label: "Returns" }];
+/** True when the Order belongs under a chip: its phase, or To rate for a completed Order without a rating. Returns lists Returns instead. */
+function onTab(entry: OrderWithFeedback, tab: OrderTab) {
+  if (tab === "all") return true;
+  if (tab === "to-rate") return isToRate(entry.order, entry.feedback !== null);
+  return phaseOf(entry) === tab;
+}
+
+/** A linked Order opens under its own chip (To rate when it still waits for a rating); otherwise the earliest open phase holding an Order, else All. */
+function firstTab(orders: OrderWithFeedback[], linked: OrderWithFeedback | undefined): OrderTab {
+  if (linked) return onTab(linked, "to-rate") ? "to-rate" : phaseOf(linked);
+  return OPEN_PHASES.find((phase) => orders.some((entry) => phaseOf(entry) === phase)) ?? "all";
+}
 
 const badgeClass: Record<OrderBadge["tone"], string> = {
   lavender: "bg-lavender text-primary",
@@ -63,22 +77,19 @@ export const ORDERS_PAGE_SIZE = 5;
 
 /** The My orders list: filter chips over expandable Order cards, a page at a time. */
 export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus = false, onlinePayments = null }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; onlinePayments?: OnlinePayments }) {
-  // Ongoing first; a linked Order (?order=) opens in its own group, on the page that holds it.
-  const [filter, setFilter] = useState<Tab>(() => {
-    const linked = orders.find(({ order }) => order.id === focusOrderId);
-    return linked ? orderFilterOf(linked.order) : "ongoing";
-  });
+  // The earliest open phase first; a linked Order (?order=) opens under its own chip, on the page that holds it.
+  const [filter, setFilter] = useState<OrderTab>(() => firstTab(orders, orders.find(({ order }) => order.id === focusOrderId)));
   const [page, setPage] = useState(() => {
     const linked = orders.find(({ order }) => order.id === focusOrderId);
     if (!linked) return 1;
-    const group = orders.filter(({ order }) => orderFilterOf(order) === orderFilterOf(linked.order));
+    const group = orders.filter((entry) => onTab(entry, filter));
     return pageOf(group.indexOf(linked), ORDERS_PAGE_SIZE);
   });
   const [returnsPage, setReturnsPage] = useState(1);
   const listTop = useRef<HTMLDivElement>(null);
   const [scrollToReturn, setScrollToReturn] = useState<number>();
   const [openIds, setOpenIds] = useState<Set<number>>(() => {
-    const ids = new Set(orders.filter(({ order }) => orderFilterOf(order) === "ongoing").slice(0, 1).map(({ order }) => order.id));
+    const ids = new Set(filter === "all" ? [] : orders.filter((entry) => onTab(entry, filter)).slice(0, 1).map(({ order }) => order.id));
     // A Feedback request links here with ?order=: open that Order's card so its form shows.
     const linked = orders.find(({ order }) => order.id === focusOrderId);
     if (linked) ids.add(linked.order.id);
@@ -95,13 +106,18 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
 
   const counts = new Map<string, number>([["all", orders.length], ["returns", countedReturns(returns)]]);
   const returnsByOrder = Map.groupBy(returns, ({ orderId }) => orderId);
-  for (const { order } of orders) counts.set(orderFilterOf(order), (counts.get(orderFilterOf(order)) ?? 0) + 1);
-  const visible = orders.filter(({ order }) => filter === "all" || orderFilterOf(order) === filter);
+  for (const entry of orders) {
+    counts.set(phaseOf(entry), (counts.get(phaseOf(entry)) ?? 0) + 1);
+    if (onTab(entry, "to-rate")) counts.set("to-rate", (counts.get("to-rate") ?? 0) + 1);
+  }
+  const visible = filter === "returns" ? [] : orders.filter((entry) => onTab(entry, filter));
   const shown = paginate(visible, page, ORDERS_PAGE_SIZE);
   const shownReturns = paginate(returns, returnsPage, ORDERS_PAGE_SIZE);
 
-  function choose(next: Tab) {
+  function choose(next: OrderTab) {
     setFilter(next);
+    // To rate opens its cards, so each rating form is ready.
+    if (next === "to-rate") setOpenIds((current) => new Set([...current, ...orders.filter((entry) => onTab(entry, "to-rate")).map(({ order }) => order.id)]));
     setPage(1);
     setReturnsPage(1);
   }
@@ -128,7 +144,7 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
 
   return (
     <div className="flex scroll-mt-24 flex-col gap-[30px]" ref={listTop}>
-      <FilterChips chips={tabs.map(({ id, label }) => ({ id, label, count: counts.get(id) }))} label="Filter orders" onChange={choose} value={filter} />
+      <FilterChips chips={ORDER_TABS.map(({ id, label }) => ({ id, label, count: counts.get(id) }))} label="Filter orders" onChange={choose} value={filter} />
       {filter === "returns" ? (
         <>
           <ReturnsList returns={shownReturns.items} />
@@ -140,8 +156,8 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
         </p>
       ) : (
         <>
-          {shown.items.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest }) => (
-            <OrderCard feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
+          {shown.items.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest, failedDelivery }) => (
+            <OrderCard failedDelivery={failedDelivery ?? null} feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
           ))}
           <ListPagination firstIndex={shown.firstIndex} label="Orders pages" onPage={turnPage} page={shown.page} pageCount={shown.pageCount} shown={shown.items.length} total={visible.length} />
         </>
@@ -179,9 +195,11 @@ function OrderCard({
   onToggle,
   onlinePayments,
   openCancel = false,
+  failedDelivery,
 }: {
   openCancel?: boolean;
   onlinePayments: OnlinePayments;
+  failedDelivery: string | null;
   order: Order;
   orderReturns: CustomerReturn[];
   onShowReturn: (id: number) => void;
@@ -193,7 +211,7 @@ function OrderCard({
   open: boolean;
   onToggle: () => void;
 }) {
-  const badges = orderBadges(order);
+  const badges = orderBadges(order, failedDelivery !== null);
   // The Customer may cancel until the Order is paid or the shop starts preparing it.
   const cancellable = CUSTOMER_CANCELLABLE.includes(order.status);
   const firstLine = order.lines[0];
@@ -245,7 +263,7 @@ function OrderCard({
           <ChevronDown aria-hidden className={cn("size-[18px] transition-transform", open && "rotate-180")} />
         </button>
       </div>
-      {open ? <OrderDetails detailsId={detailsId} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} onlinePayments={onlinePayments} /> : null}
+      {open ? <OrderDetails detailsId={detailsId} failedDelivery={failedDelivery} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} onlinePayments={onlinePayments} /> : null}
     </article>
   );
 }
@@ -261,8 +279,10 @@ function OrderDetails({
   cancelRequest,
   detailsId,
   onlinePayments,
+  failedDelivery,
 }: {
   onlinePayments: OnlinePayments;
+  failedDelivery: string | null;
   order: Order;
   feedback: OrderFeedbackSummary | null;
   cancellable: boolean;
@@ -273,7 +293,7 @@ function OrderDetails({
   cancelRequest: CancelRequestView | null;
   detailsId: string;
 }) {
-  const steps = orderTrackerSteps(order);
+  const steps = orderTrackerSteps(order, failedDelivery !== null);
   const pickup = order.fulfillmentMethod === "pickup";
   const address = order.deliveryAddress;
   const freeDelivery = !pickup && order.freeDelivery === true;
@@ -285,6 +305,12 @@ function OrderDetails({
 
   return (
     <div className="flex flex-col gap-6" id={detailsId}>
+      {failedDelivery !== null ? (
+        <section aria-label="Delivery attempt failed" className="flex flex-col gap-1 bg-warning-soft p-[18px] text-warning">
+          <p className="text-sm font-medium">The delivery attempt failed</p>
+          <p className="text-sm">{failedDelivery}</p>
+        </section>
+      ) : null}
       {steps ? (
         <ol aria-label="Order progress" className="flex">
           {steps.map((step, index) => (

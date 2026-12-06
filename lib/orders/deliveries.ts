@@ -2,7 +2,8 @@ import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import { orderLines, orders } from "../db/schema";
-import type { OrderFilter } from "./order-view";
+import { openFailedDeliveries } from "./open-failed-deliveries";
+import type { OrderPhase } from "./order-view";
 
 /** Statuses an Order with a courier booking passes through: on the way, then delivered, then received by the Customer. */
 export const DELIVERY_STATUSES = ["dispatched", "delivered", "received"] as const;
@@ -19,15 +20,28 @@ export type Delivery = {
   deliveredAt: Date | null;
   /** "Ube Jam · 250g × 1  ·  …", as on the My orders card. */
   summary: string;
+  /** On the way with a failed delivery Staff have not rebooked yet. */
+  failedOpen?: boolean;
 };
+
+/** The Delivery page's chips: the phases a booked Order can be in. There is nothing to pay or ship here. */
+export type DeliveryTab = Extract<OrderPhase, "to-receive" | "failed" | "completed" | "cancelled"> | "all";
+export const DELIVERY_TABS: { id: DeliveryTab; label: string }[] = [
+  { id: "to-receive", label: "To receive" },
+  { id: "failed", label: "Failed" },
+  { id: "completed", label: "Completed" },
+  { id: "cancelled", label: "Cancelled" },
+  { id: "all", label: "All" },
+];
 
 /** True once the rider has handed the Order over: the Customer goes to the Order instead of the map. */
 export const isDelivered = (delivery: Pick<Delivery, "status">) => delivery.status !== "dispatched";
 
-/** The Delivery page's status chip for a card: on the way is Ongoing, delivered or received is Completed. */
-export function deliveryFilterOf(delivery: Pick<Delivery, "status">): OrderFilter {
+/** The Delivery page's chip for a card: on the way is To receive (Failed after a failed attempt), delivered or received is Completed. */
+export function deliveryPhaseOf(delivery: Pick<Delivery, "status" | "failedOpen">): Exclude<DeliveryTab, "all"> {
   if (delivery.status === "cancelled") return "cancelled";
-  return delivery.status === "dispatched" ? "ongoing" : "completed";
+  if (delivery.status === "dispatched") return delivery.failedOpen ? "failed" : "to-receive";
+  return "completed";
 }
 
 /** Where Go to order leads: the My orders card for this Order, opened. */
@@ -54,6 +68,7 @@ export function createDeliveryReader<TQueryResult extends PgQueryResultHKT, TSch
       .from(orderLines)
       .where(inArray(orderLines.orderId, rows.map((row) => row.id)))
       .orderBy(asc(orderLines.id));
+    const failed = await openFailedDeliveries(db, rows.filter((row) => row.status === "dispatched").map((row) => row.id));
     return rows.map((row) => ({
       id: row.id,
       status: row.status as DeliveryStatus,
@@ -61,6 +76,7 @@ export function createDeliveryReader<TQueryResult extends PgQueryResultHKT, TSch
       trackingUrl: row.trackingUrl as string,
       deliveredAt: row.deliveredAt,
       summary: lines.filter((line) => line.orderId === row.id).map((line) => `${line.productName} · ${line.sizeLabel} × ${line.quantity}`).join("  ·  "),
+      failedOpen: failed.has(row.id),
     }));
   }
 

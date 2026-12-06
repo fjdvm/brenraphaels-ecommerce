@@ -1,51 +1,97 @@
 import { isCompletedOrReceived } from "./completion";
 import { isPrepaid } from "./payment-methods";
 import { paymentDeadlineOf } from "./payment-deadline";
-import type { Order, OrderStatus } from "./orders";
+import type { Order } from "./orders";
 
 /** The slice of an Order that decides how it is presented on the My orders page. */
 export type OrderView = Pick<Order, "fulfillmentMethod" | "paymentMethod" | "status" | "deliveryFeeInCentavos" | "paymentProof">;
 
 export type TrackerStep = { label: string; state: "done" | "current" | "upcoming" };
-/** The three groups the Customer filters their Orders and Deliveries by. */
-export type OrderFilter = "ongoing" | "completed" | "cancelled";
-
-/** The status chips on My orders and Delivery, in order; Ongoing is selected first. */
-export const ORDER_FILTERS: { id: OrderFilter | "all"; label: string }[] = [
-  { id: "ongoing", label: "Ongoing" },
-  { id: "completed", label: "Completed" },
-  { id: "cancelled", label: "Cancelled" },
-  { id: "all", label: "All" },
-];
 export type OrderBadge = { text: string; tone: "lavender" | "neutral" | "warning" };
 
-const stageByStatus: Record<Exclude<OrderStatus, "cancelled">, number> = {
-  placed: 0,
-  confirmed: 1,
-  "awaiting payment": 1,
-  paid: 1,
-  preparing: 2,
-  dispatched: 3,
-  "ready for pickup": 3,
-  delivered: 4,
-  collected: 4,
-  received: 4,
+/**
+ * Where an Order is in its journey, as the Customer and the shop both name it (owner's decision, 2026-12-06).
+ * Worked out from the status, the payment method and an open failed delivery; never stored.
+ */
+export type OrderPhase = "to-pay" | "to-ship" | "to-receive" | "completed" | "failed" | "cancelled";
+/** A chip on My orders: a phase, To rate (completed and not yet rated), Returns, or All. */
+export type OrderTab = OrderPhase | "to-rate" | "returns" | "all";
+
+export const ORDER_PHASE_LABELS: Record<OrderPhase, string> = {
+  "to-pay": "To pay",
+  "to-ship": "To ship",
+  "to-receive": "To receive",
+  completed: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
 };
 
-/** The five stops of an Order's journey, or null when a cancelled Order has no journey to show. */
-export function orderTrackerSteps(order: OrderView): TrackerStep[] | null {
-  if (order.status === "cancelled") return null;
-  const labels = [
-    "Placed",
-    "Confirmed",
-    "Preparing",
-    order.fulfillmentMethod === "pickup" ? "Ready for pickup" : "Out for delivery",
-    "Completed",
-  ];
-  const stage = stageByStatus[order.status];
+/** The chips on My orders, in order. */
+export const ORDER_TABS: { id: OrderTab; label: string }[] = [
+  { id: "to-pay", label: "To pay" },
+  { id: "to-ship", label: "To ship" },
+  { id: "to-receive", label: "To receive" },
+  { id: "completed", label: "Completed" },
+  { id: "to-rate", label: "To rate" },
+  { id: "failed", label: "Failed" },
+  { id: "cancelled", label: "Cancelled" },
+  { id: "returns", label: "Returns" },
+  { id: "all", label: "All" },
+];
+
+/** The phases an Order still moves through; the chip opened first is the earliest of them that holds an Order. */
+export const OPEN_PHASES: readonly OrderPhase[] = ["to-pay", "to-ship", "to-receive"];
+
+/**
+ * To pay: not yet cleared to ship. A GCash, Maya or bank Order until it is paid; a Cash on Delivery Order until
+ * Staff confirm it. To ship: paid, or Cash on Delivery confirmed, until the courier or the counter has it.
+ * To receive: on the way or ready for pickup. Failed: on the way with a failed delivery not yet rebooked.
+ */
+export function orderPhaseOf(order: Pick<OrderView, "status" | "paymentMethod">, failedOpen = false): OrderPhase {
+  switch (order.status) {
+    case "cancelled":
+      return "cancelled";
+    case "delivered":
+    case "collected":
+    case "received":
+      return "completed";
+    case "dispatched":
+      return failedOpen ? "failed" : "to-receive";
+    case "ready for pickup":
+      return "to-receive";
+    case "paid":
+    case "preparing":
+      return "to-ship";
+    case "confirmed":
+      return isPrepaid(order.paymentMethod) ? "to-pay" : "to-ship";
+    case "placed":
+    case "awaiting payment":
+      return "to-pay";
+  }
+}
+
+/** A completed Order the Customer has not rated yet: it sits under To rate as well as Completed. */
+export function isToRate(order: Pick<OrderView, "status">, rated: boolean) {
+  return isCompletedOrReceived(order.status) && !rated;
+}
+
+const stageByPhase: Record<Exclude<OrderPhase, "cancelled">, number> = {
+  "to-pay": 0,
+  "to-ship": 1,
+  "to-receive": 2,
+  failed: 2,
+  completed: 3,
+};
+
+/** The four stops of an Order's journey, or null when a cancelled Order has no journey to show. */
+export function orderTrackerSteps(order: OrderView, failedOpen = false): TrackerStep[] | null {
+  const phase = orderPhaseOf(order, failedOpen);
+  if (phase === "cancelled") return null;
+  const labels = ["To pay", "To ship", order.fulfillmentMethod === "pickup" ? "Ready for pickup" : "To receive", "Completed"];
+  const stage = stageByPhase[phase];
   return labels.map((label, index) => ({
     label,
-    state: isCompletedOrReceived(order.status) || index < stage ? "done" : index === stage ? "current" : "upcoming",
+    state: phase === "completed" || index < stage ? "done" : index === stage ? "current" : "upcoming",
   }));
 }
 
@@ -62,20 +108,21 @@ export function awaitingDeliveryFee(order: OrderView) {
     && !isCompletedOrReceived(order.status);
 }
 
-export function orderFilterOf(order: OrderView): OrderFilter {
-  if (order.status === "cancelled") return "cancelled";
-  if (isCompletedOrReceived(order.status)) return "completed";
-  return "ongoing";
-}
+const phaseTone: Record<OrderPhase, OrderBadge["tone"]> = {
+  "to-pay": "lavender",
+  "to-ship": "lavender",
+  "to-receive": "lavender",
+  completed: "lavender",
+  failed: "warning",
+  cancelled: "neutral",
+};
 
-function capitalise(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-export function orderBadges(order: OrderView): OrderBadge[] {
-  const badges: OrderBadge[] = [
-    { text: order.status === "placed" && isPrepaid(order.paymentMethod) ? "Pending Confirmation" : (order.status === "collected" ? "Picked up" : capitalise(order.status)), tone: order.status === "placed" || order.status === "cancelled" ? "neutral" : "lavender" },
-  ];
+/** The phase, then what the Customer still has to know or do. */
+export function orderBadges(order: OrderView, failedOpen = false): OrderBadge[] {
+  const phase = orderPhaseOf(order, failedOpen);
+  const badges: OrderBadge[] = [{ text: ORDER_PHASE_LABELS[phase], tone: phaseTone[phase] }];
+  // A Cash on Delivery Order waits in To pay for the shop to confirm it; the Customer pays the rider or at the counter.
+  if (phase === "to-pay" && !isPrepaid(order.paymentMethod)) badges.push({ text: order.fulfillmentMethod === "pickup" ? "Pay at pickup" : "Pay on delivery", tone: "neutral" });
   if (needsPayment(order)) badges.push({ text: "Payment needed", tone: "warning" });
   if (awaitingDeliveryFee(order)) badges.push({ text: "Delivery fee pending", tone: "warning" });
   return badges;

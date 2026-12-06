@@ -54,12 +54,13 @@ const orders = [2, 1].map((id) => ({ order: order(id), feedback: null, returnInP
 const openReturnsTab = () => fireEvent.click(screen.getByRole("button", { name: /^Returns/ }));
 
 describe("Returns tab", () => {
-  test("sits last, after All, and counts Returns the Customer did not cancel", () => {
+  test("sits after Cancelled and before All, and counts Returns the Customer did not cancel", () => {
     const returns = [aReturn(3, 2), aReturn(2, 1, { status: "cancelled" }), aReturn(1, 1, { status: "declined" })];
     render(<OrdersBrowser orders={orders} returns={returns} />);
 
-    const labels = screen.getAllByRole("button", { pressed: false }).map((button) => button.textContent);
-    expect(labels.findIndex((label) => label?.startsWith("Returns"))).toBe(labels.findIndex((label) => label?.startsWith("All")) + 1);
+    const labels = within(screen.getByRole("group", { name: "Filter orders" })).getAllByRole("button").map((button) => button.textContent);
+    expect(labels.findIndex((label) => label?.startsWith("Returns"))).toBe(labels.findIndex((label) => label?.startsWith("Cancelled")) + 1);
+    expect(labels.findIndex((label) => label?.startsWith("All"))).toBe(labels.findIndex((label) => label?.startsWith("Returns")) + 1);
     expect(screen.getByRole("button", { name: /^Returns\s*2$/ })).toBeTruthy();
   });
 
