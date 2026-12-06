@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, expect, test, vi } from "vitest";
 import { createTestDatabase } from "./helpers/test-database";
 import { FakeShopStock } from "./helpers/fake-shop-stock";
-import { customers, orders, failedDeliveries, stockReservations, stockOutbox } from "../lib/db/schema";
+import { customers, orders, failedDeliveries, orderLalamoveBookings, stockReservations, stockOutbox } from "../lib/db/schema";
 import { createFailedDeliveries } from "../lib/orders/failed-deliveries";
 import { createOrderStore } from "../lib/orders/orders";
 import { createStockReservations } from "../lib/orders/stock-reservations";
@@ -76,4 +76,17 @@ test("refuses empty reasons, Customer choices, Pickup and Orders no longer dispa
   await expect(service.change(order.id, input)).rejects.toThrow("dispatched Delivery");
   await db.update(orders).set({ status: "delivered", fulfillmentMethod: "delivery" }).where(eq(orders.id, order.id));
   await expect(service.change(order.id, input)).rejects.toThrow("dispatched Delivery");
+});
+test("a manual booking is marked delivered with the courier's link, not a photo; a live Lalamove booking marks itself", async () => {
+  const { db, order } = await fixture();
+  const store = createOrderStore(db);
+  await expect(store.advance(order.id, { status: "delivered" })).rejects.toThrow("delivery link");
+  await expect(store.advance(order.id, { status: "delivered", deliveryProofUrl: "http://grab.example/done" })).rejects.toThrow("https://");
+  await expect(store.advance(order.id, { status: "delivered", deliveryProofUrl: "https://grab.example/done", deliveryPhotoFileId: "proof-1" })).rejects.toThrow("delivery link");
+  expect(await store.advance(order.id, { status: "delivered", deliveryProofUrl: "https://grab.example/done" })).toMatchObject({ status: "delivered", deliveryProofUrl: "https://grab.example/done", deliveryPhotoFileId: null });
+
+  const lalamove = await fixture();
+  await lalamove.db.update(orders).set({ courier: "Lalamove" }).where(eq(orders.id, lalamove.order.id));
+  await lalamove.db.insert(orderLalamoveBookings).values({ id: "LL1", orderId: lalamove.order.id, status: "ON_GOING", priceInCentavos: 10500, bookedById: "s1", bookedByName: "Ana" });
+  await expect(createOrderStore(lalamove.db).advance(lalamove.order.id, { status: "delivered", deliveryProofUrl: "https://share.lalamove.com/x" })).rejects.toThrow("Lalamove marks this Order delivered itself");
 });

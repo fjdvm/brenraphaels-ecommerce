@@ -237,6 +237,8 @@ export const orders = pgTable("orders", {
   collectedAt: timestamp("collected_at", { withTimezone: true }),
   /** Private File id of proof of delivery; empty before delivery, for legacy Orders, or after removal. */
   deliveryPhotoFileId: text("delivery_photo_file_id"),
+  /** The courier's page proving a manual booking was delivered (owner's decision, 2026-12-06); replaces the Staff photo. */
+  deliveryProofUrl: text("delivery_proof_url"),
   receivedAt: timestamp("received_at", { withTimezone: true }),
   deliveryPhotoRemovedAt: timestamp("delivery_photo_removed_at", { withTimezone: true }),
   /** Courier booking recorded at dispatch; kept after the tracking link expires. Rider details are optional. */

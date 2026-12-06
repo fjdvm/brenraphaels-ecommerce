@@ -43,7 +43,7 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
 /**
  * Read-only: the Order's latest Lalamove booking with Lalamove's live details, for CREOMS's Delivery page. When Lalamove
  * is down or not set up, the saved booking comes back with `live: false`. 404 when the Order was never booked in the app.
- * A failed drop-off Lalamove reports here is recorded as the Order's failed delivery, as the webhook would.
+ * A failed drop-off or a completion Lalamove reports here is applied as the webhook would.
  */
 export async function GET(request: Request, context: RouteContext<"/api/internal/orders/[id]/lalamove">) {
   if (!verifyCreomsCredential(request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -55,8 +55,9 @@ export async function GET(request: Request, context: RouteContext<"/api/internal
     const client = config ? createLalamoveClient(config) : null;
     const details = await lalamoveDetails(db, client, orderId);
     if (!details) return Response.json({ error: "This Order has no Lalamove booking." }, { status: 404 });
-    // Lalamove may send no webhook for a failed drop-off; whoever opens the delivery first records it (once per booking).
-    if (client && details.live && details.stops.at(-1)?.pod?.status === "FAILED") {
+    // A missed webhook is caught here: whoever opens the delivery first records a failed drop-off or a completed delivery
+    // (each once per booking, as the webhook would).
+    if (client && details.live && (details.stops.at(-1)?.pod?.status === "FAILED" || details.status === "COMPLETED")) {
       try {
         scheduleLalamoveEffects(db, await applyLalamoveEvent(db, client, details.lalamoveOrderId));
       } catch (error) {

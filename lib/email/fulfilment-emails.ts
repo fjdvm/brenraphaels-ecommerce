@@ -103,7 +103,10 @@ export async function renderFulfilmentEmail(kind: FulfilmentEmailKind, order: Or
   if (kind === "preparing") return renderPreparingEmail(order, url);
   if (kind === "dispatched") return renderDispatchedEmail(order, url);
   if (kind === "ready-for-pickup") return renderReadyForPickupEmail(order, await loadPickupInstructions(), url);
-  return renderCompletedEmail(order, url, order.fulfillmentMethod === "delivery" ? await loadDeliveryProof(order.id).catch(() => null) : null);
+  if (order.fulfillmentMethod !== "delivery") return renderCompletedEmail(order, url);
+  const lalamove = await loadDeliveryProof(order.id).catch(() => null);
+  const manual = order.deliveryProofUrl ? { courier: order.courier?.name ?? "the courier", deliveredAt: null, link: order.deliveryProofUrl, photo: null } : null;
+  return renderCompletedEmail(order, url, lalamove ?? manual);
 }
 
 /** Sends one fulfilment email under its stable id and hands back Notification's accepted message id. */
