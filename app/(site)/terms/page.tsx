@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ContentPage } from "@/components/shared/content-page";
+import { COD_ENABLED } from "@/lib/orders/cod";
 
 export const metadata = { title: "Terms of Service" };
 
@@ -42,7 +43,7 @@ export default function TermsPage() {
           Prices may change without notice, but your total, including the
           delivery fee, is fixed when you check out. Senior Citizen and PWD
           discounts are given only for walk-in purchases at our store, not on
-          online orders. We accept Cash on Delivery, and GCash,
+          online orders. We accept {COD_ENABLED ? "Cash on Delivery, and " : ""}GCash,
           Maya and online bank transfer paid on the secure page of our payment
           provider, Xendit. We never ask you to send a payment screenshot.
         </p>

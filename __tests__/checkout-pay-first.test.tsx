@@ -4,6 +4,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 const actions = vi.hoisted(() => ({ addCheckoutAddress: vi.fn(), placeOrder: vi.fn(), quoteCheckoutDelivery: vi.fn() }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+// Cash on Delivery is switched off in the shop (2026-12-06); these tests cover its kept code, switched on.
+vi.mock("@/lib/orders/cod", async (original) => ({ ...(await original<typeof import("@/lib/orders/cod")>()), COD_ENABLED: true }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/(site)/(protected)/checkout/actions", () => actions);
 
@@ -48,7 +50,7 @@ describe("checkout pays first online", () => {
     expect(submit().disabled).toBe(false);
     expect(screen.getByTestId("pay-first-note").textContent).toMatch(/Xendit.*receipt/);
     expect(screen.queryByTestId("pending-confirmation-note")).toBeNull();
-    expect(screen.getByText(/Pay now with GCash/)).toBeTruthy();
+    expect(screen.getByText(/redirected to Xendit's secure page to pay with GCash/)).toBeTruthy();
   });
 
   test("Pay is blocked while the fee is unknown, and Cash on Delivery stays open", () => {

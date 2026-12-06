@@ -14,6 +14,8 @@ const { getDatabase, requireCustomer, sendOrderPlacedEmail, after } = vi.hoisted
   sendOrderPlacedEmail: vi.fn(),
   after: vi.fn<(callback: () => Promise<void>) => void>(),
 }));
+// Cash on Delivery is switched off in the shop (2026-12-06); these tests cover its kept code, switched on.
+vi.mock("@/lib/orders/cod", async (original) => ({ ...(await original<typeof import("@/lib/orders/cod")>()), COD_ENABLED: true }));
 vi.mock("@/lib/db", () => ({ getDatabase }));
 vi.mock("@/lib/customer/current-visitor", () => ({ requireCustomer }));
 vi.mock("@/lib/email/order-placed-email", () => ({ sendOrderPlacedEmail }));

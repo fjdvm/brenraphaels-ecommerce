@@ -14,6 +14,7 @@ import { sendOrderPlacedSignal } from "@/lib/notifications/gateway";
 import { fetchPaymentAvailability } from "@/lib/orders/payment-availability";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-details";
 import { isPrepaid } from "@/lib/orders/payment-methods";
+import { COD_ENABLED, COD_OFF_MESSAGE } from "@/lib/orders/cod";
 import { isInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "@/lib/orders/delivery-area";
 import { createCartStore } from "@/lib/orders/cart";
 import { onlySizes } from "@/lib/orders/cart-selection";
@@ -132,6 +133,8 @@ export async function placeOrder(input: unknown): Promise<PlacedOrder> {
   if (!parsed.addressId) {
     throw new Error("Choose an Address for Delivery.");
   }
+  // Cash on Delivery is hidden for now: a stale page or a hand-made request asking for it is refused.
+  if (parsed.paymentMethod === "cash-on-delivery" && !COD_ENABLED) throw new Error(COD_OFF_MESSAGE);
   // The page can be stale: the shop may have switched this method off since checkout opened.
   if (isPrepaid(parsed.paymentMethod) && !(await fetchPaymentAvailability())[parsed.paymentMethod]) {
     throw new Error(`${PAYMENT_LABELS[parsed.paymentMethod]} can't be used right now. Choose another payment method, or try again shortly.`);
