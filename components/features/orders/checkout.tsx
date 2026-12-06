@@ -2,7 +2,7 @@
 
 import { FEE_TO_FOLLOW_COPY } from "@/lib/orders/fee-to-follow-copy";
 import { FREE_DELIVERY_CONFIRMATION_NOTICE, qualifiesForFreeDelivery } from "@/lib/orders/free-delivery";
-import { ArrowRight, Check, Loader2, MapPin, Package, Plus, Truck, Wallet } from "lucide-react";
+import { ArrowRight, Check, Landmark, Loader2, MapPin, Package, Plus, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -49,9 +49,10 @@ import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "@/lib/o
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
 const ONLINE_PREPAID = [
-  { method: "gcash", icon: Wallet, description: "You'll be redirected to Xendit's secure page to pay with GCash." },
-  { method: "maya", icon: Wallet, description: "You'll be redirected to Xendit's secure page to pay with Maya." },
-  { method: "bank-transfer", icon: Wallet, description: "You'll be redirected to Xendit's secure page to pay by bank or card." },
+  { method: "gcash", icon: Wallet, logo: "/images/payment-methods/gcash.png", description: "You'll be redirected to Xendit's secure page to pay with GCash." },
+  { method: "maya", icon: Wallet, logo: "/images/payment-methods/maya.png", description: "You'll be redirected to Xendit's secure page to pay with Maya." },
+  // Many banks pay through Xendit, so bank transfer shows a bank rather than one brand.
+  { method: "bank-transfer", icon: Landmark, logo: null, description: "You'll be redirected to Xendit's secure page to pay by bank or card." },
 ] as const;
 
 /** The add-address dialog offers only the delivery area: NCR, and Rizal in CALABARZON. */
@@ -234,8 +235,9 @@ export function CheckoutView({
           <Panel title="Payment method">
             <fieldset className="flex flex-col border border-line bg-white" data-testid="payment-options">
               <legend className="sr-only">Payment method</legend>
-              {ONLINE_PREPAID.map(({ method, icon, description }) => (
+              {ONLINE_PREPAID.map(({ method, icon, logo, description }) => (
                 <PaymentRow
+                  logo={logo}
                   checked={paymentMethod === method}
                   description={description}
                   disabled={!availability[method]}
@@ -433,7 +435,7 @@ function RadioDot({ checked }: { checked: boolean }) {
 }
 
 /** One row of the payment list; the chosen row opens to say where the Customer pays. */
-function PaymentRow({ checked, children, description, disabled = false, disabledText = "Unavailable right now. Choose another payment method.", icon: Icon, label, onChange, value }: { checked: boolean; children?: ReactNode; description: string; disabled?: boolean; disabledText?: string; icon: typeof Truck; label: string; onChange: () => void; value: string }) {
+function PaymentRow({ checked, children, description, disabled = false, disabledText = "Unavailable right now. Choose another payment method.", icon: Icon, label, logo = null, onChange, value }: { checked: boolean; children?: ReactNode; description: string; disabled?: boolean; disabledText?: string; icon: typeof Truck; label: string; logo?: string | null; onChange: () => void; value: string }) {
   return (
     <div className="border-b border-line last:border-b-0">
       <label
@@ -447,7 +449,13 @@ function PaymentRow({ checked, children, description, disabled = false, disabled
           <span className="text-sm font-medium text-ink">{label}</span>
           {disabled ? <span className="text-xs text-body">{disabledText}</span> : null}
         </span>
-        <Icon aria-hidden className="size-[22px] shrink-0 text-ink" />
+        {logo ? (
+          // The brand's own mark, shown at 28 px from a 64 px image so it stays sharp; the name beside it is what screen readers read.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img alt="" className="size-7 shrink-0 object-contain" data-logo={value} height={28} src={logo} width={28} />
+        ) : (
+          <span aria-hidden className="flex size-7 shrink-0 items-center justify-center bg-surface-soft text-ink"><Icon className="size-[18px]" /></span>
+        )}
       </label>
       {checked && !disabled ? (
         <div className="border-t border-line bg-surface-soft px-6 py-5 text-center text-sm leading-normal tracking-[0.35px] text-body" data-testid={`payment-detail-${value}`}>
