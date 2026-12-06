@@ -13,7 +13,7 @@ import type { DeliveryEmailKind } from "@/lib/email/delivery-emails";
 import { courierBooking } from "@/lib/validators/courier";
 
 import { STORE_PICKUP_POINT, serviceTypeFor } from "./delivery-quote";
-import { LALAMOVE_FAILED_MESSAGE, LALAMOVE_FAILED_REASON } from "./lalamove-failure";
+import { LALAMOVE_FAILED_MESSAGE, LALAMOVE_FAILED_REASON, openFailedDeliveryCancellation } from "./lalamove-failure";
 import { LALAMOVE, orderTarget, queueAudit } from "../audit/record";
 import { roadRoute, routePoints, type RoadRoute, type RoutePoint } from "../couriers/route";
 
@@ -49,8 +49,8 @@ const STORE_PHONE = phones.find((phone) => phone.label === "Store")?.number ?? p
  * Staff book a Lalamove rider for a packed Delivery Order: a fresh quote (checkout quotes expire after minutes), then the
  * booking. The Order row is locked meanwhile, so two clicks never book two riders; an Order with a live booking gets that
  * booking back. Booking is an outside effect, so CREOMS waits for this answer and never shows it optimistically.
- * A dispatched Order with a failed delivery books again only once that failure is cleared for a rebook (the Customer paid
- * the redelivery fee, or Staff chose rebook); the new booking then replaces the failed run's link and closes the failure.
+ * A dispatched Order with a failed delivery books again only for an attempt recorded before 2026-12-07 with a rebook next step;
+ * since then every failure is cancelled and refunded. The new booking then replaces the failed run's link and closes it.
  */
 export async function bookLalamove(db: Db, client: LalamoveClient, orderId: number, staff: { staffId: string; staffName: string }): Promise<BookingResult> {
   return db.transaction(async (transaction) => {
@@ -70,13 +70,11 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
       };
     }
     if (!["preparing", "dispatched"].includes(order.status)) throw new LalamoveBookingError("Pack the Order before booking a rider.");
-    // After a failed delivery, only an attempt cleared for a rebook (its redelivery fee paid, or Staff chose rebook) books again.
+    // After a failed delivery, only an older attempt set to be rebooked books again.
     const open = attempts.findLast((attempt) => !attempt.rebookedAt);
     if (order.status === "dispatched" && open) {
       if (open.disposition || open.nextStep !== "rebook") {
-        throw new LalamoveBookingError(open.nextStep === "await-customer"
-          ? "The Customer hasn't paid the redelivery fee yet. Send the fee, or wait for their refund request."
-          : "This failed delivery isn't set to be rebooked.");
+        throw new LalamoveBookingError("This failed delivery is being cancelled and refunded, so it isn't booked again.");
       }
     }
 
@@ -169,10 +167,15 @@ async function recordLalamoveFailure(transaction: Db, orderId: number, bookingId
     .where(and(eq(failedDeliveries.orderId, orderId), isNull(failedDeliveries.rebookedAt))).limit(1);
   if (open) return false;
   const [recorded] = await transaction.insert(failedDeliveries).values({
-    id: randomUUID(), orderId, reason: LALAMOVE_FAILED_REASON, nextStep: "await-customer", customerMessage: LALAMOVE_FAILED_MESSAGE,
+    id: randomUUID(), orderId, reason: LALAMOVE_FAILED_REASON, nextStep: "request-cancellation", customerMessage: LALAMOVE_FAILED_MESSAGE,
     staffId: "lalamove", staffName: "Lalamove", source: "lalamove", lalamoveBookingId: bookingId, ...(failedAt ? { createdAt: failedAt } : {}),
   }).onConflictDoNothing().returning({ id: failedDeliveries.id });
   if (!recorded) return false;
+  // Straight to Approvals (owner's decision, 2026-12-07): the cancellation with refund waits for a Manager. An Order has one
+  // cancellation at most, so a replay never opens a second.
+  await openFailedDeliveryCancellation(transaction, {
+    id: randomUUID(), orderId, reason: LALAMOVE_FAILED_REASON, actor: { type: "courier", id: "lalamove", name: "Lalamove" },
+  });
   const [order] = await transaction.select({ customerId: orders.customerId }).from(orders).where(eq(orders.id, orderId));
   await transaction.insert(customerNotifications).values({
     idempotencyKey: `order.delivery-failed:${bookingId}`, orderId, customerId: order.customerId, type: "order.delivery-failed",
@@ -261,7 +264,7 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
 
     // Unable to deliver (owner's decision, 2026-12-06): the rider picked the goods up but could not hand them over. Lalamove
     // keeps the booking PICKED_UP and marks the drop-off's proof FAILED; an end after pickup means the same. The Order stays
-    // dispatched with a failed delivery from Lalamove, so the Customer can ask for a refund or a paid redelivery.
+    // dispatched with a failed delivery from Lalamove, and its cancellation with refund waits for a Manager (2026-12-07).
     if (dropOff?.status === "FAILED" || (ENDED.has(status) && current.status === "PICKED_UP")) {
       const failed = await recordLalamoveFailure(transaction, order.id, lalamoveOrderId, dropOff?.failedAt ?? null);
       const notices: DeliveryNotice[] = failed ? [{ kind: "delivery-failed", occurrence: lalamoveOrderId }] : [];

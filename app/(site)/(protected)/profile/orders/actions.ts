@@ -10,8 +10,6 @@ import { orderTarget, recordCustomerAudit } from "@/lib/audit/record";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { CancelRequestError } from "@/lib/orders/cancel-requests";
-import { CancellationError, createOrderCancellations } from "@/lib/orders/cancellations";
-import { FAILED_DELIVERY_REFUND_REASON } from "@/lib/orders/lalamove-failure";
 import {
   OrderFeedbackAlreadySubmittedError,
   OrderFeedbackNotAvailableError,
@@ -95,29 +93,6 @@ export async function cancelOrder(
     await publishAfterCommit(Promise.resolve(customer.userId), { type: "order.updated", orderId: String(order.id) }, publishCustomerOrderEvent);
   });
   return { cancelled: true };
-}
-
-/**
- * After a failed delivery the Customer caused, such as Lalamove's recipient unreachable (owner's decision, 2026-12-06),
- * the Customer asks for a refund. A Manager approves it in CREOMS; the delivery fee is kept. Not optimistic: it starts a
- * money decision, so the button waits for this answer.
- */
-export async function requestFailedDeliveryRefund(orderId: number): Promise<{ ok: true } | { ok: false; message: string }> {
-  const id = positiveIntegerField("Order ID").safeParse(String(orderId));
-  if (!id.success) return { ok: false, message: "We couldn't find that Order." };
-  const customer = await requireCustomer();
-  try {
-    await createOrderCancellations(getDatabase()).request(id.data, { reason: FAILED_DELIVERY_REFUND_REASON }, { type: "customer", id: customer.userId, name: customer.fullName });
-  } catch (error) {
-    if (error instanceof CancellationError) return { ok: false, message: "This Order can't be refunded here. Message us and we'll help." };
-    console.error("Requesting a refund after a failed delivery failed", error);
-    return { ok: false, message: "We couldn't send your request. Please try again." };
-  }
-  scheduleOrdersChanged();
-  scheduleStaffSignal("Order");
-  after(() => createStockReservations(getDatabase()).sendPending().catch((error) => console.error("Refund request audit stays queued for the cron job", error)));
-  revalidatePath("/profile/orders");
-  return { ok: true };
 }
 
 /** Takes back a waiting cancellation request so the Order carries on. */

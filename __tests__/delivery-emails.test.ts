@@ -32,7 +32,9 @@ describe("Lalamove delivery emails", () => {
     expect(finding.text).not.toContain("TestDriver");
     const failed = renderDeliveryEmail("delivery-failed", booking, url);
     expect(failed.subject).toBe("We couldn't deliver Order #8");
-    expect(failed.text).toContain("request a refund");
+    expect(failed.text).toContain("refund your payment once a manager approves");
+    expect(failed.text).toContain("order again");
+    expect(failed.text).not.toContain("deliver it again");
     expect(failed.text).not.toContain("TestDriver");
   });
 

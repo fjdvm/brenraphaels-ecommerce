@@ -21,7 +21,6 @@ import { createOrderReceiptStore } from "@/lib/orders/receipt";
 import { createOrderStore } from "@/lib/orders/orders";
 import { isCompletedOrReceived } from "@/lib/orders/completion";
 import { openFailedDeliveries } from "@/lib/orders/open-failed-deliveries";
-import { failedDeliveryOptions } from "@/lib/orders/failed-delivery-options";
 import { listCustomerReturns } from "@/lib/returns/customer-reads";
 import { createReturnOfferStore } from "@/lib/returns/return-offers";
 
@@ -54,11 +53,10 @@ async function OrdersPageContent({ searchParams }: { searchParams: PageProps<"/p
   const cancellations = await listCustomerCancellations(getDatabase(), customer.userId);
   const cancelRequests = await listCustomerCancelRequests(getDatabase(), customer.userId);
   const failed = await openFailedDeliveries(getDatabase(), orders.filter((order) => order.status === "dispatched").map((order) => order.id));
-  const failedOptions = await failedDeliveryOptions(getDatabase(), customer.userId, [...failed.keys()]);
   const withFeedback = await Promise.all(
     orders.map(async (order) => {
       const feedback = isCompletedOrReceived(order.status) ? await feedbackStore.forOrder(customer.userId, order.id) : undefined;
-      return { order, feedback: feedback ? { rating: feedback.rating, comment: feedback.comment, createdAt: feedback.createdAt } : null, returnInProgress: withReturnInProgress.has(order.id), returnOffer: returnOffers.get(order.id) ?? null, cancellation: cancellations.get(order.id) ?? null, cancelRequest: cancelRequests.get(order.id) ?? null, failedDelivery: failed.get(order.id) ?? null, failedOptions: failedOptions.get(order.id) ?? null };
+      return { order, feedback: feedback ? { rating: feedback.rating, comment: feedback.comment, createdAt: feedback.createdAt } : null, returnInProgress: withReturnInProgress.has(order.id), returnOffer: returnOffers.get(order.id) ?? null, cancellation: cancellations.get(order.id) ?? null, cancelRequest: cancelRequests.get(order.id) ?? null, failedDelivery: failed.get(order.id) ?? null };
     }),
   );
 
