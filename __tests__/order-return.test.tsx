@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -67,6 +67,14 @@ async function addLabelInfo(user: ReturnType<typeof userEvent.setup>, dialog: HT
   fireEvent.change(within(dialog).getByLabelText(/^Expiry date/), { target: { value: "2026-12-20" } });
 }
 
+/** Returns are refund-only (2026-12-06), so every request carries confirmed refund details. */
+async function addRefundDetails(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+  await user.selectOptions(within(dialog).getByLabelText(/^Refund method/), "gcash");
+  fireEvent.change(within(dialog).getByLabelText(/^Account name/), { target: { value: "Maria Santos" } });
+  fireEvent.change(within(dialog).getByLabelText(/^Account number/), { target: { value: "09171234567" } });
+  await user.click(within(dialog).getByRole("checkbox", { name: /I confirm these refund details/ }));
+}
+
 describe("Return button", () => {
   test("shows with the time left on an eligible Order", async () => {
     renderOrder(offer());
@@ -116,7 +124,14 @@ describe("Return form", () => {
     expect(within(dialog).getByText("Refund to GCash")).toBeTruthy();
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     expect(within(dialog).getByText(/Refund to GCash · ₱100/)).toBeTruthy();
-    expect(within(dialog).getByText(/sent to your GCash within 3 working days/i)).toBeTruthy();
+    expect(within(dialog).getByText(/goes back through your GCash payment/i)).toBeTruthy();
+  });
+
+  test("offers no replacement: the Customer is told to place a new Order instead", async () => {
+    const { dialog } = await open();
+    expect(within(dialog).queryByRole("radio", { name: /Replacement/ })).toBeNull();
+    expect(within(dialog).getByText(/we do not send replacements\. Want a new one instead\? Place a new Order\./)).toBeTruthy();
+    expect(within(dialog).queryByText(/Cash on Delivery/)).toBeNull();
   });
 
   test("names every missing field and sends nothing", async () => {
@@ -124,7 +139,7 @@ describe("Return form", () => {
     await user.click(within(dialog).getByRole("button", { name: "Review request" }));
     const alerts = within(dialog).getAllByRole("alert").map((alert) => alert.textContent);
     expect(alerts).toEqual(expect.arrayContaining([
-      "Choose at least one item to return.", "Choose a reason.", "Attach one to three photos.", "Choose a refund or a replacement.",
+      "Choose at least one item to return.", "Choose a reason.", "Attach one to three photos.",
     ]));
     expect(within(dialog).queryByRole("button", { name: "Yes, send request" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -142,7 +157,7 @@ describe("Return form", () => {
 
   test("marks required fields with an asterisk and leaves the Note optional", async () => {
     const { dialog } = await open();
-    for (const name of ["Items to return", "Reason", "Photos", "Video", "Batch code", "Expiry date", "What would you prefer?"]) {
+    for (const name of ["Items to return", "Reason", "Photos", "Video", "Batch code", "Expiry date"]) {
       const label = within(dialog).getByText((_, element) => element?.matches("label, legend") === true && element.textContent === `${name}*`);
       expect(label.querySelector("[aria-hidden]")?.textContent).toBe("*");
     }
@@ -181,7 +196,7 @@ describe("Return form", () => {
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "damaged");
     await user.upload(within(dialog).getByLabelText(/Photos/), photo); await addLabelInfo(user, dialog);
-    await user.click(within(dialog).getByRole("radio", { name: "Replacement" }));
+    await addRefundDetails(user, dialog);
   }
 
   test("asks to confirm before anything uploads or submits", async () => {
@@ -209,7 +224,8 @@ describe("Return form", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/RMA-15 requested/));
     const submit = fetchMock.mock.calls.find(([url]) => url === "/api/orders/7/returns")!;
     expect(JSON.parse(submit[1].body)).toEqual({ orderLineIds: [1], reason: "damaged", note: "", batchCode: "BR-2611-A", expiryDate: "2026-12-20",
-      preferredResolution: "replacement", photoUploadTokens: ["tok"], videoUploadToken: "tok" });
+      preferredResolution: "refund", photoUploadTokens: ["tok"], videoUploadToken: "tok",
+      refundDestination: { method: "gcash", accountName: "Maria Santos", accountNumber: "09171234567", bankName: "", confirmed: true } });
     expect(refresh).toHaveBeenCalled();
   });
 
@@ -234,19 +250,16 @@ describe("Refund destination", () => {
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "damaged");
     await user.upload(within(dialog).getByLabelText(/Photos/), photo); await addLabelInfo(user, dialog);
-    await user.click(within(dialog).getByRole("radio", { name: /^Refund/ }));
     return { user, dialog };
   }
 
-  test("asks for the method, account name and number only when a refund is chosen, never pre-filled from a payment proof", async () => {
+  test("asks for the method, account name and number, never pre-filled from a payment proof", async () => {
     const { user, dialog } = await openForRefund();
     expect(within(dialog).getByLabelText(/^Refund method/)).toBeTruthy();
     expect((within(dialog).getByLabelText(/^Account name/) as HTMLInputElement).value).toBe("");
     expect(within(dialog).queryByLabelText("Bank name")).toBeNull();
     await user.selectOptions(within(dialog).getByLabelText(/^Refund method/), "bank-transfer");
     expect(within(dialog).getByLabelText(/^Bank name/)).toBeTruthy();
-    await user.click(within(dialog).getByRole("radio", { name: "Replacement" }));
-    expect(within(dialog).queryByLabelText("Refund method")).toBeNull();
   });
 
   test("pre-fills only from the details the Customer confirmed before", async () => {
@@ -266,10 +279,14 @@ describe("Refund destination", () => {
     expect(screen.queryByText("Send this Return request?")).toBeNull();
   });
 
-  test("is not asked for a Cash on Delivery Order whose cash was not collected", async () => {
-    const { dialog } = await openForRefund(offer({ paymentMethod: "cash-on-delivery", refundable: false }));
-    expect(within(dialog).queryByLabelText("Refund method")).toBeNull();
-    expect(within(dialog).getByText(/nothing to refund/)).toBeTruthy();
+  test("a Cash on Delivery Order offers no Return while Cash on Delivery Returns are switched off", async () => {
+    renderOrder(offer({ paymentMethod: "cash-on-delivery", refundable: true }));
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(screen.queryByRole("button", { name: "Return items" })).toBeNull();
+    cleanup();
+    // The same Order paid online does offer it, so the absence above is the switch, not a slow render.
+    renderOrder(offer());
+    expect(await screen.findByRole("button", { name: "Return items" })).toBeTruthy();
   });
 
   test("shows the details on the confirm step and sends them confirmed", async () => {
@@ -310,7 +327,7 @@ describe("Optimistic request", () => {
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "damaged");
     await user.upload(within(dialog).getByLabelText(/Photos/), photo); await addLabelInfo(user, dialog);
-    await user.click(within(dialog).getByRole("radio", { name: "Replacement" }));
+    await addRefundDetails(user, dialog);
     await user.click(within(dialog).getByRole("button", { name: "Review request" }));
     await user.click(await screen.findByRole("button", { name: "Yes, send request" }));
   }

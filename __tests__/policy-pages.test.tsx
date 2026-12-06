@@ -21,7 +21,10 @@ describe("customer policy pages follow the current workflow", () => {
     const page = text(renderToStaticMarkup(<ReturnsPage />));
     expect(page).toContain("within 24 hours of delivery");
     expect(page).toContain("batch code and expiry date");
-    expect(page).toContain("Refunds are sent through Xendit");
+    expect(page).toContain("the refund goes back through Xendit");
+    expect(page).toContain("orders paid online");
+    expect(page).toContain("We do not send replacements");
+    expect(page).not.toMatch(/Cash on Delivery/);
     expect(page).not.toMatch(/two hours/i);
   });
 
