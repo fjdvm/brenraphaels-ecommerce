@@ -3,7 +3,8 @@ import { ZodError } from "zod";
 import { createLalamoveClient, LalamoveError, lalamoveConfig } from "@/lib/couriers/lalamove";
 import { getDatabase } from "@/lib/db";
 import { verifyCreomsCredential } from "@/lib/orders/creoms-credential";
-import { bookLalamove, LalamoveBookingError, lalamoveDetails } from "@/lib/orders/lalamove-booking";
+import { applyLalamoveEvent, bookLalamove, LalamoveBookingError, lalamoveDetails } from "@/lib/orders/lalamove-booking";
+import { scheduleLalamoveEffects } from "@/lib/orders/lalamove-event-effects";
 import { staffAttribution } from "@/lib/validators/staff";
 
 export const runtime = "nodejs";
@@ -42,6 +43,7 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
 /**
  * Read-only: the Order's latest Lalamove booking with Lalamove's live details, for CREOMS's Delivery page. When Lalamove
  * is down or not set up, the saved booking comes back with `live: false`. 404 when the Order was never booked in the app.
+ * A failed drop-off Lalamove reports here is recorded as the Order's failed delivery, as the webhook would.
  */
 export async function GET(request: Request, context: RouteContext<"/api/internal/orders/[id]/lalamove">) {
   if (!verifyCreomsCredential(request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -49,8 +51,18 @@ export async function GET(request: Request, context: RouteContext<"/api/internal
   if (!Number.isSafeInteger(orderId) || orderId < 1) return Response.json({ error: "Invalid Order id." }, { status: 400 });
   const config = lalamoveConfig();
   try {
-    const details = await lalamoveDetails(getDatabase(), config ? createLalamoveClient(config) : null, orderId);
+    const db = getDatabase();
+    const client = config ? createLalamoveClient(config) : null;
+    const details = await lalamoveDetails(db, client, orderId);
     if (!details) return Response.json({ error: "This Order has no Lalamove booking." }, { status: 404 });
+    // Lalamove may send no webhook for a failed drop-off; whoever opens the delivery first records it (once per booking).
+    if (client && details.live && details.stops.at(-1)?.pod?.status === "FAILED") {
+      try {
+        scheduleLalamoveEffects(db, await applyLalamoveEvent(db, client, details.lalamoveOrderId));
+      } catch (error) {
+        console.error("Lalamove's failed drop-off could not be recorded; the webhook will try again", error);
+      }
+    }
     return Response.json(details, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Lalamove details failed", error);

@@ -1,4 +1,6 @@
-import { and, desc, eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import type { LalamoveClient } from "@/lib/couriers/lalamove";
@@ -10,6 +12,7 @@ import { phones } from "@/lib/site/store-info";
 import { courierBooking } from "@/lib/validators/courier";
 
 import { STORE_PICKUP_POINT, serviceTypeFor } from "./delivery-quote";
+import { LALAMOVE_FAILED_MESSAGE, LALAMOVE_FAILED_REASON } from "./lalamove-failure";
 import { LALAMOVE, orderTarget, queueAudit } from "../audit/record";
 import { roadRoute, routePoints, type RoadRoute, type RoutePoint } from "../couriers/route";
 
@@ -94,7 +97,7 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
 
 export type LalamoveEventOutcome =
   | { kind: "ignored"; reason: string }
-  | { kind: "updated"; orderId: number; riderChanged: boolean; delivered: boolean; released: boolean };
+  | { kind: "updated"; orderId: number; riderChanged: boolean; delivered: boolean; released: boolean; failed?: boolean };
 
 /** Why a COMPLETED booking may still leave the Order for Staff to mark delivered. */
 async function blocksCourierDelivery(transaction: Pick<Db, "select">, orderId: number, bookingId: string): Promise<boolean> {
@@ -109,6 +112,39 @@ async function blocksCourierDelivery(transaction: Pick<Db, "select">, orderId: n
   if (cancellations.some((row) => row.status !== "cancelled" && row.approval === "waiting-manager" || row.status === "settling")) return true;
   const failed = await transaction.select().from(failedDeliveries).where(eq(failedDeliveries.orderId, orderId));
   return failed.some((attempt) => attempt.disposition || !attempt.rebookedAt);
+}
+
+/**
+ * Records Lalamove's "unable to deliver" as the Order's failed delivery, once per booking. Nothing is recorded when the
+ * booking is not the Order's latest, or Staff already recorded a failed delivery that is still open. Returns true when
+ * this call recorded it.
+ */
+async function recordLalamoveFailure(transaction: Db, orderId: number, bookingId: string, failedAt: Date | null): Promise<boolean> {
+  const [latest] = await transaction.select({ id: orderLalamoveBookings.id }).from(orderLalamoveBookings)
+    .where(eq(orderLalamoveBookings.orderId, orderId)).orderBy(desc(orderLalamoveBookings.createdAt)).limit(1);
+  if (latest?.id !== bookingId) return false;
+  const [open] = await transaction.select({ id: failedDeliveries.id }).from(failedDeliveries)
+    .where(and(eq(failedDeliveries.orderId, orderId), isNull(failedDeliveries.rebookedAt))).limit(1);
+  if (open) return false;
+  const [recorded] = await transaction.insert(failedDeliveries).values({
+    id: randomUUID(), orderId, reason: LALAMOVE_FAILED_REASON, nextStep: "await-customer", customerMessage: LALAMOVE_FAILED_MESSAGE,
+    staffId: "lalamove", staffName: "Lalamove", source: "lalamove", lalamoveBookingId: bookingId, ...(failedAt ? { createdAt: failedAt } : {}),
+  }).onConflictDoNothing().returning({ id: failedDeliveries.id });
+  if (!recorded) return false;
+  const [order] = await transaction.select({ customerId: orders.customerId }).from(orders).where(eq(orders.id, orderId));
+  await transaction.insert(customerNotifications).values({
+    idempotencyKey: `order.delivery-failed:${bookingId}`, orderId, customerId: order.customerId, type: "order.delivery-failed",
+    title: `We couldn't deliver Order #${orderId}`, body: LALAMOVE_FAILED_MESSAGE, link: `/profile/orders?order=${orderId}`,
+  }).onConflictDoNothing();
+  await queueAudit(transaction as never, {
+    // A courier status change, told apart by `unableToDeliver`; the failed delivery's own id names it in CREOMS.
+    action: "delivery.status_changed", outcome: "success", actor: LALAMOVE, target: orderTarget(orderId),
+    description: `Lalamove could not deliver booking ${bookingId} for Order #${orderId}: ${LALAMOVE_FAILED_REASON}.`,
+    customer_description: `We couldn't deliver Order #${orderId}.`,
+    metadata: { bookingId, failedDeliveryId: recorded.id, unableToDeliver: true },
+    idempotency_key: `lalamove:${bookingId}:unable-to-deliver`,
+  });
+  return true;
 }
 
 /**
@@ -181,6 +217,14 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
       }
     }
 
+    // Unable to deliver (owner's decision, 2026-12-06): the rider picked the goods up but could not hand them over. Lalamove
+    // keeps the booking PICKED_UP and marks the drop-off's proof FAILED; an end after pickup means the same. The Order stays
+    // dispatched with a failed delivery from Lalamove, so the Customer can ask for a refund or a paid redelivery.
+    if (dropOff?.status === "FAILED" || (ENDED.has(status) && current.status === "PICKED_UP")) {
+      const failed = await recordLalamoveFailure(transaction, order.id, lalamoveOrderId, dropOff?.failedAt ?? null);
+      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: false, failed } as const;
+    }
+
     // No rider (owner's decision, 2026-12-06): a booking that ends before pickup leaves the goods in the shop, so the Order
     // goes back to preparing for Staff to book again or hand to a manual courier. Once only, and never after a pickup.
     if (ENDED.has(status) && BEFORE_PICKUP.has(current.status) && !current.noRiderAt
@@ -229,7 +273,7 @@ export type LalamoveDetails = {
   checkoutQuoteInCentavos: number | null;
   price: { base: number | null; extraMileage: number | null; surcharge: number | null; total: number } | null;
   distanceMeters: number | null;
-  stops: { lat: number | null; lng: number | null; address: string | null; pod: { status: string; image: string | null; deliveredAt: string | null } | null }[];
+  stops: { lat: number | null; lng: number | null; address: string | null; pod: { status: string; image: string | null; deliveredAt: string | null; failedAt: string | null } | null }[];
   rider: {
     name: string | null; phone: string | null; plate: string | null; photo: string | null;
     location: { lat: number; lng: number; updatedAt: string | null } | null;
@@ -281,7 +325,7 @@ export async function lalamoveDetails(
       price: booking.price ?? null,
       distanceMeters: booking.distanceMeters ?? null,
       stops: (booking.stops ?? []).map((stop) => ({
-        ...stop, pod: stop.pod ? { ...stop.pod, deliveredAt: stop.pod.deliveredAt?.toISOString() ?? null } : null,
+        ...stop, pod: stop.pod ? { ...stop.pod, deliveredAt: stop.pod.deliveredAt?.toISOString() ?? null, failedAt: stop.pod.failedAt?.toISOString() ?? null } : null,
       })),
       rider: driver ? {
         name: driver.name, phone: driver.phone, plate: driver.plate, photo: driver.photo ?? null,

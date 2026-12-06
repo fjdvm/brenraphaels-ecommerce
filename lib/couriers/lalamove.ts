@@ -20,7 +20,8 @@ export type Driver = {
 /** A stop as Lalamove reports it, with its proof of delivery once the rider completes it. */
 export type Stop = {
   lat: number | null; lng: number | null; address: string | null;
-  pod: { status: string; image: string | null; deliveredAt: Date | null } | null;
+  /** FAILED with `failedAt` when the rider could not deliver (recipient unreachable), seen in the sandbox on 2026-12-06. */
+  pod: { status: string; image: string | null; deliveredAt: Date | null; failedAt?: Date | null } | null;
 };
 /** Everything Lalamove reports about one booking, for CREOMS's read-only Delivery page. */
 export type OrderDetails = Booking & {
@@ -177,7 +178,7 @@ type RawOrder = {
   distance?: { value?: string | number; unit?: string };
   stops?: {
     coordinates?: { lat?: string | number; lng?: string | number }; address?: string;
-    POD?: { status?: string; image?: string; deliveredAt?: string };
+    POD?: { status?: string; image?: string; deliveredAt?: string; failedAt?: string };
   }[];
 };
 
@@ -210,6 +211,7 @@ function toDetails(data: RawOrder): OrderDetails {
         status: stop.POD.status,
         image: stop.POD.image && /^https:\/\//.test(stop.POD.image) ? stop.POD.image : null,
         deliveredAt: toDate(stop.POD.deliveredAt),
+        failedAt: toDate(stop.POD.failedAt),
       } : null,
     })),
     distanceMeters: distance === null ? null : data.distance?.unit === "km" ? Math.round(distance * 1000) : Math.round(distance),

@@ -696,7 +696,13 @@ export const failedDeliveries = pgTable("failed_deliveries", {
   disposedAt: timestamp("disposed_at", { withTimezone: true }),
   rebookedAt: timestamp("rebooked_at", { withTimezone: true }),
   courier: jsonb("courier").$type<import("../validators/courier").CourierBooking>(),
-}, table => [index("failed_deliveries_order").on(table.orderId), check("failed_deliveries_disposition_check", sql`${table.disposition} in ('restock', 'write-off')`)]);
+  /** Who reported it: Staff in CREOMS, or Lalamove's own "unable to deliver" (owner's decision, 2026-12-06). */
+  source: text("source").notNull().default("staff"),
+  /** The Lalamove booking that failed, when Lalamove reported it; one failed delivery per booking. */
+  lalamoveBookingId: text("lalamove_booking_id"),
+}, table => [index("failed_deliveries_order").on(table.orderId), check("failed_deliveries_disposition_check", sql`${table.disposition} in ('restock', 'write-off')`),
+  check("failed_deliveries_source_check", sql`${table.source} in ('staff', 'lalamove')`),
+  uniqueIndex("failed_deliveries_lalamove_booking").on(table.lalamoveBookingId).where(sql`${table.lalamoveBookingId} is not null`)]);
 
 /** A request never changes an Order; CREOMS owns the named Manager/CEO approval chain. */
 export const orderCancellations = pgTable("order_cancellations", {

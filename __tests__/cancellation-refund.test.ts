@@ -40,7 +40,7 @@ test("cancelled items on a paid Order refund only those items", async () => {
 });
 
 test("the delivery fee is kept only for a failed delivery the Customer caused", () => {
-  expect(CUSTOMER_FAULT_REASONS).toEqual(["Customer not home", "Wrong or incomplete address", "Refused the item"]);
+  expect(CUSTOMER_FAULT_REASONS).toEqual(["Customer not home", "Wrong or incomplete address", "Refused the item", "Recipient unreachable"]);
   for (const reason of CUSTOMER_FAULT_REASONS) expect(keptDeliveryFee({ reason, deliveryFeeInCentavos: 12000 })).toBe(12000);
   expect(keptDeliveryFee({ reason: "Damaged in transit", deliveryFeeInCentavos: 12000 })).toBe(0);
   expect(keptDeliveryFee({ reason: "Refused to pay COD", deliveryFeeInCentavos: 12000 })).toBe(0);
