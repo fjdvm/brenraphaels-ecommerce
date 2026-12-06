@@ -213,7 +213,7 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
         customerId: delivered.customerId,
         type: "order.delivered",
         title: `Your Order #${delivered.id} was delivered`,
-        body: "Your Order was delivered. Your Refund window is 24 hours from delivery to request a Return. Marking the Order received closes the window early.",
+        body: "Your Order was delivered. Your Refund window is 24 hours from delivery to request a refund. Marking the Order received closes the window early.",
         link: `/profile/orders?order=${delivered.id}`,
       }).onConflictDoNothing();
     }

@@ -13,6 +13,6 @@ export async function GET() {
     return Response.json({ returns: await listCustomerReturns(getDatabase(), visitor.customer.userId) }, { headers: noStore });
   } catch (error) {
     console.error("Customer Returns could not be read", error);
-    return Response.json({ error: "We couldn't load your Returns. Please refresh and try again." }, { status: 500, headers: noStore });
+    return Response.json({ error: "We couldn't load your refund requests. Please refresh and try again." }, { status: 500, headers: noStore });
   }
 }

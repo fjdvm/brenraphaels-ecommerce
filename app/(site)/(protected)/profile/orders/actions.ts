@@ -70,7 +70,7 @@ export async function cancelOrder(
     outcome = await store.cancelByCustomer(customer.userId, parsed.data.orderId, parsed.data.reason);
   } catch (error) {
     if (error instanceof OrderTransitionError) {
-      return { message: "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a Return." };
+      return { message: "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a refund." };
     }
     if (error instanceof OrderStatusUpdateError) return { message: error.message };
     console.error("Cancelling the Order failed", error);

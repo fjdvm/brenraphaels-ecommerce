@@ -23,7 +23,7 @@ const url = "https://shop.example.test/profile/orders?order=8";
 describe("rendering", () => {
   test("carries the order number, items, Delivery fee, amount, date, method, reference and the proof", () => {
     const { subject, html, text } = renderReturnRefundedEmail(refund, url, true);
-    expect(subject).toBe("Return RMA-5 refunded");
+    expect(subject).toBe("Refund request RMA-5 refunded");
     for (const part of ["Order #8", "Ube Jam · 250 g × 2", "₱200", "Delivery fee", "₱50", "₱250", "Nov 18, 2026", "GCash", "GC-2026-0001", "cid:refund-proof"]) expect(html).toContain(part);
     expect(text).toContain("Reference: GC-2026-0001");
     expect(text).toContain("Method: GCash");

@@ -150,7 +150,7 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
       {filter === "returns" ? (
         <>
           <ReturnsList returns={shownReturns.items} />
-          <ListPagination firstIndex={shownReturns.firstIndex} label="Returns pages" onPage={turnPage} page={shownReturns.page} pageCount={shownReturns.pageCount} shown={shownReturns.items.length} total={returns.length} />
+          <ListPagination firstIndex={shownReturns.firstIndex} label="Refund request pages" onPage={turnPage} page={shownReturns.page} pageCount={shownReturns.pageCount} shown={shownReturns.items.length} total={returns.length} />
         </>
       ) : visible.length === 0 ? (
         <p className="border border-line bg-white p-10 text-body" role="status">

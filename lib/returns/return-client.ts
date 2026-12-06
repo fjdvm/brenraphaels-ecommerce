@@ -21,7 +21,7 @@ export type ReturnSubmission = {
 
 export type ReturnResult = { ok: true; number: string } | { ok: false; message: string };
 
-const failed = "We couldn't send your Return request. Please check your connection and try again.";
+const failed = "We couldn't send your refund request. Please check your connection and try again.";
 
 async function readError(response: Response) {
   const body = await response.json().catch(() => null);
@@ -79,6 +79,6 @@ export async function cancelReturn(returnId: number, send: typeof fetch = fetch)
     const response = await postJson(send, `/api/returns/${returnId}/cancel`, {});
     return response.ok ? { ok: true } : { ok: false, message: await readError(response) };
   } catch {
-    return { ok: false, message: "We couldn't cancel this Return. Please try again." };
+    return { ok: false, message: "We couldn't cancel this refund request. Please try again." };
   }
 }

@@ -60,10 +60,10 @@ test("a requested Return notice carries its RMA number", async () => {
   const [record] = await db.insert(orderReturns).values({ orderId, reason: "damaged", amountInCentavos: 1 }).returning();
   // A requested Return is stored by createCustomerReturns in production; seed its durable notice here.
   await db.insert(customerNotifications).values({ idempotencyKey: `return.requested:${record.id}`,
-    orderId, customerId: "customer-1", type: "return.requested", title: `Return RMA-${record.id} requested`,
-    body: "We've received your Return request.", link: `/profile/orders?order=${orderId}` });
+    orderId, customerId: "customer-1", type: "return.requested", title: `Refund request RMA-${record.id} received`,
+    body: "We've received your refund request.", link: `/profile/orders?order=${orderId}` });
   await notifyReturnChange(db, record, senders);
-  expect(sent.email).toMatchObject([{ title: `Return RMA-${record.id} requested` }]);
+  expect(sent.email).toMatchObject([{ title: `Refund request RMA-${record.id} received` }]);
   expect(sent.notification).toHaveLength(1);
 });
 

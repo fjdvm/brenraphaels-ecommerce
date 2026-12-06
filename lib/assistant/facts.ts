@@ -62,7 +62,7 @@ export function orderCard(order: AssistantOrder, now: Date): Card {
   if (order.receivedAt) lines.push({ label: "Received", value: formatWhen(order.receivedAt) });
   const ends = returnWindowEnds(order);
   if (ends && !order.receivedAt) {
-    lines.push({ label: "Return window", value: ends.getTime() > now.getTime() ? `open until ${formatWhen(ends)}` : `closed since ${formatWhen(ends)}` });
+    lines.push({ label: "Refund window", value: ends.getTime() > now.getTime() ? `open until ${formatWhen(ends)}` : `closed since ${formatWhen(ends)}` });
   }
   return { title: `Order #${order.id}`, lines };
 }
@@ -72,7 +72,7 @@ export const deliveryFeeText = `Delivery fees usually fall between ₱${delivery
 export const shopInfoText = `Pickup is at our store: ${address}. Hours: ${storeSchedule.map((row) => `${row.days} ${row.hours}`).join("; ")}. ${closedDay}.`;
 
 export const shopRulesText =
-  "You can cancel an order before it is dispatched. A GCash order that is not paid within 24 hours is cancelled. You can request a Return within 24 hours of delivery. Delivery is free for orders over ₱2,500. We accept GCash, Maya, bank transfer and cash on delivery. GCash, Maya and bank orders are paid online with Pay now on your order page, on Xendit's secure page, once the shop confirms the order.";
+  "You can cancel an order before it is dispatched. A GCash order that is not paid within 24 hours is cancelled. You can request a refund within 24 hours of delivery on an order paid online. Delivery is free for orders over ₱2,500. We accept GCash, Maya, bank transfer and cash on delivery. GCash, Maya and bank orders are paid online with Pay now on your order page, on Xendit's secure page, once the shop confirms the order.";
 
 /** Fixed shop facts for the kinds that need no Order. */
 export function shopFact(kind: QuestionKind): string | undefined {

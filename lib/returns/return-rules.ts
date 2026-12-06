@@ -13,4 +13,4 @@ export function returnsOpenFor(paymentMethod: string, codEnabled = COD_RETURNS_E
   return (onlineReturnMethods as readonly string[]).includes(paymentMethod);
 }
 
-export const returnsClosedMessage = "Returns are available for Orders paid online.";
+export const returnsClosedMessage = "Refunds are available for Orders paid online.";

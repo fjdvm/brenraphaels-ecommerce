@@ -58,6 +58,6 @@ export async function handleCustomerReturn(request: Request, idParam: string, ac
     if (error instanceof ReturnRequestError) return Response.json({ error: error.message }, { status: error.status });
     if (error instanceof ReturnTransitionError) return Response.json({ error: error.message }, { status: error.message === "Return not found." ? 404 : 409 });
     console.error("Customer Return failed", error);
-    return Response.json({ error: "We couldn't complete this Return request. Please refresh and try again." }, { status: 500 });
+    return Response.json({ error: "We couldn't complete this refund request. Please refresh and try again." }, { status: 500 });
   }
 }

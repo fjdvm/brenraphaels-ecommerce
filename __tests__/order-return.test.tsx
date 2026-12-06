@@ -78,7 +78,7 @@ async function addRefundDetails(user: ReturnType<typeof userEvent.setup>, dialog
 describe("Return button", () => {
   test("shows with the time left on an eligible Order", async () => {
     renderOrder(offer());
-    expect(await screen.findByRole("button", { name: "Return items" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Request a refund" })).toBeTruthy();
     expect(screen.getByText("23h 0m left")).toBeTruthy();
   });
 
@@ -87,21 +87,21 @@ describe("Return button", () => {
     expect(await screen.findByText(/Return RMA-12 was declined/)).toBeTruthy();
     expect(screen.getByText("The batch code in the video does not match.", { exact: false })).toBeTruthy();
     expect(screen.getByText("Reason for decline:")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Return items" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request a refund" })).toBeNull();
   });
 
-  test("shows Return window closed instead once 24 hours have passed", async () => {
+  test("shows Refund window closed instead once 24 hours have passed", async () => {
     renderOrder(offer({ deliveredAtMs: now - 25 * 3_600_000 }));
-    expect(await screen.findByText("Return window closed")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Return items" })).toBeNull();
+    expect(await screen.findByText("Refund window closed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Request a refund" })).toBeNull();
   });
 
   test("is absent without an offer, or when every item is already in a Return", () => {
     renderOrder(null);
-    expect(screen.queryByRole("button", { name: "Return items" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request a refund" })).toBeNull();
     cleanup();
     renderOrder(offer({ lines: [line(3, false)] }));
-    expect(screen.queryByRole("button", { name: "Return items" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request a refund" })).toBeNull();
   });
 });
 
@@ -109,7 +109,7 @@ describe("Return form", () => {
   async function open() {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime, applyAccept: false });
     renderOrder(offer());
-    await user.click(await screen.findByRole("button", { name: "Return items" }));
+    await user.click(await screen.findByRole("button", { name: "Request a refund" }));
     return { user, dialog: await screen.findByRole("dialog") };
   }
 
@@ -157,7 +157,7 @@ describe("Return form", () => {
 
   test("marks required fields with an asterisk and leaves the Note optional", async () => {
     const { dialog } = await open();
-    for (const name of ["Items to return", "Reason", "Photos", "Video", "Batch code", "Expiry date"]) {
+    for (const name of ["Items to refund", "Reason", "Photos", "Video", "Batch code", "Expiry date"]) {
       const label = within(dialog).getByText((_, element) => element?.matches("label, legend") === true && element.textContent === `${name}*`);
       expect(label.querySelector("[aria-hidden]")?.textContent).toBe("*");
     }
@@ -203,10 +203,10 @@ describe("Return form", () => {
     const { user, dialog } = await open();
     await fillValid(user, dialog);
     await user.click(within(dialog).getByRole("button", { name: "Review request" }));
-    expect(await screen.findByText("Send this Return request?")).toBeTruthy();
+    expect(await screen.findByText("Send this refund request?")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Go back" }));
-    expect(screen.getByText("Return items", { selector: "h2" })).toBeTruthy();
+    expect(screen.getByText("Request a refund", { selector: "h2" })).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -245,7 +245,7 @@ describe("Refund destination", () => {
   async function openForRefund(returnOffer = offer()) {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime, applyAccept: false });
     renderOrder(returnOffer);
-    await user.click(await screen.findByRole("button", { name: "Return items" }));
+    await user.click(await screen.findByRole("button", { name: "Request a refund" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "damaged");
@@ -276,17 +276,17 @@ describe("Refund destination", () => {
       "Choose where to send your refund.", "Enter the account name.", "Enter the account number.",
       "Confirm your refund details before continuing.",
     ]));
-    expect(screen.queryByText("Send this Return request?")).toBeNull();
+    expect(screen.queryByText("Send this refund request?")).toBeNull();
   });
 
   test("a Cash on Delivery Order offers no Return while Cash on Delivery Returns are switched off", async () => {
     renderOrder(offer({ paymentMethod: "cash-on-delivery", refundable: true }));
     await act(async () => { vi.advanceTimersByTime(1000); });
-    expect(screen.queryByRole("button", { name: "Return items" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request a refund" })).toBeNull();
     cleanup();
     // The same Order paid online does offer it, so the absence above is the switch, not a slow render.
     renderOrder(offer());
-    expect(await screen.findByRole("button", { name: "Return items" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Request a refund" })).toBeTruthy();
   });
 
   test("shows the details on the confirm step and sends them confirmed", async () => {
@@ -322,7 +322,7 @@ describe("Optimistic request", () => {
     fetchMock.mockImplementation(send);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime, applyAccept: false });
     renderOrder(offer());
-    await user.click(await screen.findByRole("button", { name: "Return items" }));
+    await user.click(await screen.findByRole("button", { name: "Request a refund" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     await user.selectOptions(within(dialog).getByLabelText(/^Reason/), "damaged");
@@ -334,14 +334,14 @@ describe("Optimistic request", () => {
 
   test("shows the Return as requested the moment the Customer confirms, before the server answers", async () => {
     await submit(() => new Promise<Response>(() => {}));
-    expect((await screen.findByRole("status")).textContent).toBe("Return requested. Sending…");
+    expect((await screen.findByRole("status")).textContent).toBe("Refund requested. Sending…");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("rolls back and reopens the form with the reason when the server refuses", async () => {
     await submit(() => json({ error: "The 24-hour Return window has closed." }, 409));
     expect((await screen.findByRole("alert")).textContent).toBe("The 24-hour Return window has closed.");
-    expect(screen.queryByText("Return requested. Sending…")).toBeNull();
+    expect(screen.queryByText("Refund requested. Sending…")).toBeNull();
     expect(screen.getByRole("button", { name: "Review request" })).toBeTruthy();
   });
 });
@@ -352,7 +352,7 @@ describe("Requested Return", () => {
   test("shows the RMA number and no Return button", () => {
     renderOrder(requested, true);
     expect(screen.getByText("Return RMA-15 requested.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Return items" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request a refund" })).toBeNull();
   });
 
   test("cancels only after the dialog is confirmed", async () => {
@@ -361,21 +361,21 @@ describe("Requested Return", () => {
     renderOrder(requested, true);
     await user.click(screen.getByRole("button", { name: "Cancel return" }));
     expect(fetchMock).not.toHaveBeenCalled();
-    await user.click(await screen.findByRole("button", { name: "Yes, cancel Return" }));
+    await user.click(await screen.findByRole("button", { name: "Yes, cancel request" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/returns/15/cancel", expect.objectContaining({ method: "POST" })));
-    expect((await screen.findByRole("status")).textContent).toBe("Return cancelled.");
+    expect((await screen.findByRole("status")).textContent).toBe("Refund request cancelled.");
   });
 
   test("keeping the Return cancels nothing, and a refused cancel shows why", async () => {
     const user = userEvent.setup();
     renderOrder(requested, true);
     await user.click(screen.getByRole("button", { name: "Cancel return" }));
-    await user.click(await screen.findByRole("button", { name: "Keep Return" }));
+    await user.click(await screen.findByRole("button", { name: "Keep request" }));
     expect(fetchMock).not.toHaveBeenCalled();
 
     fetchMock.mockImplementation(() => json({ error: "Return already changed or this move is not allowed." }, 409));
     await user.click(screen.getByRole("button", { name: "Cancel return" }));
-    await user.click(await screen.findByRole("button", { name: "Yes, cancel Return" }));
+    await user.click(await screen.findByRole("button", { name: "Yes, cancel request" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/already changed/);
   });
 });

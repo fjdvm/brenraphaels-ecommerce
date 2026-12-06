@@ -2,13 +2,13 @@ import Link from "next/link";
 
 import { ContentPage } from "@/components/shared/content-page";
 
-export const metadata = { title: "Return & Refund Policy" };
+export const metadata = { title: "Refund Policy" };
 
 const linkClass = "font-semibold text-primary underline";
 
 export default function ReturnsPage() {
   return (
-    <ContentPage eyebrow="Customer care" title="Return & Refund Policy">
+    <ContentPage eyebrow="Customer care" title="Refund Policy">
       <section>
         <h2 className="font-serif text-2xl text-primary">
           1. Perishable Goods
@@ -23,7 +23,7 @@ export default function ReturnsPage() {
         <p>
           We refund products that arrive damaged, defective or spoiled, or
           that are not what you ordered, once we have verified your report.
-          Returns are available for orders paid online (GCash, Maya or bank
+          Refunds are available for orders paid online (GCash, Maya or bank
           transfer). We do not send replacements: if you would like the item
           again, please place a new order.
         </p>

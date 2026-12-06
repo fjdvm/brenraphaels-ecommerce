@@ -133,7 +133,7 @@ describe("Order actions", () => {
     cancelByCustomer.mockRejectedValueOnce(new OrderTransitionError("cancelled", "dispatched"));
 
     await expect(cancelOrder({}, cancellationFormData())).resolves.toEqual({
-      message: "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a Return.",
+      message: "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a refund.",
     });
     expect(revalidatePath).not.toHaveBeenCalled();
   });

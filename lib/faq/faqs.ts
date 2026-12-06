@@ -131,14 +131,14 @@ export const faqGroups: FaqGroup[] = [
     ]
   },
   {
-    heading: "Returns & Refunds",
+    heading: "Refunds",
     faqs: [
       {
         question: "What if my order arrives damaged or spoiled?",
         answer: {
           paragraphs: [
             "For an order paid online, report it from My orders within 24 hours of delivery, with the reason, photos and a short video that show the batch code and expiry date. Once our team verifies it, we refund you through Xendit. We do not send replacements; if you would like the item again, please place a new order. You do not need to ship the item back.",
-            "Please check your items before marking your order as received, because that ends the 24-hour window. See our Return & Refund Policy for the details."
+            "Please check your items before marking your order as received, because that ends the 24-hour window. See our Refund Policy for the details."
           ]
         }
       }

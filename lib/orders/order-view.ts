@@ -36,7 +36,7 @@ export const ORDER_TABS: { id: OrderTab; label: string }[] = [
   { id: "to-rate", label: "To rate" },
   { id: "failed", label: "Failed" },
   { id: "cancelled", label: "Cancelled" },
-  { id: "returns", label: "Returns" },
+  { id: "returns", label: "Refunds" },
   { id: "all", label: "All" },
 ];
 

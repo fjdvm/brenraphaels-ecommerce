@@ -17,26 +17,26 @@ const noticeStatuses = ["requested", "approved", "declined", "goods received", "
 export function returnNoticeContent(record: ReturnRow, siteUrl: string) {
   const number = `RMA-${record.id}`;
   const link = `${siteUrl.replace(/\/$/, "")}/profile/orders?order=${record.orderId}`;
-  const button = { label: "View your Return", link };
+  const button = { label: "View your refund request", link };
   switch (record.status) {
     case "requested":
-      return { title: `Return ${number} requested`, body: `We've received your Return request ${number}. Our team will review it and let you know.`, button };
+      return { title: `Refund request ${number} received`, body: `We've received your refund request ${number}. Our team will review it and let you know.`, button };
     case "approved": {
       const resolution = record.finalResolution ?? record.preferredResolution;
       // Returns are refund-only (2026-12-06): an older request for a replacement is refunded instead.
       const changed = resolution !== record.preferredResolution
         ? ` You asked for a ${record.preferredResolution}, but we'll give you a ${resolution} instead.${record.preferredResolution === "replacement" ? " If you'd like the item again, please place a new Order." : ""}` : "";
       const goods = record.goodsRequired ? "Please send the goods back to us." : "You don't need to send the goods back.";
-      return { title: `Return ${number} approved`, body: `Your Return ${number} was approved as a ${resolution}.${changed} ${goods}`, button };
+      return { title: `Refund request ${number} approved`, body: `Your refund request ${number} was approved as a ${resolution}.${changed} ${goods}`, button };
     }
     case "declined":
-      return { title: `Return ${number} declined`, body: `We couldn't approve your Return ${number}. Reason: ${record.declineReason ?? "not given"}`, button };
+      return { title: `Refund request ${number} declined`, body: `We couldn't approve your refund request ${number}. Reason: ${record.declineReason ?? "not given"}`, button };
     case "goods received":
-      return { title: `Return ${number}: goods received`, body: `We've received the goods for your Return ${number} and will complete it shortly.`, button };
+      return { title: `Refund request ${number}: goods received`, body: `We've received the goods for your refund request ${number} and will complete it shortly.`, button };
     case "refunded":
-      return { title: `Return ${number} refunded`, body: `Your Return ${number} has been refunded. The refund proof is in your Return.`, button };
+      return { title: `Refund request ${number} refunded`, body: `Your refund request ${number} has been refunded. The details are in your refund request.`, button };
     case "replaced":
-      return { title: `Return ${number} replaced`, body: `We've sent a replacement for your Return ${number}.`, button };
+      return { title: `Refund request ${number} replaced`, body: `We've sent a replacement for your request ${number}.`, button };
     default:
       return null;
   }
