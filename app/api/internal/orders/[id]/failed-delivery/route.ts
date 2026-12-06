@@ -7,6 +7,7 @@ import { createStockReservations } from "@/lib/orders/stock-reservations";
 import { createOrderStore } from "@/lib/orders/orders";
 import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
+import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
 
 export async function POST(request: Request, context: RouteContext<"/api/internal/orders/[id]/failed-delivery">) {
   if (!verifyCreomsCredential(request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -15,6 +16,8 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
   try {
     const result = await createFailedDeliveries(getDatabase()).change(id, await request.json());
     scheduleOrdersChanged();
+    // A recorded failure opens a cancellation for Approvals; the signal lets CREOMS pick it up.
+    scheduleStaffSignal("Order");
     after(async () => {
       await publishAfterCommit(createOrderStore(getDatabase()).customerIdForOrder(id), { type: "order.updated", orderId: String(id) }, publishCustomerOrderEvent);
       await createStockReservations(getDatabase()).sendPending();

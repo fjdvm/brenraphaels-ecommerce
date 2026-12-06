@@ -1,12 +1,6 @@
-import { after } from "next/server";
-
 import { getDatabase } from "@/lib/db";
-import { sendPendingCustomerNotifications } from "@/lib/notifications/outbox";
 import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
-import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
-import { createOrderStore } from "@/lib/orders/orders";
-import { applyRedeliveryInvoice, isRedeliveryExternalId } from "@/lib/orders/redelivery-fee";
-import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
+import { applyOldRedeliveryInvoice, isRedeliveryExternalId } from "@/lib/orders/old-redelivery-fee";
 import { settleXenditInvoice } from "@/lib/orders/settle-invoice";
 import { createXenditClient, verifyCallbackToken, xenditConfig } from "@/lib/payments/xendit";
 
@@ -45,14 +39,9 @@ export async function POST(request: Request) {
   }
 
   if (isRedeliveryExternalId(invoice.externalId)) {
-    // A redelivery fee (owner's decision, 2026-12-06): paid clears the failed delivery for Staff to book a new rider.
-    const outcome = await applyRedeliveryInvoice(getDatabase(), invoice);
-    if (outcome.kind === "paid") {
-      scheduleOrdersChanged();
-      scheduleStaffSignal("Order");
-      after(() => publishAfterCommit(createOrderStore(getDatabase()).customerIdForOrder(outcome.orderId), { type: "order.updated", orderId: String(outcome.orderId) }, publishCustomerOrderEvent));
-      after(() => sendPendingCustomerNotifications(getDatabase(), outcome.orderId).catch((error) => console.error("Customer Notification delivery will be retried by the cron job", error)));
-    }
+    // An old redelivery fee link (redelivery retired 2026-12-07): a payment is flagged for a Manager to review and refund.
+    const outcome = await applyOldRedeliveryInvoice(getDatabase(), invoice);
+    if (outcome.kind === "needs-manager-review") scheduleStaffSignal("Order");
     return Response.json({ ok: true, outcome: outcome.kind });
   }
   const outcome = await settleXenditInvoice(getDatabase(), invoice);

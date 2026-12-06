@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { createLalamoveClient, lalamoveConfig, lalamoveSignature, pesosToCentavos, toE164, type LalamoveClient } from "../lib/couriers/lalamove";
-import { customerNotifications, customers, failedDeliveries, orderCancelRequests, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orders, orderXenditInvoices, stockOutbox } from "../lib/db/schema";
+import { customerNotifications, customers, failedDeliveries, orderCancellations, orderCancelRequests, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orders, orderXenditInvoices, stockOutbox } from "../lib/db/schema";
 import { deliveryPin, quoteDelivery } from "../lib/orders/delivery-quote";
 import { applyLalamoveEvent, bookLalamove, lalamoveDetails } from "../lib/orders/lalamove-booking";
 import { recordCodCollection } from "../lib/orders/cod-collection";
@@ -341,7 +341,7 @@ describe("Booking Lalamove", () => {
     return lalamove;
   }
 
-  test("unable to deliver: a FAILED drop-off records one failed delivery from Lalamove, and the Order stays dispatched", async () => {
+  test("unable to deliver: a FAILED drop-off records one failed delivery from Lalamove and opens one cancellation; the Order stays dispatched", async () => {
     const { db, order } = await dispatchedWithLalamove();
     await db.update(orderLalamoveBookings).set({ status: "PICKED_UP" });
     const lalamove = failedDropOff();
@@ -349,8 +349,13 @@ describe("Booking Lalamove", () => {
     expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ failed: false });
     const attempts = await db.select().from(failedDeliveries);
     expect(attempts).toEqual([expect.objectContaining({
-      orderId: order.id, reason: "Recipient unreachable", nextStep: "await-customer", source: "lalamove", lalamoveBookingId: "LL1",
+      orderId: order.id, reason: "Recipient unreachable", nextStep: "request-cancellation", source: "lalamove", lalamoveBookingId: "LL1",
       staffName: "Lalamove", createdAt: new Date("2026-12-06T12:03:00Z"), rebookedAt: null,
+    })]);
+    // Straight to Approvals (owner's decision, 2026-12-07): the webhook replay above opened no second cancellation.
+    expect(await db.select().from(orderCancellations)).toEqual([expect.objectContaining({
+      orderId: order.id, reason: "The delivery failed: Recipient unreachable.", actorType: "courier", actorName: "Lalamove",
+      status: "waiting-manager", approvalStatus: "waiting-manager",
     })]);
     const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
     expect(row.status).toBe("dispatched");

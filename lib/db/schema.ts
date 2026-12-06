@@ -373,8 +373,9 @@ export const orderXenditInvoices = pgTable("order_xendit_invoices", {
 }, (table) => [index("order_xendit_invoices_order").on(table.orderId)]);
 
 /**
- * The fee for delivering a failed Order again (owner's decision, 2026-12-06): a Manager sends the Customer a Xendit pay
- * link for a fresh Lalamove quote, and Xendit's webhook marks it paid. Nothing is ever marked paid by hand (#826).
+ * The fee for delivering a failed Order again (owner's decision, 2026-12-06), retired on 2026-12-07: there is no redelivery,
+ * so no new fee is sent. The rows stay as history. A payment that still arrives for an old link is marked paid and flagged
+ * for a Manager to review and refund, the same as a payment after cancellation.
  */
 export const orderRedeliveryFees = pgTable("order_redelivery_fees", {
   id: text("id").primaryKey(),
@@ -391,6 +392,8 @@ export const orderRedeliveryFees = pgTable("order_redelivery_fees", {
   paidAt: timestamp("paid_at", { withTimezone: true }),
   requestedById: text("requested_by_id").notNull(),
   requestedByName: text("requested_by_name").notNull(),
+  /** Paid after redelivery was retired (2026-12-07): a Manager reviews and refunds it. */
+  needsManagerReview: boolean("needs_manager_review").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [

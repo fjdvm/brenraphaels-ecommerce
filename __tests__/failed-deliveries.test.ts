@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, expect, test, vi } from "vitest";
 import { createTestDatabase } from "./helpers/test-database";
 import { FakeShopStock } from "./helpers/fake-shop-stock";
-import { customers, orders, failedDeliveries, orderLalamoveBookings, stockReservations, stockOutbox } from "../lib/db/schema";
+import { customers, orders, failedDeliveries, orderCancellations, orderLalamoveBookings, stockReservations, stockOutbox } from "../lib/db/schema";
 import { createFailedDeliveries } from "../lib/orders/failed-deliveries";
 import { createOrderStore } from "../lib/orders/orders";
 import { createStockReservations } from "../lib/orders/stock-reservations";
@@ -22,13 +22,14 @@ async function fixture() {
   await stock.move("reserve", reservationId, line); await stock.move("deduct", reservationId, line);
   await db.insert(stockReservations).values({ id: reservationId, customerId: "c1", customerName: "Maria Santos", orderId: order.id, state: "placed", lines: [line] });
   const service = createFailedDeliveries(db, stock);
-  const input = { action: "record", attemptId: randomUUID(), reason: "Customer not home", nextStep: "rebook", customerMessage: "Staff will rebook the courier.", ...staff };
+  const input = { action: "record", attemptId: randomUUID(), reason: "No rider found", customerMessage: "Staff will rebook the courier.", ...staff };
   return { db, order, stock, service, input };
 }
-test("records one failure and one email, keeps dispatched and retains history when rebooked", async () => {
+test("No rider found: records one failure and one email, opens no cancellation, keeps dispatched and retains history when rebooked", async () => {
   const { db, order, service, input } = await fixture();
   await service.change(order.id, input); await service.change(order.id, input);
-  expect(await db.select().from(failedDeliveries)).toHaveLength(1);
+  expect(await db.select().from(failedDeliveries)).toEqual([expect.objectContaining({ nextStep: "rebook" })]);
+  expect(await db.select().from(orderCancellations)).toHaveLength(0);
   expect((await db.select().from(orders))[0].status).toBe("dispatched");
   const email = vi.fn(async () => {}); const audit = vi.fn(async () => {});
   const outbox = createStockReservations(db);
@@ -58,6 +59,20 @@ test.each(["restock", "write-off"])("%s is idempotent and prevents rebooking dis
   await expect(createOrderStore(db).advance(order.id, { status: "delivered", deliveryPhotoFileId: "proof-1" })).rejects.toThrow("Handle the failed delivery");
   expect((await db.select().from(stockReservations))[0].lines[0].released).toBe(true);
   expect((await db.select().from(stockOutbox)).filter(event => event.kind === "audit" && event.key.startsWith(action === "restock" ? "delivery.restocked" : "writeoff.approved"))).toHaveLength(0);
+});
+test.each([
+  ["Customer not home"], ["Recipient unreachable"], ["Wrong or incomplete address"], ["Refused the item"], ["Damaged in transit"],
+])("%s goes straight to Approvals: one cancellation waiting for a Manager, and it is never rebooked", async (reason) => {
+  const { db, order, service, input } = await fixture();
+  // An older CREOMS still sends a next step; the reason decides it.
+  const failed = { ...input, reason, nextStep: "rebook", customerMessage: "We'll cancel and refund your order." };
+  await service.change(order.id, failed); await service.change(order.id, failed);
+  expect(await db.select().from(failedDeliveries)).toEqual([expect.objectContaining({ reason, nextStep: "request-cancellation" })]);
+  expect(await db.select().from(orderCancellations)).toEqual([expect.objectContaining({
+    orderId: order.id, reason: `The delivery failed: ${reason}.`, actorType: "staff", actorId: "ana", actorName: "Ana Reyes",
+    status: "waiting-manager", approvalStatus: "waiting-manager",
+  })]);
+  await expect(service.change(order.id, { action: "rebook", attemptId: input.attemptId, courier: { name: "Grab", trackingUrl: "https://grab.example/new" }, ...staff })).rejects.toThrow("cannot be rebooked");
 });
 test("an unavailable restock fences a write-off and resumes with the same IMS references", async () => {
   const { db, order, service, input, stock } = await fixture();

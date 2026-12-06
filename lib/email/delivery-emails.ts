@@ -70,7 +70,7 @@ export function renderDeliveryEmail(kind: DeliveryEmailKind, booking: DeliveryEm
       subject: `We couldn't deliver Order #${id}`,
       headline: "We couldn't deliver your order",
       line: LALAMOVE_FAILED_MESSAGE,
-      extra: "Open your order to request a refund, or message us to have it delivered again.",
+      extra: "There's nothing you need to do. We'll email you once your refund is on its way.",
       button: { label: "View Order", href: orderUrl }, withRider: false,
     },
   };

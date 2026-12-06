@@ -1,31 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { customers, failedDeliveries, orders, orderCancellations, orderRedeliveryFees, stockReservations, stockOutbox } from "../db/schema";
+import { customers, failedDeliveries, orders, orderCancellations, stockReservations, stockOutbox } from "../db/schema";
 import { textField } from "../validators/fields";
 import { staffAttribution } from "../validators/staff";
 import { fileIdField } from "../validators/file-id";
 import { gatewayShopStock, StockUnavailableError, type ShopStock } from "./stock";
 import { customerActor, orderTarget, queueAudit } from "../audit/record";
-import { CUSTOMER_FAULT_REASONS } from "../refunds/cancellation-refund";
 
 export const cancellationRequestInput = z.object({ reason: textField("Reason", { min: 1, max: 1000, pattern: /^[^<>\p{Cc}]+$/u, patternMessage: "Enter plain text without markup or control characters", rejectInvisible: true }) }).strict();
 export const cancellationSettlementInput = z.object({ action: z.literal("settle"), requestId: z.uuid(), stockOutcome: z.enum(["restock", "write-off"]),
   refundMethod: z.enum(["gcash", "maya", "bank-transfer"]).nullable(), refundProofFileId: fileIdField.nullable(), ...staffAttribution.shape }).strict();
 export const staffCancellationRequestInput = cancellationRequestInput.extend({ action: z.literal("request"), ...staffAttribution.shape }).strict();
 export class CancellationError extends Error {}
-
-/** True when the Order's open failed delivery is one the Customer caused, so they may ask for a refund themselves. */
-async function customerMayRequest(tx: Pick<PgDatabase<PgQueryResultHKT, Record<string, unknown>>, "select">, orderId: number): Promise<boolean> {
-  // Once a redelivery fee is sent or paid, the Customer chose a redelivery; they message the shop to change their mind.
-  const fees = await tx.select({ id: orderRedeliveryFees.id }).from(orderRedeliveryFees)
-    .where(and(eq(orderRedeliveryFees.orderId, orderId), inArray(orderRedeliveryFees.status, ["waiting", "paid"])));
-  if (fees.length) return false;
-  const [open] = await tx.select({ reason: failedDeliveries.reason, nextStep: failedDeliveries.nextStep }).from(failedDeliveries)
-    .where(and(eq(failedDeliveries.orderId, orderId), isNull(failedDeliveries.rebookedAt))).orderBy(desc(failedDeliveries.createdAt)).limit(1);
-  return Boolean(open && open.nextStep === "await-customer" && CUSTOMER_FAULT_REASONS.includes(open.reason));
-}
 
 /** Only CREOMS's authenticated internal route may settle; Customers can only request their own Orders. */
 export function createOrderCancellations<T extends PgQueryResultHKT, S extends Record<string, unknown>>(db: PgDatabase<T, S>, stock: ShopStock = gatewayShopStock()) {
@@ -35,9 +23,8 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
       const [order] = await tx.select().from(orders).where(and(eq(orders.id, orderId), actor.type === "customer" ? eq(orders.customerId, actor.id) : undefined)).for("update");
       if (!order || order.status !== "dispatched") throw new CancellationError("Only your dispatched Order can have a cancellation request.");
       const [existing] = await tx.select().from(orderCancellations).where(eq(orderCancellations.orderId, orderId));
-      // A Customer may ask only after a failed delivery they caused, such as Lalamove's recipient unreachable (owner's
-      // decision, 2026-12-06): a Manager decides, and the delivery fee is kept.
-      if (!existing && actor.type === "customer" && !await customerMayRequest(tx, orderId)) throw new CancellationError("The shop has started preparing your order, so it can't be cancelled here.");
+      // A Customer never starts one after dispatch: a failed delivery opens its own (owner's decision, 2026-12-07).
+      if (!existing && actor.type === "customer") throw new CancellationError("The shop has started preparing your order, so it can't be cancelled here.");
       if (existing) return { id: orderId, requestId: existing.id, status: existing.status === "waiting-manager" ? existing.approvalStatus : existing.status, declineReason: existing.declineReason };
       const id = randomUUID();
       await tx.insert(orderCancellations).values({ id, orderId, reason: input.reason, actorType: actor.type, actorId: actor.id, actorName: actor.name });
