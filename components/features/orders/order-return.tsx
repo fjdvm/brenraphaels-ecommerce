@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cancelReturn } from "@/lib/returns/return-client";
 import type { ReturnOffer } from "@/lib/returns/return-offers";
+import { returnsOpenFor } from "@/lib/returns/return-rules";
 import { returnWindow } from "@/lib/returns/return-window";
 
 const clockStepMs = 30_000;
@@ -89,6 +90,8 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
     );
   }
 
+  // Returns are for Orders paid online; Cash on Delivery Returns are switched off for now (2026-12-06).
+  if (!returnsOpenFor(offer.paymentMethod)) return null;
   if (offer.deliveredAtMs === null || now === undefined) return null;
   const window = returnWindow(offer.deliveredAtMs, now, offer.windowExtended);
   if (window.state === "closed") return <p className="text-sm text-muted">Return window closed</p>;

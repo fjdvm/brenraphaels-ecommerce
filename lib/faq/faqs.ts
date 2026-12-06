@@ -137,7 +137,7 @@ export const faqGroups: FaqGroup[] = [
         question: "What if my order arrives damaged or spoiled?",
         answer: {
           paragraphs: [
-            "Report it from My orders within 24 hours of delivery, with photos and a short video that show the batch code and expiry date. Once our team verifies it, we send a replacement or refund you through Xendit. You do not need to ship the item back.",
+            "For an order paid online, report it from My orders within 24 hours of delivery, with the reason, photos and a short video that show the batch code and expiry date. Once our team verifies it, we refund you through Xendit. We do not send replacements; if you would like the item again, please place a new order. You do not need to ship the item back.",
             "Please check your items before marking your order as received, because that ends the 24-hour window. See our Return & Refund Policy for the details."
           ]
         }

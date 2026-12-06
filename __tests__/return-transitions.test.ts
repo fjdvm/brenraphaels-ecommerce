@@ -24,38 +24,45 @@ beforeEach(async () => {
 });
 afterEach(async () => { await client.close(); });
 
-test("approval defaults to the Customer's Resolution and atomically records the Staff member and time", async () => {
+test("approval is always a refund, even for a Return that preferred a replacement, and records the Staff member and time", async () => {
   const [requested] = await db.insert(orderReturns).values({ orderId, reason: "damaged", amountInCentavos: 10000, requestedAt: new Date("2026-10-23T00:00:00Z"),
     preferredResolution: "replacement", videoFileId: "defect-video" }).returning();
   const store = createReturnStore(db, { now: () => at });
   const approved = await store.transition(requested.id, staff, { status: "approved" });
   expect(approved).toMatchObject({ number: `RMA-${requested.id}`, status: "approved", preferredResolution: "replacement",
-    finalResolution: "replacement", goodsRequired: false, videoFileId: "defect-video", actedBy: { ...staff, at } });
+    finalResolution: "refund", goodsRequired: false, videoFileId: "defect-video", actedBy: { ...staff, at } });
   expect(await db.select().from(orderReturnHistory)).toMatchObject([{ status: "approved", actorId: "ana", actorName: "Ana Reyes", occurredAt: at }]);
 });
 
-test("refund and replacement follow goods-back decisions, require proof and keep the Order delivered", async () => {
+test("a replacement is refused: no approval for one and no Replaced decision (refund-only, 2026-12-06)", async () => {
   const store = createReturnStore(db, { now: () => at });
-  for (const resolution of ["refund", "replacement"] as const) {
+  const [requested] = await db.insert(orderReturns).values({ orderId, reason: "defective", amountInCentavos: 10000, requestedAt: new Date("2026-10-23T00:00:00Z") }).returning();
+  await expect(store.transition(requested.id, staff, { status: "approved", finalResolution: "replacement" })).rejects.toThrow("refunded only");
+  const [old] = await db.insert(orderReturns).values({ orderId, reason: "defective", amountInCentavos: 10000, status: "approved",
+    finalResolution: "replacement", goodsRequired: false }).returning();
+  await expect(store.transition(old.id, staff, { status: "replaced" })).rejects.toThrow();
+  expect(await db.select().from(orderReturnHistory)).toEqual([]);
+});
+
+test("a refund follows the goods-back decision, requires proof and keeps the Order delivered", async () => {
+  const store = createReturnStore(db, { now: () => at });
+  for (const resolution of ["refund"] as const) {
     for (const goodsRequired of [false, true]) {
       const [requested] = await db.insert(orderReturns).values({ orderId, reason: "defective", amountInCentavos: 10000, requestedAt: new Date("2026-10-23T00:00:00Z") }).returning();
       const approved = await store.transition(requested.id, staff, { status: "approved", finalResolution: resolution, goodsRequired });
       expect(approved.finalResolution).toBe(resolution);
-      const status = resolution === "refund" ? "refunded" : "replaced";
-      const completion = { status, ...(resolution === "refund" ? { refundProofFileId: "private-proof", ...refundDetails(10000, "2026-10-24") } : {}) };
+      const status = "refunded";
+      const completion = { status, refundProofFileId: "private-proof", ...refundDetails(10000, "2026-10-24") };
       if (goodsRequired) {
         await expect(store.transition(requested.id, staff, completion)).rejects.toThrow("not allowed");
         await store.transition(requested.id, staff, { status: "goods received" });
       } else {
         await expect(store.transition(requested.id, staff, { status: "goods received" })).rejects.toThrow("not allowed");
       }
-      if (resolution === "refund") {
-        await expect(store.transition(requested.id, staff, { status: "refunded" })).rejects.toThrow();
-      }
+      await expect(store.transition(requested.id, staff, { status: "refunded" })).rejects.toThrow();
       const completed = await store.transition(requested.id, staff, completion);
       expect(completed).toMatchObject({ status, finalResolution: resolution,
-        refundedAt: resolution === "refund" ? at : null, replacedAt: resolution === "replacement" ? at : null,
-        refundProofFileId: resolution === "refund" ? "private-proof" : null });
+        refundedAt: at, replacedAt: null, refundProofFileId: "private-proof" });
     }
   }
   expect(await db.select().from(orders)).toMatchObject([{ id: orderId, status: "delivered" }]);
@@ -89,15 +96,15 @@ test("every status move is checked against the Resolution and goods-back decisio
   const decisions = [
     { status: "approved" }, { status: "declined", declineReason: "No defect." },
     { status: "goods received" }, { status: "refunded", refundProofFileId: "proof", ...refundDetails(10000, "2026-10-24") },
-    { status: "replaced" }, { status: "cancelled" },
+    { status: "cancelled" },
   ];
   for (const from of statuses) {
     for (const finalResolution of ["refund", "replacement"] as const) {
       for (const goodsRequired of [false, true]) {
         // Independent list of allowed destinations from the specification.
         const allowed = from === "requested" ? ["approved", "declined", "cancelled"]
-          : from === "approved" ? (goodsRequired ? ["goods received"] : [finalResolution === "refund" ? "refunded" : "replaced"])
-          : from === "goods received" ? [finalResolution === "refund" ? "refunded" : "replaced"] : [];
+          : from === "approved" ? (goodsRequired ? ["goods received"] : finalResolution === "refund" ? ["refunded"] : [])
+          : from === "goods received" && finalResolution === "refund" ? ["refunded"] : [];
         for (const decision of decisions) {
           const [current] = await db.insert(orderReturns).values({ orderId, reason: "damaged", amountInCentavos: 10000, requestedAt: new Date("2026-10-23T00:00:00Z"),
             status: from, finalResolution, goodsRequired }).returning();

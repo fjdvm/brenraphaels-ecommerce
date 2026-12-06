@@ -2,7 +2,7 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-import { customerNotifications, orders, orderReturns, orderReturnHistory, orderReturnItems, returnResolutions } from "../db/schema";
+import { customerNotifications, orders, orderReturns, orderReturnHistory, orderReturnItems } from "../db/schema";
 import { returnNoticeContent } from "./return-notices";
 import { checkRefund } from "./refund-rules";
 import { checkRefundRecord, refundPaidMethods } from "./refund-record";
@@ -19,7 +19,8 @@ const actorSchema = z.object({
 }).strict();
 export const returnDecisionSchema = z.discriminatedUnion("status", [z.object({
   status: z.literal("approved"),
-  finalResolution: z.enum(returnResolutions).optional(),
+  /** Returns are refund-only (owner's decision, 2026-12-06); `replacement` is refused. */
+  finalResolution: z.literal("refund", { error: "Returns are refunded only; a Customer who wants a new item places a new Order." }).optional(),
   goodsRequired: z.boolean().default(false),
 }).strict(),
   z.object({ status: z.literal("goods received") }).strict(),
@@ -34,7 +35,6 @@ export const returnDecisionSchema = z.discriminatedUnion("status", [z.object({
     refundReference: z.string().trim().min(4, "Enter the transfer reference, 4 to 100 characters.").max(100, "Enter the transfer reference, 4 to 100 characters.")
       .regex(/^[^\u0000-\u001f\u007f<>]*$/u, "Enter the transfer reference, 4 to 100 characters."),
   }).strict(),
-  z.object({ status: z.literal("replaced") }).strict(),
   z.object({ status: z.literal("declined"), declineReason: multilineTextField("Decline reason", {
     max: 2000, pattern: /^[^<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/u,
     patternMessage: "Decline reason cannot contain angle brackets or control characters",
@@ -65,9 +65,9 @@ export function createReturnStore<
       const allowed = (actor.type === "customer" && decision.status === "cancelled" && current.status === "requested") || (actor.type === "staff" && (
         ((decision.status === "approved" || decision.status === "declined") && current.status === "requested") ||
         (decision.status === "goods received" && current.status === "approved" && current.goodsRequired === true) ||
-        ((decision.status === "refunded" || decision.status === "replaced") &&
+        (decision.status === "refunded" &&
           ((current.status === "approved" && current.goodsRequired === false) || current.status === "goods received") &&
-          current.finalResolution === (decision.status === "refunded" ? "refund" : "replacement"))
+          current.finalResolution === "refund")
       ));
       if (!allowed) {
         throw new ReturnTransitionError("Return already changed or this move is not allowed.");
@@ -94,12 +94,12 @@ export function createReturnStore<
       }
       const [updated] = await tx.update(orderReturns).set({ status: decision.status,
         ...(decision.status === "approved" ? {
-          finalResolution: decision.finalResolution ?? current.preferredResolution, goodsRequired: decision.goodsRequired,
+          // An old Return may prefer a replacement; it is refunded all the same.
+          finalResolution: "refund" as const, goodsRequired: decision.goodsRequired,
         } : {}),
         ...(decision.status === "refunded" ? { refundedAt: at, refundProofFileId: decision.refundProofFileId,
           refundAmountInCentavos: decision.refundAmountInCentavos, refundPaidMethod: decision.refundPaidMethod, refundPaidOn: decision.refundedOn, refundReference: decision.refundReference,
           ...(deliveryFee > 0 ? { refundDeliveryFeeInCentavos: deliveryFee, refundDeliveryFeeReason: decision.deliveryFeeReason } : {}) } : {}),
-        ...(decision.status === "replaced" ? { replacedAt: at } : {}),
         ...(decision.status === "declined" ? { declineReason: decision.declineReason } : {}),
       }).where(eq(orderReturns.id, id)).returning();
       await tx.insert(orderReturnHistory).values({ returnId: id, status: updated.status, actorType: actor.type,

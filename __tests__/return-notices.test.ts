@@ -42,7 +42,6 @@ test("sends exactly one email and one Notification per event, linking to the Ret
     [{ status: "declined", declineReason: "No defect found." }, {}, /declined/],
     [{ status: "goods received" }, { status: "approved", finalResolution: "refund", goodsRequired: true }, /goods received/],
     [{ status: "refunded", refundProofFileId: "proof-1", ...refundDetails(10000, manilaToday()) }, { status: "approved", finalResolution: "refund", goodsRequired: false }, /refunded/],
-    [{ status: "replaced" }, { status: "approved", finalResolution: "replacement", goodsRequired: false }, /replaced/],
   ];
   for (const [decision, seed, title] of cases) {
     sent.email.length = sent.notification.length = 0;
@@ -69,8 +68,8 @@ test("a requested Return notice carries its RMA number", async () => {
 });
 
 test("approval states the Resolution, whether goods return, and flags a change from the preference", async () => {
-  await move({ status: "approved", finalResolution: "replacement", goodsRequired: true }, { preferredResolution: "refund" });
-  expect(sent.email[0]).toMatchObject({ body: expect.stringMatching(/approved as a replacement[\s\S]*asked for a refund[\s\S]*send the goods back/) });
+  await move({ status: "approved", goodsRequired: true }, { preferredResolution: "replacement" });
+  expect(sent.email[0]).toMatchObject({ body: expect.stringMatching(/approved as a refund[\s\S]*asked for a replacement[\s\S]*place a new Order[\s\S]*send the goods back/) });
   sent.email.length = 0;
   await move({ status: "approved", goodsRequired: false }, { preferredResolution: "refund" });
   const { body } = sent.email[0] as { body: string };

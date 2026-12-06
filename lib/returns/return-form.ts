@@ -8,7 +8,8 @@ export const returnReasons = [
   { value: "other", label: "Other" },
 ] as const;
 export type ReturnReason = (typeof returnReasons)[number]["value"];
-export type PreferredResolution = "refund" | "replacement";
+/** Returns are refund-only (owner's decision, 2026-12-06): a Customer who wants a new item places a new Order. */
+export type PreferredResolution = "refund";
 
 export type ReturnFormValues = {
   orderLineIds: number[];
@@ -16,12 +17,11 @@ export type ReturnFormValues = {
   note: string;
   photos: { type: string; size: number }[];
   video: { type: string; size: number } | null;
-  preferredResolution: PreferredResolution | "";
   batchCode: string;
   expiryDate: string;
 };
 
-export type ReturnFormErrors = Partial<Record<"orderLineIds" | "reason" | "note" | "photos" | "video" | "preferredResolution" | "batchCode" | "expiryDate", string>>;
+export type ReturnFormErrors = Partial<Record<"orderLineIds" | "reason" | "note" | "photos" | "video" | "batchCode" | "expiryDate", string>>;
 
 const noteLimit = 2000;
 const notePattern = /^[^<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/u;
@@ -36,7 +36,6 @@ export function validateReturnForm(values: ReturnFormValues): ReturnFormErrors {
   if (values.photos.length < 1 || values.photos.length > maxPhotos) errors.photos = "Attach one to three photos.";
   else errors.photos = values.photos.map((photo) => evidenceFileError(photo, "photo")).find(Boolean);
   errors.video = values.video ? evidenceFileError(values.video, "video") : "Attach a video that shows the batch code and expiry date.";
-  if (!values.preferredResolution) errors.preferredResolution = "Choose a refund or a replacement.";
   if (!values.batchCode.trim()) errors.batchCode = "Enter the batch code.";
   else if (!/^[A-Za-z0-9 ./#-]{1,60}$/.test(values.batchCode.trim())) errors.batchCode = "Enter the batch code as printed on the label.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(values.expiryDate)) errors.expiryDate = "Enter the expiry date.";

@@ -23,8 +23,9 @@ export function returnNoticeContent(record: ReturnRow, siteUrl: string) {
       return { title: `Return ${number} requested`, body: `We've received your Return request ${number}. Our team will review it and let you know.`, button };
     case "approved": {
       const resolution = record.finalResolution ?? record.preferredResolution;
+      // Returns are refund-only (2026-12-06): an older request for a replacement is refunded instead.
       const changed = resolution !== record.preferredResolution
-        ? ` You asked for a ${record.preferredResolution}, but we'll give you a ${resolution} instead.` : "";
+        ? ` You asked for a ${record.preferredResolution}, but we'll give you a ${resolution} instead.${record.preferredResolution === "replacement" ? " If you'd like the item again, please place a new Order." : ""}` : "";
       const goods = record.goodsRequired ? "Please send the goods back to us." : "You don't need to send the goods back.";
       return { title: `Return ${number} approved`, body: `Your Return ${number} was approved as a ${resolution}.${changed} ${goods}`, button };
     }

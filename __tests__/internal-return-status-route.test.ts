@@ -76,24 +76,24 @@ function call(id: number | string, decision: unknown, token: string | null = min
   }), { params: Promise.resolve({ id: String(id) }) });
 }
 
-test("defaults approval to the Customer preference, skips goods received, and confirms committed Staff attribution", async () => {
+test("approves as a refund even when the Customer preferred a replacement, skips goods received, and confirms committed Staff attribution", async () => {
   const id = await requested("replacement");
+  expect((await call(id, { status: "approved", finalResolution: "replacement", ...staff })).status).toBe(400);
   const response = await call(id, { status: "approved", ...staff });
   expect(response.status).toBe(200);
   const approved = await response.json();
-  expect(approved).toMatchObject({ id, status: "approved", finalResolution: "replacement", goodsRequired: false,
+  expect(approved).toMatchObject({ id, status: "approved", finalResolution: "refund", goodsRequired: false,
     actedBy: { id: "ana", name: "Ana Reyes" } });
   expect(new Date(approved.actedBy.at).toISOString()).toBe(approved.actedBy.at);
-  expect((await call(id, { status: "replaced", staffId: "ben", staffName: "Ben Cruz" })).status).toBe(200);
+  expect((await call(id, { status: "replaced", staffId: "ben", staffName: "Ben Cruz" })).status).toBe(400);
   expect(await db.select().from(orderReturnHistory)).toMatchObject([
     { returnId: id, status: "approved", actorId: "ana", actorName: "Ana Reyes", occurredAt: new Date(approved.actedBy.at) },
-    { returnId: id, status: "replaced", actorId: "ben", actorName: "Ben Cruz" },
   ]);
   expect(await db.select().from(orders)).toMatchObject([{ status: "delivered" }]);
   expect(calls.filter((c) => !c.url.includes("/notifications/"))).toHaveLength(0);
-  // Two decisions (approved, replaced): exactly one email and one Notification each.
-  expect(calls.filter((c) => c.url.endsWith("/notifications/emails/app"))).toHaveLength(2);
-  expect(calls.filter((c) => c.url.endsWith("/notifications/notifications"))).toHaveLength(2);
+  // One committed decision: exactly one email and one Notification.
+  expect(calls.filter((c) => c.url.endsWith("/notifications/emails/app"))).toHaveLength(1);
+  expect(calls.filter((c) => c.url.endsWith("/notifications/notifications"))).toHaveLength(1);
 });
 
 test("checks every Staff move against the status, final Resolution and goods requirement", async () => {
@@ -102,9 +102,10 @@ test("checks every Staff move against the status, final Resolution and goods req
     for (const resolution of ["refund", "replacement"] as const) {
       for (const goodsRequired of [true, false]) {
         const allowed = from === "requested" ? ["approved", "declined"]
-          : from === "approved" ? (goodsRequired ? ["goods received"] : [resolution === "refund" ? "refunded" : "replaced"])
-          : from === "goods received" ? [resolution === "refund" ? "refunded" : "replaced"] : [];
-        for (const status of ["approved", "declined", "goods received", "refunded", "replaced"]) {
+          : from === "approved" ? (goodsRequired ? ["goods received"] : resolution === "refund" ? ["refunded"] : [])
+          : from === "goods received" && resolution === "refund" ? ["refunded"] : [];
+        // `replaced` is no longer a decision (refund-only, 2026-12-06): it is refused as invalid below.
+        for (const status of ["approved", "declined", "goods received", "refunded"]) {
           const [record] = await db.insert(orderReturns).values({ orderId, reason: "other", amountInCentavos: 10000,
             status: from, finalResolution: resolution, goodsRequired }).returning();
           linkedReturn = record.id;
@@ -141,7 +142,7 @@ test("requires the Returns credential, rejects Orders credentials and malformed 
     { status: "declined", ...staff }, { status: "declined", ...staff, declineReason: "   " },
     { status: "declined", ...staff, declineReason: "<script>" }, { status: "declined", ...staff, declineReason: "x".repeat(2001) },
     { status: "refunded", ...staff }, { status: "refunded", ...staff, refundProofFileId: "https://file" },
-    { status: "replaced", ...staff, refundProofFileId: "proof-1" }]) {
+    { status: "replaced", ...staff }, { status: "approved", ...staff, finalResolution: "replacement" }]) {
     const response = await call(id, body);
     expect(response.status).toBe(400);
     expect((await response.json()).error).toEqual(expect.any(String));
@@ -254,15 +255,16 @@ test("rejects truncated JPG/PNG payloads despite valid signatures and accepts a 
 
 test("each committed Return decision publishes one event for the Order's Customer", async () => {
   const id = await requested("replacement");
-  expect((await call(id, { status: "approved", ...staff })).status).toBe(200);
-  expect((await call(id, { status: "replaced", ...staff })).status).toBe(200);
+  expect((await call(id, { status: "approved", goodsRequired: true, ...staff })).status).toBe(200);
+  expect((await call(id, { status: "goods received", ...staff })).status).toBe(200);
   const event = { type: "return.updated", orderId: String(orderId), returnId: String(id) };
   expect(publishCustomerOrderEvent.mock.calls).toEqual([["customer-1", event], ["customer-1", event]]);
 });
 
 test("a refused, invalid, unauthorized or rolled-back decision publishes nothing", async () => {
   const id = await requested();
-  expect((await call(id, { status: "replaced", ...staff })).status).toBe(409);
+  expect((await call(id, { status: "goods received", ...staff })).status).toBe(409);
+  expect((await call(id, { status: "replaced", ...staff })).status).toBe(400);
   expect((await call(id, { status: "approved" })).status).toBe(400);
   expect((await call(id, { status: "approved", ...staff }, "invalid")).status).toBe(401);
   expect((await call(99999, { status: "approved", ...staff })).status).toBe(404);
