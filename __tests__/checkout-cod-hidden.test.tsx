@@ -58,6 +58,17 @@ describe("the payment list", () => {
   });
 });
 
+describe("the payment logos", () => {
+  test("GCash and Maya show their own mark; bank transfer shows a bank", () => {
+    view();
+    const list = screen.getByTestId("payment-options");
+    expect(list.querySelector("img[data-logo=gcash]")?.getAttribute("src")).toBe("/images/payment-methods/gcash.png");
+    expect(list.querySelector("img[data-logo=maya]")?.getAttribute("src")).toBe("/images/payment-methods/maya.png");
+    expect(list.querySelector("img[data-logo=bank-transfer]")).toBeNull();
+    expect(list.querySelectorAll("img").length).toBe(2);
+  });
+});
+
 describe("Add an Address", () => {
   test("closes once the Address is saved, and the new Address is chosen", async () => {
     actions.addCheckoutAddress.mockResolvedValue({ addressId: 9 });
