@@ -6,6 +6,9 @@ import { creomsReturnCredential, verifyCreomsCredential } from "@/lib/orders/cre
 import { createStockReservations } from "@/lib/orders/stock-reservations";
 import { StockUnavailableError } from "@/lib/orders/stock";
 import { createReturnInspections, InspectionError } from "@/lib/returns/inspection";
+import { createReturnLots } from "@/lib/returns/return-lots";
+import { orderReturnItems } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 
 export const runtime = "nodejs";
 
@@ -16,9 +19,20 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
   const returnId = Number(id);
   if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(returnId)) return Response.json({ error: "Invalid Return id." }, { status: 400 });
   try {
-    const result = await createReturnInspections(getDatabase()).handle(returnId, await request.json());
+    const body = await request.json();
+    const result = await createReturnInspections(getDatabase()).handle(returnId, body);
     after(async () => { await createStockReservations(getDatabase()).sendPending(); });
-    return Response.json(result);
+    if (result.action !== "write-off") return Response.json(result);
+    // Damaged goods that came back are written off in IMS too, for the lot the Customer gave (owner's decision, 2026-12-06).
+    // A refusal is saved on the items for CREOMS to show and retry; the write-off above stands either way.
+    const db = getDatabase();
+    const damaged = (await db.select({ orderLineId: orderReturnItems.orderLineId, state: orderReturnItems.imsWriteOffState })
+      .from(orderReturnItems).where(and(eq(orderReturnItems.returnId, returnId), eq(orderReturnItems.condition, "damaged"))))
+      .filter(item => item.state !== "sent").map(item => item.orderLineId).slice(0, 5);
+    const imsWriteOff = damaged.length
+      ? await createReturnLots(db).writeOff(returnId, { orderLineIds: damaged, staffId: body.staffId, staffName: body.staffName }).catch(() => [])
+      : [];
+    return Response.json({ ...result, imsWriteOff });
   } catch (error) {
     if (error instanceof ZodError) return Response.json({ error: error.issues[0].message }, { status: 400 });
     if (error instanceof SyntaxError) return Response.json({ error: "Invalid JSON body." }, { status: 400 });

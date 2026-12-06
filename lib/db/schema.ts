@@ -641,8 +641,15 @@ export const orderReturnItems = pgTable("order_return_items", {
   inspectionId: text("inspection_id"),
   restockedAt: timestamp("restocked_at", { withTimezone: true }),
   writtenOffAt: timestamp("written_off_at", { withTimezone: true }),
+  /** The lot code the Customer read off this item's label; Staff may correct it before a decision (owner's decision, 2026-12-06). */
+  lotCode: text("lot_code"),
+  /** The IMS Stock Write-Off opened for this item after a refund or a damaged inspection: pending, sent or failed. */
+  imsWriteOffState: text("ims_write_off_state", { enum: ["pending", "sent", "failed"] }),
+  imsWriteOffNumber: text("ims_write_off_number"),
+  imsWriteOffError: text("ims_write_off_error"),
 }, (table) => [
   primaryKey({ columns: [table.returnId, table.orderLineId] }),
+  check("order_return_items_ims_write_off_state", sql`${table.imsWriteOffState} in ('pending','sent','failed')`),
   check("order_return_items_quantity", sql`${table.quantity} > 0`),
   check("order_return_items_price", sql`${table.priceInCentavos} >= 0`),
   check("order_return_items_condition", sql`${table.condition} in ('sellable', 'damaged')`),

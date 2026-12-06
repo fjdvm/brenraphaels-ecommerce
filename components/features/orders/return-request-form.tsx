@@ -10,6 +10,7 @@ import { evidenceFileError, maxPhotos } from "@/lib/returns/evidence-rules";
 import { submitReturn } from "@/lib/returns/return-client";
 import {
   returnReasons,
+  lotCodeProblems,
   validateReturnForm,
   type ReturnReason,
 } from "@/lib/returns/return-form";
@@ -59,7 +60,7 @@ export function ReturnRequestForm({
   const [lineIds, setLineIds] = useState<number[]>([]);
   const [reason, setReason] = useState<ReturnReason | "">("");
   const [note, setNote] = useState("");
-  const [batchCode, setBatchCode] = useState("");
+  const [lotCodes, setLotCodes] = useState<Record<number, string>>({});
   const [expiryDate, setExpiryDate] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [video, setVideo] = useState<File | null>(null);
@@ -72,7 +73,8 @@ export function ReturnRequestForm({
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string>();
 
-  const errors = validateReturnForm({ orderLineIds: lineIds, reason, note, photos, video, batchCode, expiryDate });
+  const errors = validateReturnForm({ orderLineIds: lineIds, reason, note, photos, video, lotCodes, expiryDate });
+  const lotProblems = showErrors ? lotCodeProblems({ orderLineIds: lineIds, lotCodes }) : [];
   // A wrong or oversized file is called out as soon as it is chosen; the rest waits for a submit attempt.
   const photoFileError = photos.map((photo) => evidenceFileError(photo, "photo")).find(Boolean)
     ?? (photos.length > maxPhotos ? errors.photos : undefined);
@@ -85,7 +87,7 @@ export function ReturnRequestForm({
     note: errors.note,
     photos: photoFileError ?? (showErrors ? errors.photos : undefined),
     video: video ? errors.video : showErrors ? errors.video : undefined,
-    batchCode: showErrors ? errors.batchCode : undefined,
+    lotCodes: showErrors ? errors.lotCodes : undefined,
     expiryDate: showErrors ? errors.expiryDate : undefined,
   };
 
@@ -112,7 +114,7 @@ export function ReturnRequestForm({
     // Cancelling a Return is easy, so the page shows it as requested straight away and rolls back if refused.
     onSending();
     const result = await submitReturn({
-      orderId, orderLineIds: lineIds, reason: reason as ReturnReason, note: note.trim(), batchCode, expiryDate,
+      orderId, orderLineIds: lineIds, reason: reason as ReturnReason, note: note.trim(), lotCodes, expiryDate,
       preferredResolution: "refund", photos, video,
       ...(asksForRefundDestination ? { refundDestination: { ...destination, confirmed: destinationConfirmed } } : {}),
     });
@@ -165,7 +167,7 @@ export function ReturnRequestForm({
               <DialogTitle className="font-serif text-2xl leading-tight text-primary">Request a refund</DialogTitle>
               <DialogDescription className="text-sm text-on-surface-variant">
                 We refund damaged, defective or spoiled products, subject to verification.
-                Send clear photos and a video of the product that show its batch code and expiry date, for our QA check.
+                Send clear photos and a video of the product that show its lot code and expiry date, for our QA check.
                 Damage caused by Lalamove, Grab or J&amp;T after a proper handover is not covered, but we will help you raise it with them.
               </DialogDescription>
             </div>
@@ -177,22 +179,35 @@ export function ReturnRequestForm({
                 <legend className={labelClass}>Items to refund<Req /></legend>
                 <p className="text-xs text-muted">Each item is returned whole, in the quantity you bought.</p>
                 {lines.map((line) => (
-                  <label className="flex items-center gap-3 text-sm text-ink" key={line.id}>
-                    <input
-                      checked={lineIds.includes(line.id)}
-                      className="size-4 accent-primary"
-                      disabled={!line.returnable}
-                      onChange={() => toggleLine(line.id)}
-                      type="checkbox"
-                    />
-                    <span className="flex-1">
-                      {line.productName} · {line.sizeLabel} × {line.quantity}
-                      {line.returnable ? null : <span className="block text-xs text-muted">Already in a refund request</span>}
-                    </span>
-                    <span className="text-muted">{formatPeso(line.priceInCentavos * line.quantity)}</span>
-                  </label>
+                  <div className="flex flex-col gap-2" key={line.id}>
+                    <label className="flex items-center gap-3 text-sm text-ink">
+                      <input
+                        checked={lineIds.includes(line.id)}
+                        className="size-4 accent-primary"
+                        disabled={!line.returnable}
+                        onChange={() => toggleLine(line.id)}
+                        type="checkbox"
+                      />
+                      <span className="flex-1">
+                        {line.productName} · {line.sizeLabel} × {line.quantity}
+                        {line.returnable ? null : <span className="block text-xs text-muted">Already in a refund request</span>}
+                      </span>
+                      <span className="text-muted">{formatPeso(line.priceInCentavos * line.quantity)}</span>
+                    </label>
+                    {lineIds.includes(line.id) ? (
+                      <div className="ml-7 flex flex-col gap-1">
+                        <label className="text-xs font-medium text-ink" htmlFor={`return-${orderId}-lot-${line.id}`}>Lot code<Req /></label>
+                        <input aria-describedby={`return-${orderId}-lot-hint`} aria-invalid={lotProblems.includes(line.id)} aria-required="true"
+                          className={fieldClass} id={`return-${orderId}-lot-${line.id}`} maxLength={60} placeholder="e.g. UBE-261205-02"
+                          onChange={(event) => setLotCodes((current) => ({ ...current, [line.id]: event.target.value }))}
+                          value={lotCodes[line.id] ?? ""} />
+                      </div>
+                    ) : null}
+                  </div>
                 ))}
+                {lineIds.length > 0 ? <p className={hintClass} id={`return-${orderId}-lot-hint`}>The lot code is printed on each product&apos;s label, near the expiry date.</p> : null}
                 {shown.orderLineIds ? <p className={errorClass} role="alert">{shown.orderLineIds}</p> : null}
+                {shown.lotCodes ? <p className={errorClass} role="alert">{shown.lotCodes}</p> : null}
               </fieldset>
 
               <div className="flex flex-col gap-2">
@@ -242,7 +257,7 @@ export function ReturnRequestForm({
 
               <div className="flex flex-col gap-2">
                 <label className={labelClass} htmlFor={`return-${orderId}-video`}>Video<Req /></label>
-                <UploadBox hint="MP4 or MOV, up to 25 MB · show the product and the label with its batch code and expiry date" title={video ? "Replace video" : "Add a video"}>
+                <UploadBox hint="MP4 or MOV, up to 25 MB · show the product and the label with its lot code and expiry date" title={video ? "Replace video" : "Add a video"}>
                   <input
                     accept="video/mp4,video/quicktime"
                     aria-invalid={Boolean(shown.video)}
@@ -261,13 +276,6 @@ export function ReturnRequestForm({
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                  <label className={labelClass} htmlFor={`return-${orderId}-batch`}>Batch code<Req /></label>
-                  <input aria-describedby={`return-${orderId}-batch-hint`} aria-invalid={Boolean(shown.batchCode)} aria-required="true" className={fieldClass}
-                    id={`return-${orderId}-batch`} maxLength={60} onChange={(event) => setBatchCode(event.target.value)} value={batchCode} />
-                  <p className={hintClass} id={`return-${orderId}-batch-hint`}>As printed on the product label.</p>
-                  {shown.batchCode ? <p className={errorClass} role="alert">{shown.batchCode}</p> : null}
-                </div>
                 <div className="flex flex-col gap-2">
                   <label className={labelClass} htmlFor={`return-${orderId}-expiry`}>Expiry date<Req /></label>
                   <input aria-describedby={`return-${orderId}-expiry-hint`} aria-invalid={Boolean(shown.expiryDate)} aria-required="true" className={fieldClass}

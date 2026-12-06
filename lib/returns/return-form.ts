@@ -17,11 +17,19 @@ export type ReturnFormValues = {
   note: string;
   photos: { type: string; size: number }[];
   video: { type: string; size: number } | null;
-  batchCode: string;
+  /** The lot code printed on each chosen item's label, by Order line (owner's decision, 2026-12-06). */
+  lotCodes: Record<number, string>;
   expiryDate: string;
 };
 
-export type ReturnFormErrors = Partial<Record<"orderLineIds" | "reason" | "note" | "photos" | "video" | "batchCode" | "expiryDate", string>>;
+export type ReturnFormErrors = Partial<Record<"orderLineIds" | "reason" | "note" | "photos" | "video" | "lotCodes" | "expiryDate", string>>;
+
+const lotCodePattern = /^[A-Za-z0-9 ./#-]{1,60}$/;
+
+/** The chosen items whose lot code is missing or not as printed, so the form can mark each one. */
+export function lotCodeProblems(values: Pick<ReturnFormValues, "orderLineIds" | "lotCodes">): number[] {
+  return values.orderLineIds.filter((id) => !lotCodePattern.test((values.lotCodes[id] ?? "").trim()));
+}
 
 const noteLimit = 2000;
 const notePattern = /^[^<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/u;
@@ -35,9 +43,12 @@ export function validateReturnForm(values: ReturnFormValues): ReturnFormErrors {
   else if (!notePattern.test(values.note)) errors.note = "Note cannot contain angle brackets or control characters.";
   if (values.photos.length < 1 || values.photos.length > maxPhotos) errors.photos = "Attach one to three photos.";
   else errors.photos = values.photos.map((photo) => evidenceFileError(photo, "photo")).find(Boolean);
-  errors.video = values.video ? evidenceFileError(values.video, "video") : "Attach a video that shows the batch code and expiry date.";
-  if (!values.batchCode.trim()) errors.batchCode = "Enter the batch code.";
-  else if (!/^[A-Za-z0-9 ./#-]{1,60}$/.test(values.batchCode.trim())) errors.batchCode = "Enter the batch code as printed on the label.";
+  errors.video = values.video ? evidenceFileError(values.video, "video") : "Attach a video that shows the lot code and expiry date.";
+  const missing = lotCodeProblems(values);
+  if (missing.length > 0) {
+    errors.lotCodes = missing.some((id) => !(values.lotCodes[id] ?? "").trim())
+      ? "Enter the lot code of each item." : "Enter each lot code as printed on the label.";
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(values.expiryDate)) errors.expiryDate = "Enter the expiry date.";
   for (const key of Object.keys(errors) as (keyof ReturnFormErrors)[]) if (!errors[key]) delete errors[key];
   return errors;

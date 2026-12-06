@@ -6,8 +6,14 @@ import { returnRequestInput } from "../lib/returns/return-input";
 const valid = { orderLineIds: [1], reason: "spoiled", note: "", preferredResolution: "refund", photoUploadTokens: ["p1"], videoUploadToken: "v1",
   batchCode: "BR-2611-A", expiryDate: "2026-12-20" };
 
-test("the shop's policy: damaged, defective or spoiled, with the batch code, expiry date, photos and a video", () => {
+test("the shop's policy: damaged, defective or spoiled, with the lot code, expiry date, photos and a video", () => {
   expect(returnRequestInput.safeParse(valid).success).toBe(true);
+  // Current clients send a lot code per item instead of one batch code.
+  const { batchCode: _old, ...perItem } = valid;
+  expect(returnRequestInput.safeParse({ ...perItem, orderLineIds: [1, 2], lotCodes: [{ orderLineId: 1, lotCode: "UBE-261205-02" }, { orderLineId: 2, lotCode: "UBH-1" }] }).success).toBe(true);
+  expect(returnRequestInput.safeParse({ ...perItem, orderLineIds: [1, 2], lotCodes: [{ orderLineId: 1, lotCode: "UBE-261205-02" }] }).success).toBe(false);
+  expect(returnRequestInput.safeParse({ ...perItem, lotCodes: [{ orderLineId: 9, lotCode: "UBE-1" }] }).success).toBe(false);
+  expect(returnRequestInput.safeParse({ ...perItem, lotCodes: [{ orderLineId: 1, lotCode: "<b>" }] }).success).toBe(false);
   expect(returnReasons.map((r) => r.value)).toContain("spoiled");
   for (const key of ["batchCode", "expiryDate", "videoUploadToken"]) {
     const { [key]: _gone, ...rest } = valid as Record<string, unknown>;
@@ -18,11 +24,13 @@ test("the shop's policy: damaged, defective or spoiled, with the batch code, exp
 });
 
 test("the form says what is missing before anything uploads", () => {
-  const form = { orderLineIds: [1], reason: "spoiled" as const, note: "", photos: [{ type: "image/jpeg", size: 1 }], video: null, preferredResolution: "refund" as const, batchCode: "", expiryDate: "" };
+  const form = { orderLineIds: [1], reason: "spoiled" as const, note: "", photos: [{ type: "image/jpeg", size: 1 }], video: null, lotCodes: {}, expiryDate: "" };
   expect(validateReturnForm(form)).toEqual({
-    video: "Attach a video that shows the batch code and expiry date.",
-    batchCode: "Enter the batch code.",
+    video: "Attach a video that shows the lot code and expiry date.",
+    lotCodes: "Enter the lot code of each item.",
     expiryDate: "Enter the expiry date.",
   });
-  expect(validateReturnForm({ ...form, video: { type: "video/mp4", size: 1 }, batchCode: "BR-1", expiryDate: "2026-12-20" })).toEqual({});
+  expect(validateReturnForm({ ...form, video: { type: "video/mp4", size: 1 }, lotCodes: { 1: "BR-1" }, expiryDate: "2026-12-20" })).toEqual({});
+  expect(validateReturnForm({ ...form, video: { type: "video/mp4", size: 1 }, lotCodes: { 1: "<b>" }, expiryDate: "2026-12-20" }).lotCodes)
+    .toBe("Enter each lot code as printed on the label.");
 });
