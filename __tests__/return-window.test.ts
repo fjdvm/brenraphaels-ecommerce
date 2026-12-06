@@ -16,7 +16,7 @@ test.each([
 });
 
 const valid = { orderLineIds: [1], reason: "damaged" as const, note: "", photos: [{ type: "image/png", size: 10 }],
-  video: { type: "video/mp4", size: 10 } as { type: string; size: number } | null, batchCode: "BR-1", expiryDate: "2026-12-20" };
+  video: { type: "video/mp4", size: 10 } as { type: string; size: number } | null, lotCodes: { 1: "BR-1" } as Record<number, string>, expiryDate: "2026-12-20" };
 
 test("a complete form has no errors", () => expect(validateReturnForm(valid)).toEqual({}));
 

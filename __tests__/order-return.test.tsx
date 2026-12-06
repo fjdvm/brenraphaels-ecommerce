@@ -60,10 +60,10 @@ const renderOrder = (returnOffer: ReturnOffer | null, returnInProgress = false) 
 const photo = new File(["x"], "defect.png", { type: "image/png" });
 const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
-/** The shop's policy: a video of the label, and the batch code and expiry date read off it. */
+/** The shop's policy: a video of the label, and the lot code of each item and the expiry date read off it. */
 async function addLabelInfo(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
   await user.upload(within(dialog).getByLabelText(/^Video/), new File(["v"], "v.mp4", { type: "video/mp4" }));
-  await user.type(within(dialog).getByLabelText(/^Batch code/), "BR-2611-A");
+  await user.type(within(dialog).getByLabelText(/^Lot code/), "BR-2611-A");
   fireEvent.change(within(dialog).getByLabelText(/^Expiry date/), { target: { value: "2026-12-20" } });
 }
 
@@ -157,29 +157,42 @@ describe("Return form", () => {
 
   test("marks required fields with an asterisk and leaves the Note optional", async () => {
     const { dialog } = await open();
-    for (const name of ["Items to refund", "Reason", "Photos", "Video", "Batch code", "Expiry date"]) {
+    for (const name of ["Items to refund", "Reason", "Photos", "Video", "Expiry date"]) {
       const label = within(dialog).getByText((_, element) => element?.matches("label, legend") === true && element.textContent === `${name}*`);
       expect(label.querySelector("[aria-hidden]")?.textContent).toBe("*");
     }
     expect(within(dialog).getByText("Note (optional)").textContent).toBe("Note (optional)");
-    expect(within(dialog).getByLabelText(/^Batch code/).getAttribute("aria-required")).toBe("true");
     expect(within(dialog).getByLabelText(/^Note/).getAttribute("aria-required")).toBeNull();
+  });
+
+  test("asks for the lot code of each chosen item, and only of chosen items", async () => {
+    const { user, dialog } = await open();
+    expect(within(dialog).queryByLabelText(/^Lot code/)).toBeNull();
+    await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /Item 2/ }));
+    const lots = within(dialog).getAllByLabelText(/^Lot code/);
+    expect(lots).toHaveLength(2);
+    for (const lot of lots) expect(lot.getAttribute("aria-required")).toBe("true");
+    expect(within(dialog).getAllByText((_, element) => element?.tagName === "LABEL" && element.textContent === "Lot code*")).toHaveLength(2);
+    await user.click(within(dialog).getByRole("checkbox", { name: /Item 2/ }));
+    expect(within(dialog).getAllByLabelText(/^Lot code/)).toHaveLength(1);
   });
 
   test("shows the label hints in neutral text and turns red only after a failed Review", async () => {
     const { user, dialog } = await open();
-    const batch = within(dialog).getByLabelText(/^Batch code/);
+    await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
+    const batch = within(dialog).getByLabelText(/^Lot code/);
     const expiry = within(dialog).getByLabelText(/^Expiry date/);
-    expect(within(dialog).getAllByText("As printed on the product label.")).toHaveLength(2);
+    expect(within(dialog).getAllByText("As printed on the product label.")).toHaveLength(1);
     expect(within(dialog).queryAllByRole("alert")).toHaveLength(0);
     expect(batch.getAttribute("aria-invalid")).toBe("false");
 
     await user.click(within(dialog).getByRole("button", { name: "Review request" }));
     const alerts = within(dialog).getAllByRole("alert").map((alert) => alert.textContent);
-    expect(alerts).toEqual(expect.arrayContaining(["Enter the batch code.", "Enter the expiry date."]));
+    expect(alerts).toEqual(expect.arrayContaining(["Enter the lot code of each item.", "Enter the expiry date."]));
     expect(batch.getAttribute("aria-invalid")).toBe("true");
     expect(expiry.getAttribute("aria-invalid")).toBe("true");
-    expect(within(dialog).getAllByText("As printed on the product label.")).toHaveLength(2);
+    expect(within(dialog).getAllByText("As printed on the product label.")).toHaveLength(1);
   });
 
   test("lists each attached file with its own Remove", async () => {
@@ -223,7 +236,7 @@ describe("Return form", () => {
 
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/RMA-15 requested/));
     const submit = fetchMock.mock.calls.find(([url]) => url === "/api/orders/7/returns")!;
-    expect(JSON.parse(submit[1].body)).toEqual({ orderLineIds: [1], reason: "damaged", note: "", batchCode: "BR-2611-A", expiryDate: "2026-12-20",
+    expect(JSON.parse(submit[1].body)).toEqual({ orderLineIds: [1], reason: "damaged", note: "", lotCodes: [{ orderLineId: 1, lotCode: "BR-2611-A" }], expiryDate: "2026-12-20",
       preferredResolution: "refund", photoUploadTokens: ["tok"], videoUploadToken: "tok",
       refundDestination: { method: "gcash", accountName: "Maria Santos", accountNumber: "09171234567", bankName: "", confirmed: true } });
     expect(refresh).toHaveBeenCalled();

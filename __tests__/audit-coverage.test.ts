@@ -57,6 +57,8 @@ const exempt: Record<string, string> = {
   "app/api/internal/orders/[id]/refund-window/extend/route.ts#POST": "creoms: CREOMS records return.window_extended",
   "app/api/internal/returns/[id]/refund-destination/route.ts#POST": "creoms: CREOMS records return.refund_destination_changed",
   "app/api/internal/returns/[id]/status/route.ts#POST": "creoms: CREOMS records the Return decision (return.*)",
+  "app/api/internal/returns/[id]/lot-codes/route.ts#POST": "creoms: CREOMS records return.lot_code_changed",
+  "app/api/internal/returns/[id]/ims-write-off/route.ts#POST": "creoms: CREOMS records writeoff.sent_to_ims or writeoff.ims_failed; IMS records the Stock Write-Off",
   "app/api/orders/[id]/cancellation/route.ts#POST": "read-only: refuses every Customer cancellation once an Order is To receive (2026-12-06); nothing is written",
 };
 

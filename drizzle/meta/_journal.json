@@ -589,6 +589,13 @@
       "when": 1798387920000,
       "tag": "0083_delivery_proof_url",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798387980000,
+      "tag": "0084_return_item_lot_code",
+      "breakpoints": true
     }
   ]
 }

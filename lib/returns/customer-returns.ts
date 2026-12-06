@@ -6,7 +6,7 @@ import { positiveIntegerField } from "../validators/fields";
 import { fileIdField } from "../validators/file-id";
 import { type ReturnEvidenceFiles, validateReturnEvidence } from "./evidence-files";
 import type { RefundDestination } from "./refund-destination";
-import { ReturnRequestError, evidenceUploadInput, returnRequestInput } from "./return-input";
+import { ReturnRequestError, evidenceUploadInput, lotCodesFor, returnRequestInput } from "./return-input";
 import { returnNoticeContent } from "./return-notices";
 import { createReturnStore, formatReturnNumber } from "./returns";
 import { COD_RETURNS_ENABLED, returnsClosedMessage, returnsOpenFor } from "./return-rules";
@@ -107,7 +107,8 @@ export function createCustomerReturns<TQueryResult extends PgQueryResultHKT, TSc
           amountInCentavos += Number(cumulative * paid / total - previous * paid / total);
         }
       }
-      const [created] = await tx.insert(orderReturns).values({ orderId, reason: parsed.reason, note: parsed.note, batchCode: parsed.batchCode, expiryDate: parsed.expiryDate,
+      const lotCodes = lotCodesFor(parsed);
+      const [created] = await tx.insert(orderReturns).values({ orderId, reason: parsed.reason, note: parsed.note, batchCode: parsed.batchCode ?? lotCodes.get(parsed.orderLineIds[0]), expiryDate: parsed.expiryDate,
         preferredResolution: parsed.preferredResolution, amountInCentavos, videoFileId: video?.id, requestedAt: at,
         ...(destination ? { refundMethod: destination.method, refundAccountName: destination.accountName,
           refundAccountNumber: destination.accountNumber, refundBankName: destination.bankName, refundDestinationConfirmedAt: at } : {}) }).returning();
@@ -119,7 +120,8 @@ export function createCustomerReturns<TQueryResult extends PgQueryResultHKT, TSc
           .onConflictDoUpdate({ target: customerRefundDestinations.customerId, set: saved });
       }
       await tx.insert(orderReturnItems).values(selected.map((line) => ({ returnId: created.id, orderLineId: line.id,
-        productName: line.productName, sizeLabel: line.sizeLabel, quantity: line.quantity, priceInCentavos: line.priceInCentavos })));
+        productName: line.productName, sizeLabel: line.sizeLabel, quantity: line.quantity, priceInCentavos: line.priceInCentavos,
+        lotCode: lotCodes.get(line.id) ?? null })));
       await tx.insert(orderReturnImages).values(photos.map((photo, index) => ({ returnId: created.id, position: index + 1, fileId: photo.id })));
       await tx.insert(orderReturnHistory).values({ returnId: created.id, status: "requested", actorType: "customer",
         actorId: customerId, actorName: customer.name, occurredAt: at });
