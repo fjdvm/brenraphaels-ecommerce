@@ -12,6 +12,9 @@ import { createStockReservations } from "@/lib/orders/stock-reservations";
 import { orderCancelRequests } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { staffAttribution } from "@/lib/validators/staff";
+import { refundCancelledOrder } from "@/lib/refunds/cancellation-refund";
+import { liveRefundDeps } from "@/lib/refunds/internal-http";
+import { toRefundView, type RefundView } from "@/lib/refunds/store";
 import { textField } from "@/lib/validators/fields";
 
 export const runtime = "nodejs";
@@ -22,7 +25,11 @@ const decision = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("declined"), requestId: z.uuid(), reason, ...staffAttribution.shape }).strict(),
 ]);
 
-/** Staff or a Manager approves or declines a Customer's cancellation request. Only CREOMS's signed credential may call it. */
+/**
+ * A Manager approves or declines a Customer's To ship cancellation request (owner's decision, 2026-12-06: CREOMS lets only
+ * Manager-level Roles decide). Approving a paid Order refunds it through Xendit, named after that Manager. Only CREOMS's
+ * signed credential may call it.
+ */
 export async function POST(request: Request, context: RouteContext<"/api/internal/orders/[id]/cancel-request">) {
   if (!verifyCreomsCredential(request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const id = Number((await context.params).id);
@@ -31,6 +38,8 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
     const input = decision.parse(await request.json());
     const db = getDatabase(), store = createOrderStore(db);
     const status = input.decision;
+    let refund: RefundView | null = null;
+    let refundError: string | null = null;
     if (input.decision === "declined") {
       await store.declineCancel(id, input.requestId, input.reason, { staffId: input.staffId, staffName: input.staffName });
     } else {
@@ -39,6 +48,16 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
       if (!existing) throw new CancelRequestError("Cancellation request was not found.");
       if (existing.status === "approved") return Response.json({ id, requestId: input.requestId, status });
       const order = await store.advance(id, { status: "cancelled", cancelReason: existing.reason, cancelRequestId: input.requestId, staffId: input.staffId, staffName: input.staffName });
+      // A refund that cannot start never undoes the cancellation: CREOMS is told and can start it again from the Order.
+      if (order.paidAt) {
+        try {
+          const issued = await refundCancelledOrder(liveRefundDeps(), { orderId: order.id, approvedByName: input.staffName });
+          refund = issued ? toRefundView(issued) : null;
+        } catch (error) {
+          console.error(`The refund for cancelled Order #${order.id} could not be started`, error);
+          refundError = "The Order was cancelled, but its refund could not be started. Start it again from the Order.";
+        }
+      }
       after(async () => {
         try {
           const recipient = await store.customerEmailForOrder(id);
@@ -52,7 +71,7 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
       await createStockReservations(db).sendPending();
       try { await sendPendingCustomerNotifications(db, id); } catch (error) { console.error("Customer Notification delivery will be retried by the cron job", error); }
     });
-    return Response.json({ id, requestId: input.requestId, status });
+    return Response.json({ id, requestId: input.requestId, status, refund, refundError });
   } catch (error) {
     if (error instanceof ZodError) return Response.json({ error: error.issues[0].message }, { status: 400 });
     if (error instanceof SyntaxError) return Response.json({ error: "Invalid JSON." }, { status: 400 });

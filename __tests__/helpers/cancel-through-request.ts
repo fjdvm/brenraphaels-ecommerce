@@ -1,10 +1,13 @@
 import { type OrderStore } from "@/lib/orders/orders";
 
-type Store = Pick<OrderStore, "requestCancel" | "advance">;
+type Store = Pick<OrderStore, "cancelByCustomer" | "advance">;
 
-/** What a Customer's request plus a Staff approval amounts to: the Order ends up cancelled with the Customer's reason. */
+/**
+ * The Customer's Cancel, carried through: in To pay it cancels at once; in To ship it is a request a Manager approves.
+ * Either way the Order ends up cancelled with the Customer's reason.
+ */
 export async function cancelThroughRequest(store: Store, customerId: string, orderId: number, reason: string) {
-  const { requestId } = await store.requestCancel(customerId, orderId, reason);
-  return store.advance(orderId, { status: "cancelled", cancelReason: reason.trim(), cancelRequestId: requestId, staffId: "staff-1", staffName: "Staff One" });
+  const outcome = await store.cancelByCustomer(customerId, orderId, reason);
+  if (outcome.outcome === "cancelled") return outcome.order;
+  return store.advance(orderId, { status: "cancelled", cancelReason: reason.trim(), cancelRequestId: outcome.requestId, staffId: "staff-1", staffName: "Staff One" });
 }
-

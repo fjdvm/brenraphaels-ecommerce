@@ -40,7 +40,7 @@ import {
   type OrderBadge,
   type OrderTab,
 } from "@/lib/orders/order-view";
-import { CUSTOMER_CANCELLABLE } from "@/lib/orders/customer-cancellable";
+import { customerCancelMode } from "@/lib/orders/customer-cancellable";
 import type { Order } from "@/lib/orders/orders";
 import type { CustomerReturn } from "@/lib/returns/customer-reads";
 import type { ReturnOffer } from "@/lib/returns/return-offers";
@@ -214,8 +214,9 @@ function OrderCard({
   onToggle: () => void;
 }) {
   const badges = orderBadges(order, failedDelivery !== null);
-  // The Customer may cancel until the Order is paid or the shop starts preparing it.
-  const cancellable = CUSTOMER_CANCELLABLE.includes(order.status);
+  // To pay cancels at once, To ship asks a Manager, To receive onward cannot be cancelled (owner's decision, 2026-12-06).
+  const cancelMode = customerCancelMode(order);
+  const cancellable = cancelMode !== null || cancelRequest?.status === "waiting";
   const firstLine = order.lines[0];
   const summary = order.lines.map((line) => `${line.productName} · ${line.sizeLabel} × ${line.quantity}`).join("  ·  ");
   const detailsId = `order-${order.id}-details`;
@@ -409,7 +410,7 @@ function OrderDetails({
       ) : null}
 
       {cancellable ? (
-        <CancelOrderForm defaultOpen={openCancel} orderId={order.id} request={cancelRequest} />
+        <CancelOrderForm defaultOpen={openCancel} mode={customerCancelMode(order)} orderId={order.id} request={cancelRequest} />
       ) : cancellation ? (
         <div className="flex flex-col gap-3">
           <RequestCancellation request={cancellation.status === "cancelled" && !cancellation.reason ? { ...cancellation, reason: order.cancelReason ?? null } : cancellation} />
