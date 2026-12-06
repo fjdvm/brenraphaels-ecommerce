@@ -61,7 +61,7 @@ function openPage() {
   }
   render(<Page />);
   act(() => deliver.onOpen());
-  // Every Order, so a card that moves from Ongoing to Completed stays in view.
+  // Every Order, so a card that moves from To receive to Completed stays in view.
   fireEvent.click(screen.getByRole("button", { name: /^All/ }));
   return (event: Parameters<typeof deliver.onEvent>[0]) => act(() => deliver.onEvent(event));
 }
@@ -71,13 +71,13 @@ describe("Customer's open Orders page, from event to card", () => {
     serverOrders = [order("dispatched", null)];
     serverReturns = [];
     const send = openPage();
-    expect(screen.getByText("Dispatched")).toBeTruthy();
+    const currentStep = () => screen.getByRole("list", { name: "Order progress" }).querySelector("[aria-current=step]")?.textContent;
+    expect(currentStep()).toBe("To receive");
 
     serverOrders = [order("preparing", null)];
     send({ type: "order.updated", orderId: "7" });
 
-    expect(screen.queryByText("Dispatched")).toBeNull();
-    expect(screen.getAllByText("Preparing").length).toBeGreaterThan(0);
+    expect(currentStep()).toBe("To ship");
   });
 
   test("a delivered event shows the Delivery photo", () => {

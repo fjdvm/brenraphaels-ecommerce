@@ -3,14 +3,15 @@ import { ArrowRight, MapPin } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { formatPlacedAt } from "@/lib/orders/order-view";
-import { isDelivered, orderHref, trackHref, type Delivery } from "@/lib/orders/deliveries";
+import { DELIVERY_TABS, deliveryPhaseOf, isDelivered, orderHref, trackHref, type Delivery } from "@/lib/orders/deliveries";
 import { PagedList } from "@/components/ui/paged-list";
 import { cn } from "@/lib/utils";
 
 /** Deliveries shown per page. */
 export const DELIVERIES_PAGE_SIZE = 10;
 
-const statusText: Record<Delivery["status"], string> = { dispatched: "Out for delivery", delivered: "Delivered", received: "Received", cancelled: "Cancelled" };
+/** The card's pill names its phase, as the chips do. */
+const phaseText = (delivery: Delivery) => DELIVERY_TABS.find(({ id }) => id === deliveryPhaseOf(delivery))?.label;
 
 /** One card per Order with a courier share link: Track Order while it is on the way, Go to order once delivered. */
 export function DeliveryList({ deliveries }: { deliveries: Delivery[] }) {
@@ -32,8 +33,8 @@ function DeliveryCard({ delivery }: { delivery: Delivery }) {
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="font-serif text-[22px] leading-[1.3] text-primary">Order #{delivery.id}</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={cn("rounded-full px-3 py-1 text-xs font-medium tracking-[0.35px]", delivered ? "bg-surface-soft text-body" : "bg-lavender text-primary")}>
-            {statusText[delivery.status]}
+          <span className={cn("rounded-full px-3 py-1 text-xs font-medium tracking-[0.35px]", delivery.failedOpen && !delivered ? "bg-warning-soft text-warning" : delivered ? "bg-surface-soft text-body" : "bg-lavender text-primary")}>
+            {phaseText(delivery)}
           </span>
           <span className="border border-line bg-white px-3 py-1 text-xs text-ink">{delivery.courier}</span>
         </div>

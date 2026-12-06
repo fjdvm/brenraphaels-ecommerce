@@ -43,7 +43,7 @@ describe("the Delivery tab's Orders", () => {
     const list = await reader.listForCustomer("customer-1");
     expect(list.map((d) => [d.id, d.status])).toEqual([[delivered.id, "delivered"], [dispatched.id, "dispatched"], [received.id, "received"], [cancelled.id, "cancelled"]]);
     expect(list[0]).toEqual({ id: delivered.id, status: "delivered", courier: "Lalamove", trackingUrl: link,
-      deliveredAt: new Date("2026-11-03T00:00:00Z"), summary: "Ube Jam · 250g × 2" });
+      deliveredAt: new Date("2026-11-03T00:00:00Z"), summary: "Ube Jam · 250g × 2", failedOpen: false });
     expect(JSON.stringify(list)).not.toContain("Jomar");
 
     expect(await reader.getForCustomer("customer-1", dispatched.id)).toMatchObject({ id: dispatched.id, status: "dispatched" });
