@@ -1,12 +1,13 @@
 import { after } from "next/server";
 
 import type { getDatabase } from "@/lib/db";
+import { loadDeliveryEmailBooking, sendDeliveryEmail } from "@/lib/email/delivery-emails";
 import { sendFulfilmentEmail } from "@/lib/email/fulfilment-emails";
 import { sendOnceAndRecord } from "@/lib/email/outcomes";
 import { sendPendingCustomerNotifications } from "@/lib/notifications/outbox";
 import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
 
-import type { LalamoveEventOutcome } from "./lalamove-booking";
+import type { DeliveryNotice, LalamoveEventOutcome } from "./lalamove-booking";
 import { publishAfterCommit, publishCustomerOrderEvent } from "./live-events";
 import { createOrderStore } from "./orders";
 import { scheduleOrdersChanged } from "./staff-signal";
@@ -22,6 +23,19 @@ async function notifyDelivered(db: Db, orderId: number) {
     if (order && recipient) await sendOnceAndRecord(order.id, "completed", (email) => sendFulfilmentEmail("completed", recipient, order, email));
   } catch (error) {
     console.error("Order-completed email outcome could not be recorded", error);
+  }
+}
+
+/** Each delivery email once per occurrence; a failed send is kept for the retry job. */
+async function sendDeliveryNotices(db: Db, orderId: number, notices: DeliveryNotice[]) {
+  for (const notice of notices) {
+    try {
+      const [booking, recipient] = await Promise.all([loadDeliveryEmailBooking(db, notice.occurrence), createOrderStore(db).customerEmailForOrder(orderId)]);
+      if (!booking || !recipient) continue;
+      await sendOnceAndRecord(orderId, notice.kind, (email) => sendDeliveryEmail(notice.kind, recipient, booking, email), db, notice.occurrence);
+    } catch (error) {
+      console.error(`Delivery email ${notice.kind} outcome could not be recorded`, error);
+    }
   }
 }
 
@@ -48,6 +62,7 @@ export function scheduleLalamoveEffects(db: Db, outcome: LalamoveEventOutcome): 
     after(() => publishAfterCommit(orderStore.customerIdForOrder(outcome.orderId), { type: "order.updated", orderId: String(outcome.orderId) }, publishCustomerOrderEvent));
   }
   if (outcome.delivered) after(() => notifyDelivered(db, outcome.orderId));
+  if (outcome.notices?.length) after(() => sendDeliveryNotices(db, outcome.orderId, outcome.notices ?? []));
   if (outcome.delivered || outcome.failed) after(() => sendNotifications(db, outcome.orderId));
   // Sends the courier status Audit Event saved with the change; the cron retries it if this fails.
   after(() => createStockReservations(db).sendPending());

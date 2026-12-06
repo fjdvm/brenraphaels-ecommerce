@@ -5,6 +5,7 @@ import { sendOrderOnlineDeliveryConfirmedEmail } from "./order-online-delivery-c
 import { sendOrderOnlinePickupConfirmedEmail } from "./order-online-pickup-confirmed-email";
 import { sendOrderPickupConfirmedEmail } from "./order-pickup-confirmed-email";
 import { ORDER_CANCELLED_BY_SHOP_EMAIL_KIND, sendOrderCancelledByShopEmail } from "./order-rejected-email";
+import { DELIVERY_EMAIL_KINDS, loadDeliveryEmailBooking, sendDeliveryEmail, type DeliveryEmailKind } from "./delivery-emails";
 import { FULFILMENT_EMAIL_KINDS, sendFulfilmentEmail, type FulfilmentEmailKind } from "./fulfilment-emails";
 import { PAYMENT_EMAIL_KINDS, sendPaymentEmail, type PaymentEmailKind } from "./payment-emails";
 import { loadRefundEmail, REFUND_EMAIL_KINDS, sendRefundEmail, type RefundEmailKind } from "./refund-emails";
@@ -30,6 +31,14 @@ export async function resendOrderEmail(orderId: number, kind: string, db = getDa
     if (!refund || refund.orderId !== orderId) throw new Error("The refunded Return was not found.");
     if (!recipient) throw new Error("The Customer has no email address.");
     return sendReturnRefundedEmail(recipient, refund, email);
+  }
+  if ((DELIVERY_EMAIL_KINDS as readonly string[]).includes(kind)) {
+    // One email per Lalamove booking (and rider): the occurrence names the booking, read as it is saved now.
+    const booking = await loadDeliveryEmailBooking(db, occurrence);
+    const recipient = await createOrderStore(db).customerEmailForOrder(orderId);
+    if (!booking || booking.orderId !== orderId) throw new Error("The Lalamove booking was not found.");
+    if (!recipient) throw new Error("The Customer has no email address.");
+    return sendDeliveryEmail(kind as DeliveryEmailKind, recipient, booking, email);
   }
   if ((REFUND_EMAIL_KINDS as readonly string[]).includes(kind)) {
     // One email per refund per kind: the occurrence is the refund's id, and what it says is read from the saved refund.

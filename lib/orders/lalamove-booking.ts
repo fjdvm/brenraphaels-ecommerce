@@ -9,6 +9,7 @@ import {
   orderLalamoveBookings, orderLines, orders,
 } from "@/lib/db/schema";
 import { phones } from "@/lib/site/store-info";
+import type { DeliveryEmailKind } from "@/lib/email/delivery-emails";
 import { courierBooking } from "@/lib/validators/courier";
 
 import { STORE_PICKUP_POINT, serviceTypeFor } from "./delivery-quote";
@@ -97,7 +98,14 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
 
 export type LalamoveEventOutcome =
   | { kind: "ignored"; reason: string }
-  | { kind: "updated"; orderId: number; riderChanged: boolean; delivered: boolean; released: boolean; failed?: boolean };
+  | {
+    kind: "updated"; orderId: number; riderChanged: boolean; delivered: boolean; released: boolean; failed?: boolean;
+    /** The Customer's delivery emails this event calls for, each sent once per occurrence. */
+    notices?: DeliveryNotice[];
+  };
+
+/** One delivery email to send: its kind and occurrence (the booking, or the booking and the rider). */
+export type DeliveryNotice = { kind: DeliveryEmailKind; occurrence: string };
 
 /** Why a COMPLETED booking may still leave the Order for Staff to mark delivered. */
 async function blocksCourierDelivery(transaction: Pick<Db, "select">, orderId: number, bookingId: string): Promise<boolean> {
@@ -222,7 +230,15 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
     // dispatched with a failed delivery from Lalamove, so the Customer can ask for a refund or a paid redelivery.
     if (dropOff?.status === "FAILED" || (ENDED.has(status) && current.status === "PICKED_UP")) {
       const failed = await recordLalamoveFailure(transaction, order.id, lalamoveOrderId, dropOff?.failedAt ?? null);
-      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: false, failed } as const;
+      const notices: DeliveryNotice[] = failed ? [{ kind: "delivery-failed", occurrence: lalamoveOrderId }] : [];
+      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: false, failed, notices } as const;
+    }
+
+    // A rider accepting, and the rider picking the goods up, each email the Customer with the rider's details.
+    const notices: DeliveryNotice[] = [];
+    if (status === "PICKED_UP" && current.status !== "PICKED_UP") notices.push({ kind: "picked-up", occurrence: lalamoveOrderId });
+    else if (driver && booking.driverId && booking.driverId !== current.driverId && !FINAL.has(status)) {
+      notices.push({ kind: "rider-assigned", occurrence: `${lalamoveOrderId}.${booking.driverId}` });
     }
 
     // No rider (owner's decision, 2026-12-06): a booking that ends before pickup leaves the goods in the shop, so the Order
@@ -242,11 +258,12 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
           idempotency_key: `lalamove:${lalamoveOrderId}:no-rider`,
         });
       }
-      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: Boolean(released) } as const;
+      const finding: DeliveryNotice[] = released ? [{ kind: "finding-rider", occurrence: lalamoveOrderId }] : [];
+      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: Boolean(released), notices: finding } as const;
     }
 
     if (!completed || await blocksCourierDelivery(transaction, order.id, lalamoveOrderId)) {
-      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: false } as const;
+      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: false, notices } as const;
     }
     const [delivered] = await transaction.update(orders).set({ status: "delivered", deliveredAt: completedAt ?? new Date() })
       .where(and(eq(orders.id, order.id), eq(orders.status, "dispatched"))).returning({ id: orders.id, customerId: orders.customerId });
