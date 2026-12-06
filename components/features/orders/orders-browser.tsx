@@ -9,6 +9,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CartThumbnail } from "@/components/features/orders/cart-thumbnail";
 import { CancelOrderForm } from "@/components/features/orders/cancel-order-form";
 import { RequestCancellation } from "@/components/features/orders/request-cancellation";
+import { FailedDeliveryActions } from "@/components/features/orders/failed-delivery-actions";
+import type { FailedDeliveryOptions } from "@/lib/orders/failed-delivery-options";
 import type { CancellationStatus } from "@/lib/orders/cancellation-status";
 import type { CancelRequestView } from "@/lib/orders/cancel-requests";
 import { OrderFeedbackForm, type GivenFeedback } from "@/components/features/orders/order-feedback-form";
@@ -48,7 +50,7 @@ import { countedReturns, returnStatusLabel } from "@/lib/returns/return-view";
 import { cn } from "@/lib/utils";
 
 export type OrderFeedbackSummary = GivenFeedback;
-export type OrderWithFeedback = { order: Order; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null; failedDelivery?: string | null };
+export type OrderWithFeedback = { order: Order; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null; failedDelivery?: string | null; failedOptions?: FailedDeliveryOptions | null };
 
 /** The Order's phase chip: Failed while a failed delivery waits to be rebooked. */
 const phaseOf = ({ order, failedDelivery }: OrderWithFeedback) => orderPhaseOf(order, Boolean(failedDelivery));
@@ -158,8 +160,8 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
         </p>
       ) : (
         <>
-          {shown.items.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest, failedDelivery }) => (
-            <OrderCard failedDelivery={failedDelivery ?? null} feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
+          {shown.items.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest, failedDelivery, failedOptions }) => (
+            <OrderCard failedDelivery={failedDelivery ?? null} failedOptions={failedOptions ?? null} feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
           ))}
           <ListPagination firstIndex={shown.firstIndex} label="Orders pages" onPage={turnPage} page={shown.page} pageCount={shown.pageCount} shown={shown.items.length} total={visible.length} />
         </>
@@ -198,10 +200,12 @@ function OrderCard({
   onlinePayments,
   openCancel = false,
   failedDelivery,
+  failedOptions,
 }: {
   openCancel?: boolean;
   onlinePayments: OnlinePayments;
   failedDelivery: string | null;
+  failedOptions: FailedDeliveryOptions | null;
   order: Order;
   orderReturns: CustomerReturn[];
   onShowReturn: (id: number) => void;
@@ -266,7 +270,7 @@ function OrderCard({
           <ChevronDown aria-hidden className={cn("size-[18px] transition-transform", open && "rotate-180")} />
         </button>
       </div>
-      {open ? <OrderDetails detailsId={detailsId} failedDelivery={failedDelivery} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} onlinePayments={onlinePayments} /> : null}
+      {open ? <OrderDetails detailsId={detailsId} failedDelivery={failedDelivery} failedOptions={failedOptions} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} onlinePayments={onlinePayments} /> : null}
     </article>
   );
 }
@@ -283,9 +287,11 @@ function OrderDetails({
   detailsId,
   onlinePayments,
   failedDelivery,
+  failedOptions,
 }: {
   onlinePayments: OnlinePayments;
   failedDelivery: string | null;
+  failedOptions: FailedDeliveryOptions | null;
   order: Order;
   feedback: OrderFeedbackSummary | null;
   cancellable: boolean;
@@ -312,6 +318,7 @@ function OrderDetails({
         <section aria-label="Delivery attempt failed" className="flex flex-col gap-1 bg-warning-soft p-[18px] text-warning">
           <p className="text-sm font-medium">The delivery attempt failed</p>
           <p className="text-sm">{failedDelivery}</p>
+          {failedOptions && !cancellation ? <div className="mt-3"><FailedDeliveryActions options={failedOptions} orderId={order.id} /></div> : null}
         </section>
       ) : null}
       {steps ? (
