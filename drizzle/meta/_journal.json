@@ -561,6 +561,13 @@
       "when": 1798387680000,
       "tag": "0079_lalamove_no_rider",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798387740000,
+      "tag": "0080_refund_delivery_fee_kept",
+      "breakpoints": true
     }
   ]
 }

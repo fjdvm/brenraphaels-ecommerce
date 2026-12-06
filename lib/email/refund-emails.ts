@@ -12,7 +12,29 @@ import { stableMessageId } from "./stable-message-id";
 export const REFUND_EMAIL_KINDS = ["refund-started", "refund-sent", "refund-need-account"] as const;
 export type RefundEmailKind = (typeof REFUND_EMAIL_KINDS)[number];
 
-export type RefundEmail = { orderId: number; amountInCentavos: number; destinationMethod: "gcash" | "maya" | "bank-transfer" | null; link: string };
+export type RefundEmail = {
+  orderId: number; amountInCentavos: number; destinationMethod: "gcash" | "maya" | "bank-transfer" | null; link: string;
+  /** The delivery fee left out of the refund after a failed delivery the Customer caused (owner's decision, 2026-12-06). */
+  deliveryFeeKept?: { amountInCentavos: number; reason: string } | null;
+};
+
+/** Why the fee was kept, in the Customer's words; the reasons are the failed-delivery reasons Staff record. */
+const KEPT_BECAUSE: Record<string, string> = {
+  "Customer not home": "no one was home to receive the Order.",
+  "Wrong or incomplete address": "the address given was wrong or incomplete.",
+  "Refused the item": "the Order was refused at the door.",
+};
+
+/** The kept delivery fee saved on a refund, or null. */
+export function deliveryFeeKeptOf(refund: Pick<typeof orderRefunds.$inferSelect, "deliveryFeeKeptInCentavos" | "deliveryFeeKeptReason">) {
+  return refund.deliveryFeeKeptInCentavos && refund.deliveryFeeKeptReason
+    ? { amountInCentavos: refund.deliveryFeeKeptInCentavos, reason: refund.deliveryFeeKeptReason } : null;
+}
+
+function keptNote(kept: RefundEmail["deliveryFeeKept"]): string | null {
+  if (!kept) return null;
+  return `The delivery fee of ${formatPeso(kept.amountInCentavos)} is not refunded: the rider made the trip, but ${KEPT_BECAUSE[kept.reason] ?? "the Order could not be delivered."}`;
+}
 
 const destination = (method: RefundEmail["destinationMethod"]) =>
   method === "gcash" ? "GCash" : method === "maya" ? "Maya" : method === "bank-transfer" ? "bank account" : "account";
@@ -45,15 +67,16 @@ export function renderRefundEmail(kind: RefundEmailKind, refund: RefundEmail) {
       button: { label: "Give your account details", href: refund.link },
     },
   }[kind];
+  const note = keptNote(refund.deliveryFeeKept);
   const html = renderEmailLayout({
     preheader: copy.line,
     eyebrow: order,
     headline: copy.headline,
     subtitle: `${amount} for ${order}.`,
-    content: [emailParagraph(copy.line), emailParagraph(copy.more)].join("\n"),
+    content: [emailParagraph(copy.line), ...(note ? [emailParagraph(note)] : []), emailParagraph(copy.more)].join("\n"),
     button: copy.button,
   });
-  const text = [copy.line, "", copy.more, "", `${copy.button.label}: ${copy.button.href}`].join("\n");
+  const text = [copy.line, ...(note ? ["", note] : []), "", copy.more, "", `${copy.button.label}: ${copy.button.href}`].join("\n");
   return { subject: copy.subject, html, text };
 }
 
@@ -61,7 +84,7 @@ export function renderRefundEmail(kind: RefundEmailKind, refund: RefundEmail) {
 export async function loadRefundEmail<Q extends PgQueryResultHKT, S extends Record<string, unknown>>(db: PgDatabase<Q, S>, refundId: string): Promise<RefundEmail | null> {
   const [refund] = await db.select().from(orderRefunds).where(eq(orderRefunds.id, refundId));
   if (!refund) return null;
-  return { orderId: refund.orderId, amountInCentavos: refund.amountInCentavos, destinationMethod: refund.destinationMethod, link: refundDestinationLink(refund.id) };
+  return { orderId: refund.orderId, amountInCentavos: refund.amountInCentavos, destinationMethod: refund.destinationMethod, link: refundDestinationLink(refund.id), deliveryFeeKept: deliveryFeeKeptOf(refund) };
 }
 
 export async function sendRefundEmail(kind: RefundEmailKind, recipient: string, refund: RefundEmail, email?: { id: string }) {
