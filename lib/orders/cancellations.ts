@@ -9,6 +9,7 @@ import { fileIdField } from "../validators/file-id";
 import { gatewayShopStock, StockUnavailableError, type ShopStock } from "./stock";
 import { customerActor, orderTarget, queueAudit } from "../audit/record";
 import { lossReasonField, openLossWriteOffs } from "./loss-write-offs";
+import { ORDER_AGAIN } from "../email/order-cancelled-email";
 
 export const cancellationRequestInput = z.object({ reason: textField("Reason", { min: 1, max: 1000, pattern: /^[^<>\p{Cc}]+$/u, patternMessage: "Enter plain text without markup or control characters", rejectInvisible: true }) }).strict();
 export const cancellationSettlementInput = z.object({ action: z.literal("settle"), requestId: z.uuid(), stockOutcome: z.enum(["restock", "write-off"]),
@@ -78,7 +79,7 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
         if (record.stockOutcome === "write-off") await openLossWriteOffs(tx as never, record.id);
         // Settling is a Manager's action in CREOMS, which records it (order.cancelled_after_dispatch); one event per fact (#841).
         const [customer] = await tx.select().from(customers).where(eq(customers.id, order.customerId));
-        await tx.insert(stockOutbox).values({ key: `cancellation:${record.id}:email`, kind: "email", payload: { to: customer.email, title: `Order #${orderId} cancelled`, body: `Your Order was cancelled after dispatch. ${input.refundMethod ? `Your payment is being refunded to your ${({ gcash: "GCash", maya: "Maya", "bank-transfer": "bank account" } as Record<string, string>)[input.refundMethod] ?? input.refundMethod}; we'll email you when it has been sent.` : "Cash on Delivery: no payment was collected and no refund is due."}` } }).onConflictDoNothing();
+        await tx.insert(stockOutbox).values({ key: `cancellation:${record.id}:email`, kind: "email", payload: { to: customer.email, title: `Order #${orderId} cancelled`, body: `Your Order was cancelled after dispatch. ${input.refundMethod ? `Your payment is being refunded to your ${({ gcash: "GCash", maya: "Maya", "bank-transfer": "bank account" } as Record<string, string>)[input.refundMethod] ?? input.refundMethod}; we'll email you when it has been sent.` : "Cash on Delivery: no payment was collected and no refund is due."} ${ORDER_AGAIN}` } }).onConflictDoNothing();
       }
       return { id: orderId, requestId: record.id, status: "cancelled", stockOutcome: record.stockOutcome, lossReason: record.lossReason ?? null, refundMethod: record.refundMethod, refundProofFileId: record.refundProofFileId };
     });
@@ -89,6 +90,8 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
       const [record] = await tx.select().from(orderCancellations).where(and(eq(orderCancellations.id, requestId), eq(orderCancellations.orderId, orderId))).for("update");
       if (!order || !record) throw new CancellationError("Cancellation request was not found.");
       if (record.approvalStatus !== "waiting-manager" && record.approvalStatus !== decision) throw new CancellationError("The cancellation decision already changed.");
+      // Two Managers deciding together: the row lock orders them, and the second is told it repeated the first.
+      const replayed = record.approvalStatus === decision;
       await tx.update(orderCancellations).set({ approvalStatus: decision, declineReason: decision === "declined" ? reason : null }).where(eq(orderCancellations.id, requestId));
       // A request Staff started is the shop's own and stays in CREOMS: the Customer never asked, so they hear only
       // "Order #N cancelled" once a Manager settles it. Only a Customer's own request gets an answer, naming no one.
@@ -100,7 +103,7 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
             : "Your cancellation request was approved. We'll email you once your Order is cancelled and any refund is on its way.",
         } }).onConflictDoNothing();
       }
-      return { id: orderId, requestId, status: decision };
+      return { id: orderId, requestId, status: decision, replayed, dispatched: order.status === "dispatched" };
     });
   }
   return { request, settle, decide };

@@ -89,7 +89,8 @@ describe("issueRefund", () => {
     const xendit = fakeXendit({ createRefund: async () => { throw new XenditError("INSUFFICIENT_BALANCE", 400); } });
     const refund = await issueRefund(deps(xendit), input());
     expect(refund).toMatchObject({ status: "failed", failureReason: "INSUFFICIENT_BALANCE" });
-    expect(mails).toEqual([]);
+    // The Customer is told it is delayed (epic-crms#914), once.
+    expect(mails).toEqual([{ kind: "refund-failed", refundId: refund.id }]);
   });
 
   test("Xendit not set up: failed and says so", async () => {

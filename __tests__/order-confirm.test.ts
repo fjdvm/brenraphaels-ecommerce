@@ -81,11 +81,11 @@ describe("confirming an Order", () => {
     await expect(cancelThroughRequest(store, "customer-1", second, "Changed my mind")).resolves.toMatchObject({ status: "cancelled" });
   });
 
-  test("once the shop is preparing it, a Customer's Cancel waits for a Manager; Staff reject with a reason", async () => {
+  test("once the shop is preparing it, a Customer's Cancel is refused with Contact us (epic-crms#914); Staff reject with a reason", async () => {
     const { store, id } = await placeDelivery();
     await store.confirm(id, amounts);
     await store.advance(id, { status: "preparing", staffId: "ana", staffName: "Ana" });
-    await expect(store.cancelByCustomer("customer-1", id, "Changed my mind")).resolves.toMatchObject({ outcome: "requested" });
+    await expect(store.cancelByCustomer("customer-1", id, "Changed my mind")).rejects.toThrow(/Packing has started/);
     const { id: placed } = await placeDelivery();
     await expect(store.advance(placed, { status: "cancelled", cancelReason: "Out of stock" })).resolves.toMatchObject({ status: "cancelled", cancelReason: "Out of stock" });
   });

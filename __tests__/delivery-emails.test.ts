@@ -38,6 +38,14 @@ describe("Lalamove delivery emails", () => {
     expect(failed.text).not.toContain("TestDriver");
   });
 
+  test("no rider found says the delivery is delayed and the Order is still with the shop (epic-crms#914)", () => {
+    const delayed = renderDeliveryEmail("delivery-delayed", booking, url);
+    expect(delayed.subject).toBe("Order #8 is delayed: no rider was available");
+    expect(delayed.text).toContain("couldn't find a rider");
+    expect(delayed.text).toContain("booking a rider again");
+    expect(delayed.text).not.toContain("TestDriver");
+  });
+
   test("an occurrence names its booking, with or without the rider", () => {
     expect(bookingIdOf("3643549994512535652")).toBe("3643549994512535652");
     expect(bookingIdOf("3643549994512535652.80557")).toBe("3643549994512535652");

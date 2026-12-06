@@ -264,6 +264,11 @@ export function createXenditClient(config: XenditConfig, fetcher: typeof fetch =
       }
     },
 
+    /** Closes an unpaid invoice so its page no longer takes payment (Xendit's "expire" call). */
+    async expireInvoice(id: string): Promise<XenditInvoice> {
+      return toInvoice(await call<RawInvoice>("POST", `/invoices/${encodeURIComponent(id)}/expire!`));
+    },
+
     async getInvoice(id: string): Promise<XenditInvoice> {
       return toInvoice(await call<RawInvoice>("GET", `/v2/invoices/${encodeURIComponent(id)}`));
     },

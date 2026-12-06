@@ -15,6 +15,8 @@ import { refundCancelledOrder } from "@/lib/refunds/cancellation-refund";
 import { liveRefundDeps } from "@/lib/refunds/internal-http";
 import { toRefundView, type RefundView } from "@/lib/refunds/store";
 import { createLossWriteOffs } from "@/lib/orders/loss-write-offs";
+import { cancelCourierBeforePickup } from "@/lib/orders/courier-cancel";
+import { createLalamoveClient, lalamoveConfig } from "@/lib/couriers/lalamove";
 
 export async function POST(request: Request, context: RouteContext<"/api/internal/orders/[id]/cancellation">) {
   if (!verifyCreomsCredential(request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -26,7 +28,14 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
     if (raw?.action === "decide") {
       const input = z.object({ action: z.literal("decide"), requestId: z.uuid(), decision: z.enum(["approved", "declined"]),
         reason: cancellationRequestInput.shape.reason, ...staffAttribution.shape }).strict().parse(raw);
-      result = await service.decide(id, input.requestId, input.decision, input.reason, { id: input.staffId, name: input.staffName });
+      const decided = await service.decide(id, input.requestId, input.decision, input.reason, { id: input.staffId, name: input.staffName });
+      result = decided;
+      // Approved while the goods may still be at the shop: cancel the Lalamove booking before pickup, once (epic-crms#914).
+      // Lalamove refusing never undoes the approval; the reason goes back to CREOMS to show on the approval.
+      if (decided.status === "approved" && !decided.replayed && decided.dispatched) {
+        const config = lalamoveConfig();
+        result = { ...decided, courierCancel: await cancelCourierBeforePickup(getDatabase(), config ? createLalamoveClient(config) : null, id) };
+      }
     } else if (raw?.action === "request") {
       const input = staffCancellationRequestInput.parse(raw);
       result = await service.request(id, { reason: input.reason }, { type: "staff", id: input.staffId, name: input.staffName });

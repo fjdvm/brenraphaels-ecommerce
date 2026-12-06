@@ -32,10 +32,25 @@ describe("cancelling from My orders", () => {
   test.each([
     ["placed", "Cancel order"],
     ["confirmed", "Request cancellation"],
-    ["preparing", "Request cancellation"],
   ] as const)("a %s Cash on Delivery Order offers %s", (status, label) => {
     render(<OrdersBrowser focusOrderId={1} orders={[{ order: order(status), feedback: null, returnInProgress: false }]} />);
     expect(screen.getByRole("button", { name: label })).toBeTruthy();
+  });
+
+  // epic-crms#914: the request window closes when packing starts; "Contact us" opens a Ticket about the Order.
+  test.each([
+    ["preparing", null],
+    ["paid", new Date("2026-12-07T01:00:00Z")],
+  ] as const)("a %s Order whose packing started says Contact us instead", (status, packingStartedAt) => {
+    render(<OrdersBrowser focusOrderId={1} orders={[{ order: { ...order(status), paymentMethod: "gcash", packingStartedAt }, feedback: null, returnInProgress: false }]} />);
+    expect(screen.queryByRole("button", { name: /cancel order|request cancellation/i })).toBeNull();
+    expect(screen.getByText(/Packing has started/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Contact us" }).getAttribute("href")).toBe("/support/new?order=1");
+  });
+
+  test("a delivered Order offers Message us about this Order, which opens a Ticket (epic-crms#914)", () => {
+    render(<OrdersBrowser focusOrderId={1} orders={[{ order: order("delivered"), feedback: null, returnInProgress: false }]} />);
+    expect(screen.getByRole("link", { name: "Message us about this Order" }).getAttribute("href")).toBe("/support/new?order=1");
   });
 
   test.each(["dispatched", "delivered"] as const)("a %s Order offers no way to cancel", (status) => {

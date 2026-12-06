@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { customers, products, sizes } from "../lib/db/schema";
 import { listCustomerCancelRequests } from "../lib/orders/cancel-requests";
-import { createOrderStore, type OrderStore } from "../lib/orders/orders";
+import { createOrderStore, PackingStartedError, type OrderStore } from "../lib/orders/orders";
 import { createStockReservations } from "../lib/orders/stock-reservations";
 import { createTestDatabase } from "./helpers/test-database";
 
@@ -86,12 +86,11 @@ describe("a Customer's cancellation request in To ship", () => {
     expect(await requestStatus(requestId)).toBe("waiting");
   });
 
-  test("needs a reason, works only on the Customer's own Order, covers paid and packed Orders, and never To receive", async () => {
+  test("needs a reason, works only on the Customer's own Order, covers paid Orders, and never To receive", async () => {
     const store = createOrderStore(drizzle(client)), id = await order("paid", "gcash");
     await expect(request(store, "customer-1", id, "  ")).rejects.toThrow(/why you are cancelling/);
     await expect(request(store, "customer-2", id, "Mine now")).rejects.toThrow("Order was not found.");
     await expect(request(store, "customer-1", id, "Changed my mind")).resolves.toMatchObject({ replayed: false });
-    await expect(request(store, "customer-1", await order("preparing", "gcash"), "Changed my mind")).resolves.toMatchObject({ replayed: false });
     for (const status of ["dispatched", "ready for pickup", "delivered", "collected", "received", "cancelled"]) {
       await expect(store.cancelByCustomer("customer-1", await order(status), "Changed my mind")).rejects.toThrow(/not a legal transition/);
     }
@@ -110,8 +109,9 @@ describe("a Customer's cancellation request in To ship", () => {
     await request(store, "customer-1", cod, "Changed my mind");
     await expect(store.advance(cod, { status: "preparing", ...staff })).rejects.toThrow(/cancellation request is waiting/);
     await expect(store.advance(cod, { status: "cancelled", cancelReason: "Out of stock" })).rejects.toThrow(/cancellation request is waiting/);
+    // A request left waiting from before packing started (the window closes at packing, epic-crms#914).
     const packed = await order("preparing", "gcash");
-    await request(store, "customer-1", packed, "Changed my mind");
+    await client.query("insert into order_cancel_requests (id, order_id, reason, requested_by_id, requested_by_name) values ('33333333-3333-4333-8333-333333333333', $1, 'Changed my mind', 'customer-1', 'Jane Doe')", [packed]);
     await expect(store.advance(packed, { status: "ready for pickup" })).rejects.toThrow(/cancellation request is waiting/);
     expect(await statusOf(cod)).toBe("confirmed");
     expect(await statusOf(packed)).toBe("preparing");
@@ -156,10 +156,50 @@ describe("a Customer's cancellation request in To ship", () => {
     await expect(store.advance(id, { status: "preparing", ...staff })).resolves.toMatchObject({ status: "preparing" });
   });
 
-  test("still goes to a Manager once packing has started", async () => {
-    const store = createOrderStore(drizzle(client)), id = await order("confirmed");
-    await client.query("update orders set packing_started_at = now() where id=$1", [id]);
-    await expect(request(store, "customer-1", id, "Changed my mind")).resolves.toMatchObject({ replayed: false });
+  // epic-crms#914: the window closes when packing starts; the Customer is told to contact us instead.
+  test.each([["preparing", false], ["paid", true]] as const)("is refused once packing has started (%s), with Contact us", async (status, startedOnly) => {
+    const store = createOrderStore(drizzle(client)), id = await order(status, "gcash");
+    if (startedOnly) await client.query("update orders set packing_started_at = now() where id=$1", [id]);
+    await expect(store.cancelByCustomer("customer-1", id, "Changed my mind")).rejects.toBeInstanceOf(PackingStartedError);
+    await expect(store.cancelByCustomer("customer-1", id, "Changed my mind")).rejects.toThrow(/Packing has started.*Contact us/);
+    expect((await client.query("select 1 from order_cancel_requests where order_id=$1", [id])).rowCount).toBe(0);
+    expect(await statusOf(id)).toBe(status);
+  });
+
+  test("a Customer's request and Staff packing at the same moment: exactly one wins (epic-crms#914)", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const store = createOrderStore(drizzle(client)), id = await order("paid", "gcash");
+      const [asked, packed] = await Promise.allSettled([
+        store.cancelByCustomer("customer-1", id, "Changed my mind"),
+        store.advance(id, { status: "preparing", ...staff }),
+      ]);
+      const waiting = (await client.query("select 1 from order_cancel_requests where order_id=$1 and status='waiting'", [id])).rowCount;
+      const started = (await client.query<{ s: Date | null }>("select packing_started_at as s from orders where id=$1", [id])).rows[0].s;
+      // Either the request is waiting and packing never started, or packing started and the request was refused.
+      if (asked.status === "fulfilled") {
+        expect(waiting).toBe(1);
+        expect(started).toBeNull();
+        expect(packed.status).toBe("rejected");
+      } else {
+        expect(asked.reason).toBeInstanceOf(PackingStartedError);
+        expect(waiting).toBe(0);
+        expect(started).not.toBeNull();
+      }
+    }
+  });
+
+  test("a request emails the Customer that it was received, and a decline emails the reason (epic-crms#914)", async () => {
+    const store = createOrderStore(drizzle(client)), id = await order("paid", "gcash");
+    const { requestId } = await request(store, "customer-1", id, "Changed my mind");
+    await request(store, "customer-1", id, "Changed my mind");
+    await store.declineCancel(id, requestId, "Your order already left the kitchen", staff);
+    await store.declineCancel(id, requestId, "Your order already left the kitchen", staff);
+    const emails = await client.query<{ key: string; payload: { to: string; title: string; body: string } }>("select key, payload from stock_outbox where kind='email' order by key");
+    expect(emails.rows).toEqual([
+      { key: `cancel-request:${requestId}:declined-email`, payload: expect.objectContaining({ to: "jane@example.com", title: `Your request to cancel Order #${id} was declined`, body: expect.stringContaining("Your order already left the kitchen") }) },
+      { key: `cancel-request:${requestId}:received-email`, payload: expect.objectContaining({ to: "jane@example.com", title: `We received your request to cancel Order #${id}` }) },
+    ]);
+    expect(emails.rows[0].payload.body).not.toContain("Ana");
   });
 
   test("the Customer's list shows the latest request per Order and nobody else's", async () => {

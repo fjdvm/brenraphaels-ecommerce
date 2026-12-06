@@ -149,7 +149,8 @@ async function blocksCourierDelivery(transaction: Pick<Db, "select">, orderId: n
   if (waiting) return true;
   const cancellations = await transaction.select({ status: orderCancellations.status, approval: orderCancellations.approvalStatus })
     .from(orderCancellations).where(eq(orderCancellations.orderId, orderId));
-  if (cancellations.some((row) => row.status !== "cancelled" && row.approval === "waiting-manager" || row.status === "settling")) return true;
+  // An approved cancellation not yet settled blocks too (epic-crms#914): its booking may have been cancelled on purpose.
+  if (cancellations.some((row) => row.status !== "cancelled" && row.approval !== "declined" || row.status === "settling")) return true;
   const failed = await transaction.select().from(failedDeliveries).where(eq(failedDeliveries.orderId, orderId));
   return failed.some((attempt) => attempt.disposition || !attempt.rebookedAt);
 }
@@ -295,7 +296,8 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
           idempotency_key: `lalamove:${lalamoveOrderId}:no-rider`,
         });
       }
-      const finding: DeliveryNotice[] = released ? [{ kind: "finding-rider", occurrence: lalamoveOrderId }] : [];
+      // No rider found at all (EXPIRED) delays the delivery; a rider who dropped it (REJECTED, CANCELED) means finding another.
+      const finding: DeliveryNotice[] = released ? [{ kind: status === "EXPIRED" ? "delivery-delayed" : "finding-rider", occurrence: lalamoveOrderId }] : [];
       return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: Boolean(released), notices: finding } as const;
     }
 

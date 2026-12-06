@@ -91,7 +91,11 @@ async function assertFits(tx: Db, orderId: number, amount: number, excluding?: s
 /** Sends the money for a refund that is now pending. Never throws: a refusal leaves it failed, no clear answer leaves it pending. */
 async function send(deps: RefundDeps, refund: Refund): Promise<Refund> {
   const store = createRefundStore(deps.db);
-  const fail = async (reason: string, xenditId?: string) => (await store.apply(refund.id, "xendit-failed", { failureReason: reason, ...(xenditId ? { xenditId } : {}) })).refund;
+  const fail = async (reason: string, xenditId?: string) => {
+    const { changed, refund: failed } = await store.apply(refund.id, "xendit-failed", { failureReason: reason, ...(xenditId ? { xenditId } : {}) });
+    if (changed) await deps.mail("refund-failed", failed);
+    return failed;
+  };
   if (!deps.xendit) return fail("Online payment is not set up.");
   const idempotencyKey = keyOf(refund);
 
@@ -198,6 +202,28 @@ export async function sendWaitingRefunds(deps: RefundDeps, customerId: string): 
   return sent;
 }
 
+/**
+ * A refused GCash or Maya refund becomes a payout (epic-crms#914): a Manager switches it, the refund waits for the Customer's
+ * account, and they are emailed the account link. It is sent again only once they save it, under a new key, and only if it
+ * still fits in what was paid. Never optimistic in CREOMS.
+ */
+export async function switchToPayout(deps: RefundDeps, refundId: string): Promise<Refund> {
+  const moved = await deps.db.transaction(async (tx) => {
+    const store = createRefundStore(tx);
+    const current = await store.byId(refundId);
+    if (!current) throw new RefundRefused("Refund not found.", 404);
+    if (current.status !== "failed" || current.rail !== "xendit-refund") throw new RefundRefused("Only a failed GCash or Maya refund can be paid to an account instead.");
+    await assertFits(tx, current.orderId, current.amountInCentavos, current.id);
+    return store.apply(refundId, "switch-to-payout", {
+      rail: "xendit-payout", retryCount: current.retryCount + 1, failureReason: null, xenditId: null,
+      destinationMethod: null, destinationMasked: null, payoutChannel: null,
+    });
+  });
+  if (!moved.changed) throw new RefundRefused("Only a failed GCash or Maya refund can be paid to an account instead.");
+  await deps.mail("refund-need-account", moved.refund);
+  return moved.refund;
+}
+
 /** A person sent the money outside Xendit, with proof. Only for a refund Xendit could not send, and only if it still fits. */
 export async function recordManualRefund(deps: RefundDeps, refundId: string, input: { proofFileId: string; reference: string; recordedByName: string }): Promise<Refund> {
   const moved = await deps.db.transaction(async (tx) => {
@@ -226,6 +252,7 @@ async function settle(deps: RefundDeps, refund: Refund, answer: XenditRefund) {
   }
   if (["FAILED", "CANCELLED", "REVERSED"].includes(answer.status)) {
     const { changed, refund: failed } = await store.apply(refund.id, "xendit-failed", { xenditId: answer.id, failureReason: answer.failureCode ?? answer.status });
+    if (changed) await deps.mail("refund-failed", failed);
     if (!changed && refund.status === "succeeded") console.error(`Refund ${refund.id} was reported ${answer.status} after it succeeded; check it in Xendit.`);
     return { outcome: changed ? "failed" : "ignored", refund: failed } as const;
   }
