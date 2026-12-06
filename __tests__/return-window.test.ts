@@ -16,13 +16,13 @@ test.each([
 });
 
 const valid = { orderLineIds: [1], reason: "damaged" as const, note: "", photos: [{ type: "image/png", size: 10 }],
-  video: { type: "video/mp4", size: 10 } as { type: string; size: number } | null, preferredResolution: "refund" as const, batchCode: "BR-1", expiryDate: "2026-12-20" };
+  video: { type: "video/mp4", size: 10 } as { type: string; size: number } | null, batchCode: "BR-1", expiryDate: "2026-12-20" };
 
 test("a complete form has no errors", () => expect(validateReturnForm(valid)).toEqual({}));
 
 test("each missing or wrong field is named", () => {
-  expect(validateReturnForm({ ...valid, orderLineIds: [], reason: "", photos: [], preferredResolution: "" }))
-    .toEqual({ orderLineIds: expect.any(String), reason: expect.any(String), photos: "Attach one to three photos.", preferredResolution: expect.any(String) });
+  expect(validateReturnForm({ ...valid, orderLineIds: [], reason: "", photos: [] }))
+    .toEqual({ orderLineIds: expect.any(String), reason: expect.any(String), photos: "Attach one to three photos." });
   expect(validateReturnForm({ ...valid, photos: [{ type: "image/gif", size: 10 }] }).photos).toBe("Photos must be JPG or PNG.");
   expect(validateReturnForm({ ...valid, photos: [{ type: "image/png", size: 5 * 1024 * 1024 + 1 }] }).photos).toBe("Photos must be 5 MB or smaller.");
   expect(validateReturnForm({ ...valid, photos: Array(4).fill(valid.photos[0]) }).photos).toBe("Attach one to three photos.");

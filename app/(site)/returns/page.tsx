@@ -21,9 +21,11 @@ export default function ReturnsPage() {
       <section>
         <h2 className="font-serif text-2xl text-primary">2. What We Cover</h2>
         <p>
-          We replace or refund products that arrive damaged, defective or
-          spoiled, or that are not what you ordered, once we have verified
-          your report.
+          We refund products that arrive damaged, defective or spoiled, or
+          that are not what you ordered, once we have verified your report.
+          Returns are available for orders paid online (GCash, Maya or bank
+          transfer). We do not send replacements: if you would like the item
+          again, please place a new order.
         </p>
         <p>
           Damage caused by the courier (Lalamove, Grab or J&amp;T Express)
@@ -39,7 +41,8 @@ export default function ReturnsPage() {
           <Link className={linkClass} href="/profile/orders">
             My orders
           </Link>{" "}
-          within 24 hours of delivery. Choose the items affected and add:
+          within 24 hours of delivery. Choose the items affected, tell us the
+          reason, and add your proof:
         </p>
         <ul className="mt-2 list-disc space-y-1 pl-6">
           <li>Up to 3 photos (JPG or PNG, 5 MB each)</li>
@@ -62,26 +65,20 @@ export default function ReturnsPage() {
       </section>
       <section>
         <h2 className="font-serif text-2xl text-primary">
-          5. Replacements &amp; Refunds
+          5. Refunds
         </h2>
         <p>
           You do not need to ship anything back. Damaged goods are disposed of
           for food safety.
         </p>
         <ul className="mt-2 list-disc space-y-1 pl-6">
-          <li>A replacement is sent to you as a new order at no cost.</li>
           <li>
-            Refunds are sent through Xendit. GCash and Maya payments go back
-            to the account you paid with.
+            Once a manager approves your return, the refund goes back through
+            Xendit to the GCash or Maya account you paid with.
           </li>
           <li>
-            Bank transfer and Cash on Delivery refunds are paid out to the
-            account you give us. If none is saved, we email you a link to add
-            one.
-          </li>
-          <li>
-            A Cash on Delivery order can be refunded only once its cash was
-            collected; otherwise we send a replacement.
+            Bank transfer refunds are paid out to the account you give us. If
+            none is saved, we email you a link to add one.
           </li>
         </ul>
       </section>

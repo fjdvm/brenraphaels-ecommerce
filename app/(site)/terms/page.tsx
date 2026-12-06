@@ -75,8 +75,9 @@ export default function TermsPage() {
         </h2>
         <p>
           You can ask to cancel an order before you pay and before we start
-          preparing it. Damaged, defective or spoiled products may be
-          replaced or refunded if reported within 24 hours of delivery.
+          preparing it. Damaged, defective or spoiled products on an order
+          paid online may be refunded if reported within 24 hours of
+          delivery; we do not send replacements.
           Refunds are sent through Xendit once approved by our team. The full
           rules are in our{" "}
           <Link className={linkClass} href="/returns">

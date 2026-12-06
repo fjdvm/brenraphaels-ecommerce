@@ -9,7 +9,7 @@ import { parseInternalOrderStatusUpdate } from "../lib/orders/internal-status";
 import { orderBadges, orderPhaseOf, orderTrackerSteps } from "../lib/orders/order-view";
 import { createOrderStore, type OrderStatus } from "../lib/orders/orders";
 import { createOrderReceiptStore } from "../lib/orders/receipt";
-import { createReplacementOrders } from "../lib/orders/replacement-orders";
+import { createRefundWindow } from "../lib/orders/refund-window";
 import { createTestDatabase } from "./helpers/test-database";
 
 let client: PGlite;
@@ -100,7 +100,7 @@ test("the Feedback request timer counts from collected_at, once", async () => {
 test("a Manager can extend the Refund window of a collected Order from collected_at", async () => {
   const collectedAt = new Date("2026-10-01T12:00:00Z");
   const id = await order("pickup", "collected", { collectedAt });
-  const result = await createReplacementOrders(db).extendWindow(id, { reason: "Customer was away", staffId: "m1", staffName: "Manager" });
+  const result = await createRefundWindow(db).extendWindow(id, { reason: "Customer was away", staffId: "m1", staffName: "Manager" });
   expect(result.endsAt).toEqual(new Date("2026-10-03T12:00:00Z"));
 });
 

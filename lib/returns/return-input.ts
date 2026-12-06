@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { returnResolutions } from "../db/schema";
 import { multilineTextField, textField } from "../validators/fields";
 
 import { refundDestinationInput } from "./refund-destination";
@@ -22,7 +21,8 @@ export const returnRequestInput = z.object({
   note: multilineTextField("Note", { optional: true, max: 2000,
     pattern: /^[^<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/u,
     patternMessage: "Note cannot contain angle brackets or control characters" }),
-  preferredResolution: z.enum(returnResolutions),
+  /** Returns are refund-only (owner's decision, 2026-12-06): a replacement is refused; omitted means refund. */
+  preferredResolution: z.literal("refund", { error: "Returns are refunded only. Want a new one? Place a new Order." }).default("refund"),
   /** Required for a refund the shop can send; the Customer's own confirmed details, never a payment proof's recipient. */
   refundDestination: refundDestinationInput.optional(),
   photoUploadTokens: z.array(uploadToken).min(1, "Attach one to three photos").max(3, "Attach one to three photos")

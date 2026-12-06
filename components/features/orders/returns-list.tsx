@@ -49,7 +49,10 @@ function ReturnCard({ entry }: { entry: CustomerReturn }) {
         ))}
       </ul>
       <p className="text-sm tracking-[0.35px] text-body">
-        Preferred: {resolutionLabel(entry.preferredResolution)} · Final: {entry.finalResolution ? resolutionLabel(entry.finalResolution) : "Awaiting decision"}
+        {/* Returns are refund-only since 2026-12-06; an older Return keeps its preference and outcome as history. */}
+        {entry.preferredResolution === "refund" && entry.finalResolution !== "replacement"
+          ? <>Refund{entry.finalResolution ? "" : " · Awaiting decision"}</>
+          : <>Preferred: {resolutionLabel(entry.preferredResolution)} · Final: {entry.finalResolution ? resolutionLabel(entry.finalResolution) : "Awaiting decision"}</>}
       </p>
       <ReturnEvidence number={entry.number} photoFileIds={entry.photoFileIds} returnId={entry.id} videoFileId={entry.videoFileId} />
       {entry.refundDestination ? (
