@@ -554,6 +554,13 @@
       "when": 1798387620000,
       "tag": "0078_drop_senior_pwd",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798387680000,
+      "tag": "0079_lalamove_no_rider",
+      "breakpoints": true
     }
   ]
 }

@@ -386,6 +386,8 @@ export const orderLalamoveBookings = pgTable("order_lalamove_bookings", {
   podImageUrl: text("pod_image_url"),
   /** When Lalamove reported the booking COMPLETED; the Order was then marked delivered by Lalamove. */
   completedAt: timestamp("completed_at", { withTimezone: true }),
+  /** When Lalamove ended the booking with no rider (EXPIRED, REJECTED or CANCELED before pickup) and the Order went back to preparing. */
+  noRiderAt: timestamp("no_rider_at", { withTimezone: true }),
   bookedById: text("booked_by_id").notNull(),
   bookedByName: text("booked_by_name").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
