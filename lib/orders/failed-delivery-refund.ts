@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import { customerActor, orderTarget, queueAudit } from "../audit/record";
@@ -24,7 +24,7 @@ export async function requestFailedDeliveryRefund(
     if (!order || order.customerId !== input.customerId) return { ok: false, message: "Order not found." } as const;
     const reason = failedDeliveryCancellationReason(LALAMOVE_FAILED_REASON);
     const [latest] = await tx.select({ reason: failedDeliveries.reason, rebookedAt: failedDeliveries.rebookedAt }).from(failedDeliveries)
-      .where(eq(failedDeliveries.orderId, order.id)).orderBy(desc(failedDeliveries.createdAt));
+      .where(eq(failedDeliveries.orderId, order.id)).orderBy(desc(failedDeliveries.createdAt)).limit(1);
     const refundable = order.status === "dispatched" && !!latest && isUnreachable(latest.reason) && !latest.rebookedAt;
     const [existing] = await tx.select({ actorType: orderCancellations.actorType, actorId: orderCancellations.actorId, reason: orderCancellations.reason })
       .from(orderCancellations).where(eq(orderCancellations.orderId, order.id));
