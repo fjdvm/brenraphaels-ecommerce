@@ -10,7 +10,7 @@ import type { ReconciledBooking } from "./lalamove-reconcile";
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
 /** How long a booking may stay "finding a rider" before the shop cancels it. Fixed in code. */
-export const STALE_BOOKING_MINUTES = 30;
+export const STALE_BOOKING_MINUTES = 10;
 /** Bookings one run cancels at most, the stalest first; the next run takes the rest. */
 const MAX_CANCELS = 10;
 
@@ -42,14 +42,40 @@ export async function cancelStaleBookings(db: Db, client: LalamoveClient, now: D
   const applied: ReconciledBooking[] = [];
   for (const { id, orderId } of stale) {
     try {
-      if (await blocksCourierDelivery(db, orderId, id)) continue;
-      const booking = await client.getOrder(id);
-      if (booking.status === "ASSIGNING_DRIVER" && !booking.driverId) await client.cancelOrder(id);
-      const outcome = await applyLalamoveEvent(db, client, id);
-      if (outcome.kind === "updated") applied.push(outcome);
+      const outcome = await closeDeadBooking(db, client, id, orderId);
+      if (outcome) applied.push(outcome);
     } catch (error) {
       console.error(`Lalamove booking ${id} for Order #${orderId} could not be cancelled; the next run tries again`, error);
     }
   }
   return applied;
+}
+
+/**
+ * Closes one booking that has no rider and will get none, then applies it: the no-rider release sends a dispatched Order
+ * back to Preparing (To ship). The booking is read back first; one that found a rider or already ended is only applied.
+ * An Order held by a cancel request or a cancellation, or a booking that is not the Order's latest, is left alone (null).
+ */
+export async function closeDeadBooking(db: Db, client: LalamoveClient, bookingId: string, orderId: number): Promise<ReconciledBooking | null> {
+  if (await blocksCourierDelivery(db, orderId, bookingId)) return null;
+  const booking = await client.getOrder(bookingId);
+  if (booking.status === "ASSIGNING_DRIVER" && !booking.driverId) await client.cancelOrder(bookingId);
+  const outcome = await applyLalamoveEvent(db, client, bookingId);
+  return outcome.kind === "updated" ? outcome : null;
+}
+
+/** Statuses Lalamove's webhook may report for a booking that ended with no rider: REJECTED is the second rider turning it down. */
+const ENDED_IN_WEBHOOK = new Set(["REJECTED", "CANCELED", "EXPIRED"]);
+
+/**
+ * A webhook saying the booking ended with no rider (owner's decision, 2026-12-07: back to To ship as soon as the second
+ * rider rejects). Lalamove's API can still read ASSIGNING_DRIVER after that, so reading back alone would miss it: the dead
+ * booking is closed with Lalamove and the Order released at once. Only for a saved booking still finding a rider with no
+ * rider; anything else is applied as an ordinary webhook (null here).
+ */
+export async function closeRejectedBooking(db: Db, client: LalamoveClient, bookingId: string, reportedStatus: string): Promise<ReconciledBooking | null> {
+  if (!ENDED_IN_WEBHOOK.has(reportedStatus)) return null;
+  const [saved] = await db.select().from(orderLalamoveBookings).where(eq(orderLalamoveBookings.id, bookingId));
+  if (!saved || saved.status !== "ASSIGNING_DRIVER" || saved.driverId) return null;
+  return closeDeadBooking(db, client, bookingId, saved.orderId);
 }
