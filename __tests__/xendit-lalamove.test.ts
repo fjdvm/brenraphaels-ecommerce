@@ -9,6 +9,7 @@ import { customerNotifications, customers, failedDeliveries, orderCancellations,
 import { deliveryPin, quoteDelivery } from "../lib/orders/delivery-quote";
 import { applyLalamoveEvent, bookLalamove, estimateArrival, lalamoveDetails } from "../lib/orders/lalamove-booking";
 import { recordCodCollection } from "../lib/orders/cod-collection";
+import { createOrderStore } from "../lib/orders/orders";
 import { applyXenditInvoice, startOnlinePayment } from "../lib/orders/online-payment";
 import { createXenditClient, isTestMode, orderIdFromExternalId, verifyCallbackToken, xenditConfig, type XenditClient, type XenditInvoice } from "../lib/payments/xendit";
 import { createTestDatabase } from "./helpers/test-database";
@@ -241,6 +242,18 @@ describe("Booking Lalamove", () => {
     const [booking] = await db.select().from(orderLalamoveBookings);
     expect(booking).toMatchObject({ status: "COMPLETED", podImageUrl: "https://pod.lalamove.com/1.jpg", completedAt });
     expect(await db.select().from(customerNotifications)).toHaveLength(1);
+  });
+
+  test("Staff marked it delivered first: a later COMPLETED only records Lalamove's proof on the booking", async () => {
+    const { db, order } = await dispatchedWithLalamove();
+    const manualAt = new Date();
+    expect(await createOrderStore(db).advance(order.id, { status: "delivered", deliveryProofUrl: "https://share.sandbox.lalamove.com/x" })).toMatchObject({ status: "delivered" });
+    expect(await applyLalamoveEvent(db, completedLalamove(), "LL1")).toMatchObject({ delivered: false });
+    const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row).toMatchObject({ status: "delivered", deliveryProofUrl: "https://share.sandbox.lalamove.com/x" });
+    expect(row.deliveredAt!.getTime()).toBeGreaterThanOrEqual(manualAt.getTime() - 1000);
+    const [booking] = await db.select().from(orderLalamoveBookings);
+    expect(booking).toMatchObject({ status: "COMPLETED", podImageUrl: "https://pod.lalamove.com/1.jpg" });
   });
 
   test("Cash on Delivery: Lalamove delivers, the cash stays for Staff, who record it once and only for the total", async () => {
