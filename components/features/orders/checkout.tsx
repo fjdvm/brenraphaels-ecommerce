@@ -326,7 +326,7 @@ export function CheckoutView({
           <Button asChild variant="link" size="link-sm" className="self-start">
             <Link href="/cart">Edit cart</Link>
           </Button>
-          <p className="text-xs tracking-wide text-muted">{payFirst ? "Paid Orders are cancelled through Customer Support." : "You can cancel your order until the shop confirms it."}</p>
+          <p className="text-xs tracking-wide text-muted">{payFirst ? "After you pay, you can ask to cancel until we start packing." : "You can cancel your order until the shop confirms it."}</p>
         </aside>
       </div>
       <Dialog open={confirming} onOpenChange={(open) => { if (!isPending) setConfirming(open); }}>

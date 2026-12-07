@@ -49,7 +49,7 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
           ? "Your cancellation request is waiting for a manager to review it. Your order stays as it is until then."
           : instant
             ? "You haven't paid yet, so you can cancel this order straight away."
-            : "Your order is being prepared. You can ask to cancel it until it ships; a manager reviews every request."}</p>
+            : "You can ask to cancel until we start packing; a manager reviews every request."}</p>
         {waiting ? (
           <Button aria-busy={withdrawing} disabled={withdrawing} onClick={withdraw} size="pill-sm" type="button" variant="pill-outline">{withdrawing ? "Withdrawing…" : "Withdraw request"}</Button>
         ) : (
