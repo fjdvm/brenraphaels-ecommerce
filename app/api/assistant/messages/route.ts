@@ -8,6 +8,7 @@ import { createOrderReader, createProductReader } from "@/lib/assistant/readers"
 import { currentVisitor } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { isSameOrigin } from "@/lib/security/same-origin";
+import { assistantMinute } from "@/lib/assistant/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   const db = getDatabase();
   const reply = await answerOrderQuestion(
     { customerId: visitor.customer.userId, ...input },
-    { orders: createOrderReader(db), products: createProductReader(db), chats: createChatStore(db), complete: createCompleter() },
+    { orders: createOrderReader(db), products: createProductReader(db), chats: createChatStore(db), complete: createCompleter(), aiMinute: assistantMinute(visitor.customer.userId) },
   );
   return Response.json(reply);
 }

@@ -1,3 +1,5 @@
+import type { HitResult } from "../rate-limit/limiter";
+import type { RateLimitNotice } from "../rate-limit/notice";
 import { startOfShopDay, type ChatStore, type StoredTurn } from "./chat-store";
 import { factCheck } from "./fact-check";
 import { formatWhen, orderCard, orderFactsText, shopFact, type AssistantOrder, type Card } from "./facts";
@@ -16,7 +18,7 @@ export type AssistantReply = {
   /** Absent only when the message was rejected before anything was stored. */
   chatId?: number;
   outcome: "answered" | "handoff" | "fallback" | "pick_order" | "rejected";
-  reason?: HandoffReason | "daily_cap" | "model_unavailable" | "model_budget" | "too_long" | "empty" | "unknown_detail";
+  reason?: HandoffReason | "daily_cap" | "ai_minute" | "model_unavailable" | "model_budget" | "too_long" | "empty" | "unknown_detail";
   /** `outside_scope` (a HandoffReason) also marks a refused off-topic message or an attempt to change the instructions. */
   /** What the Customer reads: the model's words around the facts, or a fixed sentence. */
   text: string;
@@ -26,6 +28,8 @@ export type AssistantReply = {
   choices?: OrderChoice[];
   /** Show "Talk to a teammate": the way to a Ticket with the Handoff summary. */
   ticketButton: boolean;
+  /** Set when a limit shaped this reply, so the chat shows the rate-limit banner. The reply itself still helps. */
+  rateLimit?: RateLimitNotice;
 };
 
 export type AssistantInput = {
@@ -42,6 +46,8 @@ export type AssistantDependencies = {
   orders: OrderReader;
   products: ProductReader;
   chats: ChatStore;
+  /** Counts one model call against the Customer's per-minute limit. Absent where no per-minute limit applies. */
+  aiMinute?: () => Promise<HitResult>;
   complete: Completer;
   now?: Date;
 };
@@ -115,9 +121,12 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
   const words = (texts: Bilingual) => say(texts, language);
   const customerTurn: StoredTurn = { sender: "customer", body: message };
 
+  /** True once the Customer's message is stored (it is, when it takes its place in the daily cap). */
+  let customerSaved = false;
+
   async function finish(reply: Omit<AssistantReply, "chatId">, extra: { orderId?: number; sentToModel?: string } = {}): Promise<AssistantReply> {
     await deps.chats.save(chatId, [
-      customerTurn,
+      ...(customerSaved ? [] : [customerTurn]),
       { sender: "assistant", body: reply.text, outcome: reply.outcome === "rejected" ? "fallback" : reply.outcome, reason: reply.reason ?? null, orderId: extra.orderId, sentToModel: extra.sentToModel },
     ]);
     return { ...reply, chatId };
@@ -130,11 +139,19 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
     return { asked: true, order: await deps.orders.findOwn(input.customerId, id) };
   }
 
-  // The daily cap holds before anything else, even the handoffs, so the cost stays bounded.
-  const sentToday = await deps.chats.messagesSentSince(input.customerId, startOfShopDay(now));
-  if (sentToday >= dailyMessageCap) {
+  // The daily cap holds before anything else, even the handoffs, so the cost stays bounded. Where the store can, the
+  // message takes its place in the cap in one locked step, so parallel messages can't pass it.
+  const shopDay = startOfShopDay(now);
+  const withinCap = deps.chats.claimMessage
+    ? (customerSaved = await deps.chats.claimMessage(chatId, input.customerId, shopDay, dailyMessageCap, customerTurn))
+    : (await deps.chats.messagesSentSince(input.customerId, shopDay)) < dailyMessageCap;
+  if (!withinCap) {
     const { order } = await requestedOrder();
-    return finish({ outcome: "fallback", reason: "daily_cap", text: words(capText), card: order ? orderCard(order, now) : undefined, ticketButton: true }, { orderId: order?.id });
+    const resetsAt = new Date(shopDay.getTime() + 24 * 60 * 60 * 1000).toISOString();
+    return finish({
+      outcome: "fallback", reason: "daily_cap", text: words(capText), card: order ? orderCard(order, now) : undefined, ticketButton: true,
+      rateLimit: { scope: "ai_daily", resetsAt },
+    }, { orderId: order?.id });
   }
 
   // An attempt to change or read the assistant's instructions is refused by rule, before anything else reads the message.
@@ -192,10 +209,13 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
     card = { title: "Shop information", lines: [{ label: kind === "delivery_fee" ? "Delivery fee" : kind === "shop_info" ? "Pickup" : "Shop rules", value: factsText }] };
   }
 
-  const fallback = (reason: "model_unavailable" | "model_budget"): Promise<AssistantReply> =>
-    finish({ outcome: "fallback", reason, text: words(fallbackText), card, ticketButton: true }, { orderId: order?.id });
+  const fallback = (reason: "model_unavailable" | "model_budget" | "ai_minute", rateLimit?: RateLimitNotice): Promise<AssistantReply> =>
+    finish({ outcome: "fallback", reason, text: words(fallbackText), card, ticketButton: true, rateLimit }, { orderId: order?.id });
 
-  if ((await deps.chats.modelCallsSince(startOfShopDay(now))) >= dailyModelBudget) return fallback("model_budget");
+  if ((await deps.chats.modelCallsSince(shopDay)) >= dailyModelBudget) return fallback("model_budget", { scope: "ai_unavailable" });
+  // Only messages that reach the model count against the per-minute limit; the facts and the ticket button still show.
+  const minute = await deps.aiMinute?.();
+  if (minute && !minute.allowed) return fallback("ai_minute", { scope: "ai_minute", retryAfter: minute.retryAfterSec });
 
   if (!kind) {
     const check = await classifyTopic(message, history, deps.complete);

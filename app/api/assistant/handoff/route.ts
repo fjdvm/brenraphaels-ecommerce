@@ -7,6 +7,7 @@ import { createHandoffStore, HandoffError, prepareHandoff } from "@/lib/assistan
 import { currentVisitor } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { isSameOrigin } from "@/lib/security/same-origin";
+import { assistantMinute } from "@/lib/assistant/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
   try {
     const draft = await prepareHandoff(
       { customerId: visitor.customer.userId, chatId: input.chatId },
-      { orders: createOrderReader(db), chats: createChatStore(db), handoffs: createHandoffStore(db), complete: createCompleter() },
+      { orders: createOrderReader(db), chats: createChatStore(db), handoffs: createHandoffStore(db), complete: createCompleter(), aiMinute: assistantMinute(visitor.customer.userId) },
     );
     return Response.json(draft);
   } catch (error) {

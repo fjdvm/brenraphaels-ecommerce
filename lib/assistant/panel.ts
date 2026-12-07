@@ -1,5 +1,7 @@
 /** Pure rules of the Order assistant panel: what the reply shows and which chips offer. Chips only navigate or ask. */
 
+import type { RateLimitNotice } from "../rate-limit/notice";
+
 export type PanelCard = { title: string; lines: { label: string; value: string }[] };
 export type PanelChoice = { id: number; label: string };
 export type PanelReply = {
@@ -9,6 +11,8 @@ export type PanelReply = {
   card?: PanelCard;
   choices?: PanelChoice[];
   ticketButton: boolean;
+  /** A limit shaped this reply: the banner shows it. */
+  rateLimit?: RateLimitNotice;
 };
 
 export type PanelMessage =
@@ -61,6 +65,7 @@ export type HandoffReply = {
   orderId: number | null;
   ticketId: number | null;
   note?: string;
+  rateLimit?: RateLimitNotice;
 };
 
 /** The plain reason shown when preparing or sending the Handoff fails. */
