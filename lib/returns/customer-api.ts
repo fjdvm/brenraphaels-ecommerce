@@ -7,6 +7,7 @@ import { getDatabase } from "../db";
 import { positiveIntegerField } from "../validators/fields";
 import { createCustomerReturns } from "./customer-returns";
 import { gatewayReturnEvidence } from "./evidence-files";
+import { scheduleLotCheck } from "./lot-auto-reject-run";
 import { notifyReturnChange } from "./return-notices";
 import { ReturnRequestError } from "./return-input";
 import { ReturnTransitionError } from "./returns";
@@ -48,6 +49,8 @@ export async function handleCustomerReturn(request: Request, idParam: string, ac
     if (action === "request") {
       scheduleStaffSignal("Return");
       await notifyReturnChange(getDatabase(), result);
+      // A lot code IMS does not have rejects the Return automatically (owner's decision, 2026-12-08).
+      scheduleLotCheck(result.id);
     }
     revalidatePath("/profile/orders");
     return Response.json({ id: result.id, status: result.status,

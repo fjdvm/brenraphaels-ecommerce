@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createTestDatabase } from "./helpers/test-database";
 import { customers, orderLines, orderReturnItems, orderReturns, orders, stockReservations } from "../lib/db/schema";
 import { createReturnLots, ImsRefusal, type ImsLots } from "../lib/returns/return-lots";
-import { creomsReturnCredential, mintCreomsCredential } from "../lib/orders/creoms-credential";
 
 const database = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/db", () => ({ getDatabase: database.get }));
@@ -67,20 +66,7 @@ test("checks each item's lot code against IMS for its own product", async () => 
   ]);
 });
 
-test("Staff correct a lot code before the decision; a decided Return's codes cannot change", async () => {
-  const { ret, halaya, rows } = await fixture("requested");
-  const service = createReturnLots(drizzleOf(), fakeIms().ims);
-  expect(await service.changeLotCodes(ret.id, { items: [{ orderLineId: halaya.id, lotCode: "ubh-1" }], ...staff }))
-    .toEqual({ id: ret.id, changed: [{ orderLineId: halaya.id, from: "UBE-261205-02", to: "UBH-1" }], changedBy: "Maria Manager" });
-  expect((await rows())[1].lotCode).toBe("UBH-1");
-  await expect(service.changeLotCodes(ret.id, { items: [{ orderLineId: halaya.id, lotCode: "<b>" }], ...staff })).rejects.toThrow();
-
-  const declined = await fixture("declined");
-  await expect(createReturnLots(drizzleOf(), fakeIms().ims).changeLotCodes(declined.ret.id, { items: [{ orderLineId: declined.halaya.id, lotCode: "UBH-1" }], ...staff }))
-    .rejects.toThrow("A declined Return's lot codes can no longer change.");
-});
-
-test("a refused write-off is saved on the items; after fixing the lot code the retry opens one write-off for both", async () => {
+test("a refused write-off is saved on the items; a retry opens one write-off for both", async () => {
   const { ret, jam, halaya, rows } = await fixture();
   const refused = createReturnLots(drizzleOf(), fakeIms("Lot UBE-261205-02 is not Halaya tub L.").ims);
   const failed = await refused.writeOff(ret.id, staff);
@@ -89,7 +75,6 @@ test("a refused write-off is saved on the items; after fixing the lot code the r
 
   const { ims, sent } = fakeIms();
   const service = createReturnLots(drizzleOf(), ims);
-  await service.changeLotCodes(ret.id, { items: [{ orderLineId: halaya.id, lotCode: "UBH-1" }], ...staff });
   expect(await service.writeOff(ret.id, staff)).toEqual([
     { orderLineId: jam.id, state: "sent", number: "SWO-2026-0010", error: null },
     { orderLineId: halaya.id, state: "sent", number: "SWO-2026-0010", error: null },
@@ -99,15 +84,14 @@ test("a refused write-off is saved on the items; after fixing the lot code the r
     sourceRef: `creoms-return:${ret.id}:${[jam.id, halaya.id].sort((a, b) => a - b).join("-")}`, requestedByName: "Maria Manager",
     lines: [
       { productId: 13, lotCode: "UBE-261205-02", quantity: 1, reason: "spoiled", orderLineId: String(jam.id) },
-      { productId: 14, lotCode: "UBH-1", quantity: 2, reason: "spoiled", orderLineId: String(halaya.id) },
+      { productId: 14, lotCode: "UBE-261205-02", quantity: 2, reason: "spoiled", orderLineId: String(halaya.id) },
     ],
   });
   expect((await rows()).map(row => [row.imsWriteOffState, row.imsWriteOffNumber])).toEqual([["sent", "SWO-2026-0010"], ["sent", "SWO-2026-0010"]]);
 
-  // Nothing left to send, and a written-off item's lot code is locked.
+  // Nothing left to send.
   await service.writeOff(ret.id, staff);
   expect(sent).toHaveLength(1);
-  await expect(service.changeLotCodes(ret.id, { items: [{ orderLineId: jam.id, lotCode: "X-1" }], ...staff })).rejects.toThrow(/written off/);
 });
 
 test("a declined Return is never written off", async () => {
@@ -117,16 +101,17 @@ test("a declined Return is never written off", async () => {
   expect(sent).toHaveLength(0);
 });
 
-test("the internal routes need CREOMS's credential", async () => {
+test("the lot check route needs CREOMS's credential", async () => {
   const { ret } = await fixture();
   const { GET } = await import("../app/api/internal/returns/[id]/lot-check/route");
-  const { POST } = await import("../app/api/internal/returns/[id]/lot-codes/route");
   const params = { params: Promise.resolve({ id: String(ret.id) }) };
   expect((await GET(new Request("https://shop.test/x"), params as never)).status).toBe(401);
-  expect((await POST(new Request("https://shop.test/x", { method: "POST", body: "{}" }), params as never)).status).toBe(401);
-  const token = mintCreomsCredential(creomsReturnCredential);
-  const bad = await POST(new Request("https://shop.test/x", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ items: [], ...staff }) }), params as never);
-  expect(bad.status).toBe(400);
+});
+
+test("Staff can no longer change a Customer's lot codes", async () => {
+  const { existsSync } = await import("node:fs");
+  expect(existsSync("app/api/internal/returns/[id]/lot-codes/route.ts")).toBe(false);
+  expect("changeLotCodes" in createReturnLots(drizzleOf(), fakeIms().ims)).toBe(false);
 });
 
 function drizzleOf() { return database.get(); }

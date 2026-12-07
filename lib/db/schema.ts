@@ -685,14 +685,14 @@ export const orderReturnHistory = pgTable("order_return_history", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   returnId: integer("return_id").notNull().references(() => orderReturns.id, { onDelete: "cascade" }),
   status: text("status", { enum: returnStatuses }).notNull(),
-  actorType: text("actor_type", { enum: ["customer", "staff"] }).notNull(),
+  actorType: text("actor_type", { enum: ["customer", "staff", "system"] }).notNull(),
   actorId: text("actor_id").notNull(),
   actorName: text("actor_name").notNull(),
   occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
   note: text("note"),
 }, (table) => [
   check("order_return_history_status", sql`${table.status} in ('requested','approved','goods received','refunded','replaced','declined','cancelled')`),
-  check("order_return_history_actor_type", sql`${table.actorType} in ('customer','staff')`),
+  check("order_return_history_actor_type", sql`${table.actorType} in ('customer','staff','system')`),
 ]);
 
 /** Durable Customer Notifications: saved with the Order change, retained until the service accepts them. */

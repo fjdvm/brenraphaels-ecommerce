@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const deps = vi.hoisted(() => ({
   after: vi.fn<(callback: () => Promise<void>) => void>(),
-  cancel: vi.fn(), received: vi.fn(), cancelReturn: vi.fn(), submit: vi.fn(), open: vi.fn(), message: vi.fn(), verify: vi.fn(), request: vi.fn(),
+  cancel: vi.fn(), received: vi.fn(), cancelReturn: vi.fn(), submit: vi.fn(), open: vi.fn(), message: vi.fn(), verify: vi.fn(), request: vi.fn(), lotCheck: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after: deps.after }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -28,6 +28,7 @@ vi.mock("@/lib/neon-auth/server", () => ({ neonVerificationAuth: { verifyEmail: 
 vi.mock("@/lib/customer/verification-token-store", () => ({ createVerificationTokenStore: () => ({ claimVerifiedToken: async () => true }) }));
 vi.mock("@/lib/returns/customer-returns", () => ({ createCustomerReturns: () => ({ request: deps.request, cancel: deps.cancelReturn }) }));
 vi.mock("@/lib/returns/return-notices", () => ({ notifyReturnChange: vi.fn() }));
+vi.mock("@/lib/returns/lot-auto-reject-run", () => ({ scheduleLotCheck: deps.lotCheck }));
 
 vi.mock("@/lib/orders/receipt", async (original) => ({
   ...await original<typeof import("@/lib/orders/receipt")>(), createOrderReceiptStore: () => ({ markReceived: deps.received }),
@@ -80,6 +81,8 @@ test.each(events)("$kind action sends exactly one kind-only signal after respond
   expect(deps.after).toHaveBeenCalledTimes(signals(kind));
   for (const [callback] of deps.after.mock.calls) await callback();
   expect(fetcher).toHaveBeenCalledTimes(signals(kind));
+  // A new Return also gets its Lot check, once (owner's decision, 2026-12-08).
+  expect(deps.lotCheck).toHaveBeenCalledTimes(kind === "Return" ? 1 : 0);
   const list = { Ticket: "tickets", Customer: "customers" }[kind as string];
   if (list) expect(fetcher).toHaveBeenCalledWith("https://gateway.test/notifications/staff/changed", expect.objectContaining({ body: JSON.stringify({ topic: list }) }));
   if (["Payment", "Return", "Order"].includes(kind)) expect(fetcher).toHaveBeenCalledWith("https://gateway.test/notifications/orders/changed", expect.objectContaining({ body: "{}" }));

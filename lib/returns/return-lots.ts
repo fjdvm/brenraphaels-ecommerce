@@ -5,11 +5,11 @@ import { z } from "zod";
 import { orderReturnItems, orderReturns, stockReservations } from "../db/schema";
 import { required } from "../gateway";
 import { staffAttribution } from "../validators/staff";
-import { lotCodeField } from "./return-input";
 
 /**
  * Lot codes on returned items, checked against IMS, and the IMS Stock Write-Off for a refunded product that cannot come
  * back (owner's decision, 2026-12-06). CREOMS calls these through the internal routes; only the storefront holds the IMS key.
+ * Only the Customer enters lot codes; Staff never change them (owner's decision, 2026-12-08).
  */
 
 export class ReturnLotError extends Error {
@@ -28,11 +28,6 @@ export type LotCheck = {
 
 export type WriteOffOutcome = { orderLineId: number; state: "sent" | "failed"; number: string | null; error: string | null };
 
-export const lotCodesInput = z.object({
-  items: z.array(z.object({ orderLineId: z.number().int().positive().max(2147483647), lotCode: lotCodeField }).strict()).min(1).max(100),
-  ...staffAttribution.shape,
-}).strict();
-
 export const imsWriteOffInput = z.object({
   orderLineIds: z.array(z.number().int().positive().max(2147483647)).min(1).max(5).optional(),
   ...staffAttribution.shape,
@@ -47,7 +42,7 @@ export interface ImsLots {
   }): Promise<{ number: string }>;
 }
 
-/** IMS refused the write-off (unknown lot, another product's lot): fixable by correcting the lot code. */
+/** IMS refused the write-off (unknown lot, another product's lot). Only the Customer enters lot codes (owner's decision, 2026-12-08). */
 export class ImsRefusal extends Error {}
 
 export function imsLots(fetcher: typeof fetch = fetch): ImsLots {
@@ -84,30 +79,6 @@ export function createReturnLots<T extends PgQueryResultHKT, S extends Record<st
   }
 
   return {
-    /** Staff and Managers correct a Customer's lot codes before the Return is decided or written off. */
-    async changeLotCodes(returnId: number, raw: unknown) {
-      const input = lotCodesInput.parse(raw);
-      return db.transaction(async tx => {
-        const [ret] = await tx.select().from(orderReturns).where(eq(orderReturns.id, returnId)).for("update");
-        if (!ret) throw new ReturnLotError("Return was not found.", 404);
-        // A refunded Return's codes stay correctable until its write-off is sent, so a refused write-off can be fixed and retried.
-        if (!["requested", "approved", "goods received", "refunded"].includes(ret.status)) throw new ReturnLotError(`A ${ret.status} Return's lot codes can no longer change.`);
-        const items = await tx.select().from(orderReturnItems).where(eq(orderReturnItems.returnId, returnId));
-        const changed: { orderLineId: number; from: string | null; to: string }[] = [];
-        for (const entry of input.items) {
-          const item = items.find(candidate => candidate.orderLineId === entry.orderLineId);
-          if (!item) throw new ReturnLotError("That item is not on this Return.", 400);
-          if (item.imsWriteOffState === "sent" || item.writtenOffAt) throw new ReturnLotError(`${item.productName} is already written off; its lot code can no longer change.`);
-          const lotCode = entry.lotCode.toUpperCase();
-          if (item.lotCode === lotCode) continue;
-          await tx.update(orderReturnItems).set({ lotCode })
-            .where(and(eq(orderReturnItems.returnId, returnId), eq(orderReturnItems.orderLineId, entry.orderLineId)));
-          changed.push({ orderLineId: entry.orderLineId, from: item.lotCode, to: lotCode });
-        }
-        return { id: returnId, changed, changedBy: input.staffName };
-      });
-    },
-
     /** Whether each item's lot code exists in IMS and holds that product. Read-only; asked on demand, never cached. */
     async check(returnId: number): Promise<LotCheck[]> {
       const { items, products } = await load(returnId);
@@ -128,7 +99,7 @@ export function createReturnLots<T extends PgQueryResultHKT, S extends Record<st
     /**
      * Opens one IMS Stock Write-Off for the given items (default: every item not yet sent). Repeating is safe: IMS returns the
      * same write-off for the same items. A refusal (unknown lot, another product's lot) is saved on the items so CREOMS can
-     * show it and retry after the lot code is fixed; it never undoes the refund.
+     * show it and a Manager can retry; it never undoes the refund.
      */
     async writeOff(returnId: number, raw: unknown): Promise<WriteOffOutcome[]> {
       const input = imsWriteOffInput.parse(raw);
@@ -146,7 +117,7 @@ export function createReturnLots<T extends PgQueryResultHKT, S extends Record<st
         return chosen.map(item => ({ orderLineId: item.orderLineId, state: state === "pending" ? "failed" as const : state, number, error }));
       };
       const missing = chosen.find(item => !item.lotCode);
-      if (missing) return save("failed", null, `${missing.productName} has no lot code. Add it, then retry.`);
+      if (missing) return save("failed", null, `${missing.productName} has no lot code, so IMS cannot write it off. Record the loss in IMS by hand.`);
       const unmapped = chosen.find(item => !products.get(item.orderLineId));
       if (unmapped) return save("failed", null, `${unmapped.productName} cannot be matched to an IMS product.`);
       await save("pending", null, null);
