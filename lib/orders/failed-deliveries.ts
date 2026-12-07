@@ -2,16 +2,17 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { customers, orderCancellations, failedDeliveries, orders, stockOutbox, stockReservations } from "../db/schema";
+import { customerNotifications, customers, orderCancellations, failedDeliveries, orders, stockOutbox, stockReservations } from "../db/schema";
 import { staffAttribution } from "../validators/staff";
 import { textField } from "../validators/fields";
 import { courierBooking, rebookCourierBooking } from "../validators/courier";
+import { viewOrderUrl } from "../email/order-pickup-confirmed-email";
 import { gatewayShopStock, StockUnavailableError, type ShopStock } from "./stock";
-import { openFailedDeliveryCancellation } from "./lalamove-failure";
+import { isUnreachable, openFailedDeliveryCancellation } from "./lalamove-failure";
 
 const reasonField = (label: string) => textField(label, { min: 1, max: 1000, pattern: /^[^<>\p{Cc}]+$/u, patternMessage: "Enter plain text without markup or control characters", rejectInvisible: true });
 export const failedDeliveryInput = z.discriminatedUnion("action", [
-  // Every failure is cancelled with a refund (owner's decision, 2026-12-07); an older CREOMS still sends a next step, which is ignored.
+  // Every failure but an unreachable Customer is cancelled with a refund (owner's decision, 2026-12-07); an older CREOMS still sends a next step, which is ignored.
   z.object({ action: z.literal("record"), attemptId: z.uuid(), reason: reasonField("Reason"), nextStep: z.enum(["rebook", "request-cancellation"]).optional(), customerMessage: reasonField("Customer message"), ...staffAttribution.shape }).strict(),
   z.object({ action: z.literal("rebook"), attemptId: z.uuid(), courier: rebookCourierBooking, ...staffAttribution.shape }).strict(),
   z.object({ action: z.enum(["restock", "write-off"]), attemptId: z.uuid(), ...staffAttribution.shape }).strict(),
@@ -42,14 +43,14 @@ export function createFailedDeliveries<T extends PgQueryResultHKT, S extends Rec
       const attempts = await tx.select().from(failedDeliveries).where(eq(failedDeliveries.orderId, orderId)).orderBy(failedDeliveries.createdAt);
       const existing = attempts.find(attempt => attempt.id === input.attemptId);
       const latest = attempts.at(-1);
-      async function email(action: string, body: string) {
+      async function email(action: string, body: string, button?: { label: string; link: string }) {
         const [customer] = await tx.select().from(customers).where(eq(customers.id, order.customerId));
         await tx.insert(stockOutbox).values({ key: `${action}:${input.attemptId}:email`, kind: "email", payload: {
-          to: customer.email, title: `Order #${orderId}: delivery update`, body,
+          to: customer.email, title: `Order #${orderId}: delivery update`, body, ...(button ? { button } : {}),
         } }).onConflictDoNothing();
       }
       if (input.action === "record") {
-        // No redelivery (owner's decision, 2026-12-07): every failure is cancelled with a refund. A booking with no rider is not a
+        // No redelivery (owner's decision, 2026-12-07): every failure but an unreachable Customer is cancelled with a refund. A booking with no rider is not a
         // failed delivery: the goods never left, so Staff replace the courier booking instead. Rebook stays only for older attempts.
         const nextStep = "request-cancellation";
         if (existing) {
@@ -57,11 +58,22 @@ export function createFailedDeliveries<T extends PgQueryResultHKT, S extends Rec
         } else {
           if (latest && !latest.rebookedAt) throw new FailedDeliveryError("Handle the previous failed attempt before recording another.");
           await tx.insert(failedDeliveries).values({ id: input.attemptId, orderId, reason: input.reason, nextStep, customerMessage: input.customerMessage, staffId: input.staffId, staffName: input.staffName });
-          // Straight to Approvals: the cancellation with refund waits for a Manager, opened with the failure.
-          await openFailedDeliveryCancellation(tx as never, {
-            id: randomUUID(), orderId, reason: input.reason, actor: { type: "staff", id: input.staffId, name: input.staffName },
-          });
-          await email("delivery.failed", `${input.reason}\n\n${input.customerMessage}`);
+          // Straight to Approvals: the cancellation with refund waits for a Manager, opened with the failure. An unreachable
+          // Customer keeps the payment: no cancellation until they ask (owner's decision, 2026-12-07).
+          const unreachable = isUnreachable(input.reason);
+          if (!unreachable) {
+            await openFailedDeliveryCancellation(tx as never, {
+              id: randomUUID(), orderId, reason: input.reason, actor: { type: "staff", id: input.staffId, name: input.staffName },
+            });
+          }
+          await email("delivery.failed", `${input.reason}\n\n${input.customerMessage}`, unreachable ? { label: "View Order", link: viewOrderUrl(orderId) } : undefined);
+          // The same bell as Lalamove's own report, so the Customer finds Request refund and Raise a ticket on My orders.
+          if (unreachable) {
+            await tx.insert(customerNotifications).values({
+              idempotencyKey: `order.delivery-failed:${input.attemptId}`, orderId, customerId: order.customerId, type: "order.delivery-failed",
+              title: `We couldn't deliver Order #${orderId}`, body: input.customerMessage, link: `/profile/orders?order=${orderId}`,
+            }).onConflictDoNothing();
+          }
         }
       } else {
         if (!existing || latest?.id !== existing.id) throw new FailedDeliveryError("Failed attempt was not found or is no longer current.");

@@ -88,7 +88,7 @@ export function renderDeliveryEmail(kind: DeliveryEmailKind, booking: DeliveryEm
       subject: `We couldn't deliver Order #${id}`,
       headline: "We couldn't deliver your order",
       line: LALAMOVE_FAILED_MESSAGE,
-      extra: `There's nothing you need to do. We'll email you once your refund is on its way. If you have questions, call us at ${STORE_PHONE}.`,
+      extra: `If you have questions, call us at ${STORE_PHONE}.`,
       button: { label: "View Order", href: orderUrl }, withRider: false,
     },
   };

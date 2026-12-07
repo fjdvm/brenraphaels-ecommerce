@@ -24,15 +24,15 @@ const chips = (group: string) => within(screen.getByRole("group", { name: group 
 describe("My orders filter", () => {
   const orders = entries([[7, "placed"], [6, "paid"], [5, "preparing"], [4, "dispatched"], [3, "delivered"], [2, "received"], [1, "cancelled"]]);
 
-  test("offers Ongoing, To pay, To ship, To receive, Completed, To rate, Failed, Cancelled, Refunds and All, opening on Ongoing", () => {
+  test("offers Ongoing, To pay, To ship, To receive, Delivered, Completed, To rate, Failed, Cancelled, Refunds and All, opening on Ongoing", () => {
     render(<OrdersBrowser orders={orders} />);
-    expect(chips("Filter orders")).toEqual(["Ongoing4", "To pay1", "To ship2", "To receive1", "Completed2", "To rate2", "Failed", "Cancelled1", "Refunds", "All7"]);
+    expect(chips("Filter orders")).toEqual(["Ongoing4", "To pay1", "To ship2", "To receive1", "Delivered", "Completed2", "To rate2", "Failed", "Cancelled1", "Refunds", "All7"]);
     expect(screen.getByRole("button", { name: /^Ongoing/ }).getAttribute("aria-pressed")).toBe("true");
     expect(shown()).toEqual(["Order #7", "Order #6", "Order #5", "Order #4"]);
   });
 
   test("Ongoing holds every Order still moving, a failed delivery included", () => {
-    const failed = { ...entries([[2, "dispatched"]])[0], failedDelivery: "We will call you." };
+    const failed = { ...entries([[2, "dispatched"]])[0], failedDelivery: { message: "We will call you.", reason: "Wrong address" } };
     render(<OrdersBrowser orders={[failed, ...entries([[1, "delivered"]])]} />);
     expect(chips("Filter orders")[0]).toBe("Ongoing1");
     expect(shown()).toEqual(["Order #2"]);
@@ -64,7 +64,7 @@ describe("My orders filter", () => {
   });
 
   test("a dispatched Order with an open failed delivery is under Failed, with the shop's message", () => {
-    const failed = { ...entries([[1, "dispatched"]])[0], failedDelivery: "We will call you to rebook." };
+    const failed = { ...entries([[1, "dispatched"]])[0], failedDelivery: { message: "We will call you to rebook.", reason: "Wrong address" } };
     render(<OrdersBrowser orders={[failed]} />);
     expect(chips("Filter orders")).toContain("Failed1");
     fireEvent.click(screen.getByRole("button", { name: /^Failed/ }));

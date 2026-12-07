@@ -9,6 +9,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CartThumbnail } from "@/components/features/orders/cart-thumbnail";
 import { CancelOrderForm } from "@/components/features/orders/cancel-order-form";
+import { FailedDeliveryChoices } from "@/components/features/orders/failed-delivery-choices";
+import { isUnreachable } from "@/lib/orders/lalamove-failure-reason";
 import { RequestCancellation } from "@/components/features/orders/request-cancellation";
 import type { CancellationStatus } from "@/lib/orders/cancellation-status";
 import type { CancelRequestView } from "@/lib/orders/cancel-requests";
@@ -49,7 +51,7 @@ import { countedReturns, returnStatusLabel } from "@/lib/returns/return-view";
 import { cn } from "@/lib/utils";
 
 export type OrderFeedbackSummary = GivenFeedback;
-export type OrderWithFeedback = { order: Order; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null; failedDelivery?: string | null };
+export type OrderWithFeedback = { order: Order; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null; failedDelivery?: { message: string; reason: string } | null };
 
 /** The Order's phase chip: Failed while a failed delivery waits to be rebooked. */
 const phaseOf = ({ order, failedDelivery }: OrderWithFeedback) => orderPhaseOf(order, Boolean(failedDelivery));
@@ -202,7 +204,7 @@ function OrderCard({
 }: {
   openCancel?: boolean;
   onlinePayments: OnlinePayments;
-  failedDelivery: string | null;
+  failedDelivery: { message: string; reason: string } | null;
   order: Order;
   orderReturns: CustomerReturn[];
   onShowReturn: (id: number) => void;
@@ -286,7 +288,7 @@ function OrderDetails({
   failedDelivery,
 }: {
   onlinePayments: OnlinePayments;
-  failedDelivery: string | null;
+  failedDelivery: { message: string; reason: string } | null;
   order: Order;
   feedback: OrderFeedbackSummary | null;
   cancellable: boolean;
@@ -312,14 +314,17 @@ function OrderDetails({
       {failedDelivery !== null ? (
         <section aria-label="Delivery attempt failed" className="flex flex-col gap-1 bg-warning-soft p-[18px] text-warning">
           <p className="text-sm font-medium">The delivery attempt failed</p>
-          <p className="text-sm">{failedDelivery}</p>
-          {cancellation?.status !== "declined" ? (
+          <p className="text-sm">{failedDelivery.message}</p>
+          {!isUnreachable(failedDelivery.reason) && cancellation?.status !== "declined" ? (
             <p className="mt-2 text-sm">
               We&apos;ll cancel this order and refund your payment once a manager approves. You&apos;re welcome to{" "}
               <Link className="font-medium underline underline-offset-2" href="/products">order again</Link> anytime.
             </p>
           ) : null}
         </section>
+      ) : null}
+      {failedDelivery !== null && isUnreachable(failedDelivery.reason) ? (
+        <FailedDeliveryChoices cancellation={cancellation} deliveryFeeInCentavos={order.deliveryFeeInCentavos ?? 0} orderId={order.id} refundInCentavos={(order.totalInCentavos ?? total) - (order.deliveryFeeInCentavos ?? 0)} />
       ) : null}
       {steps ? (
         <ol aria-label="Order progress" className="flex">

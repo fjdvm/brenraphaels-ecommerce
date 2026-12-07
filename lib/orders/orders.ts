@@ -117,6 +117,11 @@ export type Order = {
   packedBy?: { id: string; name: string; at: Date } | null;
   /** When Staff began packing; from then the Customer's cancel request window is closed (owner's decision, 2026-12-07). */
   packingStartedAt?: Date | null;
+  /** When the Order was delivered or collected; the Return window runs from it. Null before then and on legacy rows. */
+  deliveredAt?: Date | null;
+  collectedAt?: Date | null;
+  /** When a Manager extended the Return window to 48 hours; null otherwise. */
+  refundWindowExtendedAt?: Date | null;
   paidById: string | null;
   paidByName: string | null;
   paidAt: Date | null;
@@ -352,6 +357,9 @@ export function createOrderStore<
       freeDeliveryThresholdInCentavos: row.freeDeliveryThresholdInCentavos,
       packedBy: row.packedById && row.packedByName && row.packedAt ? { id: row.packedById, name: row.packedByName, at: row.packedAt } : null,
       packingStartedAt: row.packingStartedAt,
+      deliveredAt: row.deliveredAt,
+      collectedAt: row.collectedAt,
+      refundWindowExtendedAt: row.refundWindowExtendedAt,
       paidById: row.paidById,
       paidByName: row.paidByName,
       paidAt: row.paidAt,

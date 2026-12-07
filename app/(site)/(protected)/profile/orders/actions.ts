@@ -6,9 +6,10 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 
-import { orderTarget, recordCustomerAudit } from "@/lib/audit/record";
+import { customerIdentity, orderTarget, recordCustomerAudit } from "@/lib/audit/record";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
+import { requestFailedDeliveryRefund } from "@/lib/orders/failed-delivery-refund";
 import { CancelRequestError } from "@/lib/orders/cancel-requests";
 import {
   OrderFeedbackAlreadySubmittedError,
@@ -115,6 +116,29 @@ export async function withdrawCancelRequest(orderId: number): Promise<{ ok: true
     console.error("Withdrawing cancellation request failed", error);
     return { ok: false, message: "We couldn't withdraw your request. Please try again." };
   }
+  scheduleOrdersChanged();
+  revalidatePath("/profile/orders");
+  return { ok: true };
+}
+
+/**
+ * "Request refund" after an unreachable failed delivery (owner's decision, 2026-12-07): opens the same cancellation a Manager
+ * approves. Not optimistic: it starts a refund.
+ */
+export async function requestRefundForFailedDelivery(orderId: number): Promise<{ ok: true } | { ok: false; message: string }> {
+  const id = positiveIntegerField("Order ID").safeParse(String(orderId));
+  if (!id.success) return { ok: false, message: "We couldn't find that Order." };
+  const customer = await requireCustomer();
+  const db = getDatabase();
+  let result;
+  try {
+    const identity = await customerIdentity(customer.userId, db as never);
+    result = await requestFailedDeliveryRefund(db, { orderId: id.data, customerId: customer.userId, customerName: identity.display_name });
+  } catch (error) {
+    console.error("Requesting a failed-delivery refund failed", error);
+    return { ok: false, message: "We couldn't send your request. Please try again." };
+  }
+  if (!result.ok) return { ok: false, message: result.message };
   scheduleOrdersChanged();
   revalidatePath("/profile/orders");
   return { ok: true };
