@@ -3,12 +3,12 @@ import { z } from "zod";
 import { creomsReturnCredential, verifyCreomsCredential } from "@/lib/orders/creoms-credential";
 import { liveRefundDeps, NO_STORE, refundResponse, refusalResponse } from "@/lib/refunds/internal-http";
 import { issueReturnRefund } from "@/lib/refunds/return-refund";
-import { staffAttribution } from "@/lib/validators/staff";
+import { staffAttribution, staffReasonField } from "@/lib/validators/staff";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-const input = z.object({ ...staffAttribution.shape, deliveryFeeReason: z.string().trim().min(1).max(500).optional() }).strict();
+const input = z.object({ ...staffAttribution.shape, deliveryFeeReason: staffReasonField("Delivery fee reason").optional() }).strict();
 
 /** A Manager refunds a Return from CREOMS: Xendit sends the money, and the Return becomes Refunded once Xendit confirms. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

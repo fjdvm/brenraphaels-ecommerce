@@ -26,7 +26,7 @@ import { sendOrderCancelledEmail } from "@/lib/email/order-cancelled-email";
 import { publishAfterCommit, publishCustomerOrderEvent } from "@/lib/orders/live-events";
 import { createStockReservations } from "@/lib/orders/stock-reservations";
 import { liveOrdersUrl } from "@/lib/orders/live";
-import { positiveIntegerField } from "@/lib/validators/fields";
+import { messageTextPattern, multilineTextField, positiveIntegerField } from "@/lib/validators/fields";
 import { OnlinePaymentError, startOnlinePayment } from "@/lib/orders/online-payment";
 import { createXenditClient, xenditConfig } from "@/lib/payments/xendit";
 import { reconcilePendingPayments } from "@/lib/orders/settle-invoice";
@@ -53,7 +53,13 @@ export type OrderReceivedState = {
   message?: string;
 };
 
-const cancellationInput = z.object({ orderId: positiveIntegerField("Order ID"), reason: z.string().trim().min(1, "Tell us why you are cancelling.").max(1000) });
+const cancellationInput = z.object({
+  orderId: positiveIntegerField("Order ID"),
+  reason: multilineTextField("Reason", {
+    max: 1000, pattern: messageTextPattern, requiredMessage: "Tell us why you are cancelling.",
+    patternMessage: "Enter a reason without invisible characters",
+  }),
+});
 
 /**
  * The Customer's Cancel (owner's decision, 2026-12-06). To pay: the Order is cancelled at once and the Customer emailed.

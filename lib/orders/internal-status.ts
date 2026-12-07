@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { courierBooking, deliveryProofLink } from "../validators/courier";
 import { fileIdField } from "../validators/file-id";
-import { staffAttribution } from "../validators/staff";
+import { staffAttribution, staffReasonField } from "../validators/staff";
 import { orderStatuses } from "./orders";
 
 const statusUpdate = z.discriminatedUnion("status", [
@@ -10,7 +10,7 @@ const statusUpdate = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("paid"),
     deliveryFeeInCentavos: z.number().int().nonnegative().optional(),
-    approvedAnyway: z.object({ reason: z.string().trim().min(1).max(500) }).strict().optional(),
+    approvedAnyway: z.object({ reason: staffReasonField("Reason") }).strict().optional(),
     ...staffAttribution.shape,
   }).strict(),
   z.object({
@@ -49,7 +49,7 @@ const statusUpdate = z.discriminatedUnion("status", [
     status: z.enum(orderStatuses).exclude(["paid", "received", "delivered", "dispatched", "preparing", "confirmed", "collected"]),
     deliveryFeeInCentavos: z.number().int().nonnegative().optional(),
     /** Why Staff rejected (cancelled) the Order; saved and shown to the Customer. */
-    reason: z.string().trim().min(1).max(500).optional(),
+    reason: staffReasonField("Reason").optional(),
     // Attribution is only used for paid; other moves ignore it.
     staffId: z.unknown().optional(),
     staffName: z.unknown().optional(),

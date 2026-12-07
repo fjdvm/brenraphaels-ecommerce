@@ -155,6 +155,18 @@ describe("Order actions", () => {
     expect(cancelByCustomer).not.toHaveBeenCalled();
   });
 
+  test("turns away a reason with hidden characters, and sends a cleaned one", async () => {
+    const hidden = cancellationFormData();
+    hidden.set("reason", "Changed my mind\u200b");
+    await expect(cancelOrder({}, hidden)).resolves.toEqual({ message: "Enter a reason without invisible characters" });
+    expect(cancelByCustomer).not.toHaveBeenCalled();
+
+    const messy = cancellationFormData();
+    messy.set("reason", "  Changed   my\r\nmind  ");
+    await cancelOrder({}, messy);
+    expect(cancelByCustomer).toHaveBeenCalledWith(expect.anything(), expect.anything(), "Changed my\nmind");
+  });
+
   test("rejects a malformed Order id without attempting cancellation", async () => {
     await expect(cancelOrder({}, cancellationFormData("12.5"))).resolves.toEqual({
       message: "We couldn't send your request. Please try again.",

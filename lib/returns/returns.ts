@@ -8,7 +8,7 @@ import { checkRefund } from "./refund-rules";
 import { checkRefundRecord, refundPaidMethods } from "./refund-record";
 import { multilineTextField } from "../validators/fields";
 import { fileIdField } from "../validators/file-id";
-import { staffAttribution } from "../validators/staff";
+import { staffAttribution, staffReasonField, transferReferenceField } from "../validators/staff";
 
 export type ReturnActor = { type: "staff" | "customer"; id: string; name: string };
 
@@ -27,13 +27,12 @@ export const returnDecisionSchema = z.discriminatedUnion("status", [z.object({
   z.object({
     status: z.literal("refunded"), refundProofFileId: fileIdField,
     /** A Manager's reason for also refunding the Delivery fee; absent means items only. The amount is always the Order's own fee. */
-    deliveryFeeReason: z.string().trim().min(1).max(500).optional(),
+    deliveryFeeReason: staffReasonField("Delivery fee reason").optional(),
     /** What Staff recorded (epic-crms#613): all four are required, so a refund never exists without them. */
     refundAmountInCentavos: z.number().int().min(0).max(2_000_000_000),
     refundPaidMethod: z.enum(refundPaidMethods),
     refundedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date the refund was sent."),
-    refundReference: z.string().trim().min(4, "Enter the transfer reference, 4 to 100 characters.").max(100, "Enter the transfer reference, 4 to 100 characters.")
-      .regex(/^[^\u0000-\u001f\u007f<>]*$/u, "Enter the transfer reference, 4 to 100 characters."),
+    refundReference: transferReferenceField({ min: 4, max: 100 }),
   }).strict(),
   z.object({ status: z.literal("declined"), declineReason: multilineTextField("Decline reason", {
     max: 2000, pattern: /^[^<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/u,

@@ -5,6 +5,7 @@ import { issueRefund } from "@/lib/refunds/issue-refund";
 import { liveRefundDeps, NO_STORE, refundResponse, refusalResponse, refuseUnlessCreoms } from "@/lib/refunds/internal-http";
 import { createRefundStore, toRefundView } from "@/lib/refunds/store";
 import { getDatabase } from "@/lib/db";
+import { staffPersonNameField } from "@/lib/validators/staff";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -14,7 +15,7 @@ const issueInput = z.object({
   source: z.enum(refundSources),
   sourceId: z.string().trim().min(1).max(100),
   amountInCentavos: z.number().int().positive(),
-  approvedByName: z.string().trim().min(1).max(200),
+  approvedByName: staffPersonNameField("Approved by"),
   reason: z.enum(["CANCELLATION", "REQUESTED_BY_CUSTOMER"]),
 });
 

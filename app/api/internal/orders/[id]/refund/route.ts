@@ -6,11 +6,12 @@ import { orders } from "@/lib/db/schema";
 import { refundCancelledOrder } from "@/lib/refunds/cancellation-refund";
 import { RefundRefused } from "@/lib/refunds/issue-refund";
 import { liveRefundDeps, NO_STORE, refundResponse, refusalResponse, refuseUnlessCreoms } from "@/lib/refunds/internal-http";
+import { staffPersonNameField } from "@/lib/validators/staff";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-const input = z.object({ approvedByName: z.string().trim().min(1).max(200) }).strict();
+const input = z.object({ approvedByName: staffPersonNameField("Approved by") }).strict();
 
 /**
  * Starts the refund of a paid Order that was cancelled when its refund could not start then. Calling it again returns
