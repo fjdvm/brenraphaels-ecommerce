@@ -92,6 +92,14 @@ describe("Azure deployment manifest CLI", () => {
     expect(manifest.properties.template.containers[0].env).not.toContainEqual(expect.objectContaining({ name: "CREOMS_SERVICE_SECRET_PREVIOUS" }));
   });
 
+  it("deploys the OpenRouteService key, so the maps follow the roads after every deploy (epic-crms#842)", () => {
+    const result = render({ ...secrets, ORS_API_KEY: "private-ors" });
+    expect(result.status).toBe(0);
+    const manifest = JSON.parse(readFileSync(output, "utf8"));
+    expect(manifest.properties.configuration.secrets).toContainEqual({ name: "ors-api-key", value: "private-ors" });
+    expect(manifest.properties.template.containers[0].env).toContainEqual({ name: "ORS_API_KEY", secretRef: "ors-api-key" });
+  });
+
   it("fails closed on missing required settings without logging any supplied values", () => {
     const values = { ...secrets, DATABASE_URL: "", GHCR_PULL_TOKEN: "" };
     const result = render(values);
