@@ -1,6 +1,8 @@
 import { startOfShopDay, type ChatStore, type StoredTurn } from "./chat-store";
 import { factCheck } from "./fact-check";
 import { formatWhen, orderCard, orderFactsText, shopFact, type AssistantOrder, type Card } from "./facts";
+import { classifyTopic, injectionPattern, refusalTexts } from "./guard";
+import { languageOf, say, type Bilingual, type ChatLanguage } from "./language";
 import { assistantSystemPrompt, type Completer, type ModelMessage } from "./model";
 import {
   dailyMessageCap, dailyModelBudget, handoffReasonFor, historyTurns, maskContact, maxMessageLength, orderKinds, pickerSize,
@@ -15,6 +17,7 @@ export type AssistantReply = {
   chatId?: number;
   outcome: "answered" | "handoff" | "fallback" | "pick_order" | "rejected";
   reason?: HandoffReason | "daily_cap" | "model_unavailable" | "model_budget" | "too_long" | "empty" | "unknown_detail";
+  /** `outside_scope` (a HandoffReason) also marks a refused off-topic message or an attempt to change the instructions. */
   /** What the Customer reads: the model's words around the facts, or a fixed sentence. */
   text: string;
   /** The facts, written by our code from the records. */
@@ -43,16 +46,48 @@ export type AssistantDependencies = {
   now?: Date;
 };
 
-const handoffText = "I can't help with this one, but a teammate can. Press “Talk to a teammate” and we will pick it up.";
-const noOrderText = "I couldn't find that order on your account. Choose one of your orders, or talk to a teammate.";
-const fallbackText = "I can't answer that right now. Here is what I can see, and a teammate can help with the rest.";
+// Every fixed sentence comes in English and Taglish, in the Customer's language (Filipino gets the Taglish one).
+const handoffText: Bilingual = {
+  english: "I can't help with this one, but a teammate can. Press “Talk to a teammate” and we will pick it up.",
+  taglish: "Hindi ko po ito masasagot, pero matutulungan kayo ng teammate namin. Pindutin lang po ang “Talk to a teammate” at aasikasuhin namin.",
+};
+const noOrderText: Bilingual = {
+  english: "I couldn't find that order on your account. Choose one of your orders, or talk to a teammate.",
+  taglish: "Hindi ko po makita ang order na 'yan sa account ninyo. Pumili po kayo ng isa sa mga order ninyo, o kausapin ang teammate namin.",
+};
+const fallbackText: Bilingual = {
+  english: "I can't answer that right now. Here is what I can see, and a teammate can help with the rest.",
+  taglish: "Hindi ko po ito masagot ngayon. Ito po ang nakikita ko, at matutulungan kayo ng teammate namin sa iba pa.",
+};
 const generalFacts = "No order or shop records are attached to this message. Do not state anything about a specific order, date, amount or delivery.";
-const capText = "You've reached today's limit of messages to the assistant. Here is what I can see, and a teammate can help from here.";
+const capText: Bilingual = {
+  english: "You've reached today's limit of messages to the assistant. Here is what I can see, and a teammate can help from here.",
+  taglish: "Naabot n'yo na po ang limit ng messages sa assistant para sa araw na ito. Ito po ang nakikita ko, at teammate na po namin ang tutulong mula rito.",
+};
+const pickText: Bilingual = { english: "Which order do you mean?", taglish: "Aling order po ang tinutukoy ninyo?" };
+const unknownDetailText: Bilingual = {
+  english: "I don't know that. It isn't in the product's listed details, so a teammate can help.",
+  taglish: "Hindi ko po alam 'yan. Wala po ito sa nakalistang detalye ng product, kaya teammate na po namin ang tutulong.",
+};
+const emptyText: Bilingual = { english: "Type your question first.", taglish: "I-type n'yo muna po ang tanong ninyo." };
+const tooLongText = (limit: number): Bilingual => ({
+  english: `Please keep your message under ${limit} characters.`,
+  taglish: `Paki-ikli po ang message, hanggang ${limit} characters lang.`,
+});
 
-const handoffTexts: Partial<Record<HandoffReason, string>> = {
-  damaged_or_spoiled: "I'm sorry about that. A teammate needs to look into it, so please press “Talk to a teammate” and share a photo there.",
-  food_safety: "Your health matters. Please stop eating the product and press “Talk to a teammate” right away so a person can follow up.",
-  person_requested: "Of course. Press “Talk to a teammate” and a person will take over.",
+const handoffTexts: Partial<Record<HandoffReason, Bilingual>> = {
+  damaged_or_spoiled: {
+    english: "I'm sorry about that. A teammate needs to look into it, so please press “Talk to a teammate” and share a photo there.",
+    taglish: "Pasensya na po talaga. Kailangan itong tingnan ng teammate namin, kaya pindutin po ang “Talk to a teammate” at mag-send ng photo doon.",
+  },
+  food_safety: {
+    english: "Your health matters. Please stop eating the product and press “Talk to a teammate” right away so a person can follow up.",
+    taglish: "Mahalaga po ang kalusugan ninyo. Huwag n'yo na po munang kainin ang product at pindutin agad ang “Talk to a teammate” para may taong mag-follow up.",
+  },
+  person_requested: {
+    english: "Of course. Press “Talk to a teammate” and a person will take over.",
+    taglish: "Sige po. Pindutin lang po ang “Talk to a teammate” at isang tao na po ang tutulong sa inyo.",
+  },
   no_matching_order: noOrderText,
 };
 
@@ -68,13 +103,16 @@ function orderLabel(order: AssistantOrder): string {
 export async function answerOrderQuestion(input: AssistantInput, deps: AssistantDependencies): Promise<AssistantReply> {
   const now = deps.now ?? new Date();
   const message = input.message.trim();
-  if (message.length === 0) return { outcome: "rejected", reason: "empty", text: "Type your question first.", ticketButton: false };
+  if (message.length === 0) return { outcome: "rejected", reason: "empty", text: emptyText.english, ticketButton: false };
   if (message.length > maxMessageLength) {
-    return { outcome: "rejected", reason: "too_long", text: `Please keep your message under ${maxMessageLength} characters.`, ticketButton: false };
+    return { outcome: "rejected", reason: "too_long", text: say(tooLongText(maxMessageLength), languageOf(message)), ticketButton: false };
   }
 
   const chatId = await deps.chats.chatFor(input.customerId, input.chatId);
   const history = await deps.chats.recentTurns(chatId, historyTurns);
+  // Fixed sentences follow the Customer's language; a short "ok" or "#12" keeps the language of the chat so far.
+  let language: ChatLanguage = languageOf(message, history.filter((turn) => turn.sender === "customer").map((turn) => turn.body));
+  const words = (texts: Bilingual) => say(texts, language);
   const customerTurn: StoredTurn = { sender: "customer", body: message };
 
   async function finish(reply: Omit<AssistantReply, "chatId">, extra: { orderId?: number; sentToModel?: string } = {}): Promise<AssistantReply> {
@@ -96,14 +134,19 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
   const sentToday = await deps.chats.messagesSentSince(input.customerId, startOfShopDay(now));
   if (sentToday >= dailyMessageCap) {
     const { order } = await requestedOrder();
-    return finish({ outcome: "fallback", reason: "daily_cap", text: capText, card: order ? orderCard(order, now) : undefined, ticketButton: true }, { orderId: order?.id });
+    return finish({ outcome: "fallback", reason: "daily_cap", text: words(capText), card: order ? orderCard(order, now) : undefined, ticketButton: true }, { orderId: order?.id });
+  }
+
+  // An attempt to change or read the assistant's instructions is refused by rule, before anything else reads the message.
+  if (injectionPattern.test(message)) {
+    return finish({ outcome: "answered", reason: "outside_scope", text: words(refusalTexts), ticketButton: false });
   }
 
   const handoff = handoffReasonFor(message);
   // A handoff remembers the Customer's own Order the chat was about, so the Ticket can link it.
   if (handoff) {
     const { order } = await requestedOrder();
-    return finish({ outcome: "handoff", reason: handoff, text: handoffTexts[handoff] ?? handoffText, ticketButton: true }, { orderId: order?.id });
+    return finish({ outcome: "handoff", reason: handoff, text: words(handoffTexts[handoff] ?? handoffText), ticketButton: true }, { orderId: order?.id });
   }
 
   const kind = questionKindOf(message);
@@ -113,7 +156,7 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
     const wanted = /ingredient|sangkap/i.test(message) ? /ingredient/i : /storage|shelf|keep|ref|tumatagal|how long|katagal|best before|expir/i.test(message) ? /storage|shelf/i : undefined;
     const sections = product && wanted ? product.sections.filter((section) => wanted.test(section.heading)) : [];
     if (!product || sections.length === 0) {
-      return finish({ outcome: "answered", reason: "unknown_detail", text: "I don't know that. It isn't in the product's listed details, so a teammate can help.", ticketButton: true });
+      return finish({ outcome: "answered", reason: "unknown_detail", text: words(unknownDetailText), ticketButton: true });
     }
     const card: Card = { title: product.name, lines: sections.map((section) => ({ label: section.heading, value: section.lines.join("; ") })) };
     return finish({ outcome: "answered", text: card.lines.map((line) => `${line.label}: ${line.value}`).join(" "), card, ticketButton: false });
@@ -123,8 +166,9 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
   let card: Card | undefined;
   let factsText: string;
   if (!kind) {
-    // Small talk, follow-ups and anything that is not one of the recognised kinds: the model chats and judges the scope itself,
-    // with no records attached, so the fact check holds it to stating no order, date, amount or promise.
+    // Small talk, follow-ups and anything that is not one of the recognised kinds: the topic check below refuses what is
+    // off topic; the rest goes to the model with no records attached, so the fact check holds it to stating no order,
+    // date, amount or promise.
     factsText = generalFacts;
   } else if ((orderKinds as readonly QuestionKind[]).includes(kind)) {
     const requested = await requestedOrder();
@@ -134,13 +178,13 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
       const recent = await deps.orders.listRecent(input.customerId, pickerSize);
       if (recent.length > 1) {
         return finish({
-          outcome: "pick_order", text: "Which order do you mean?", choices: recent.map((recentOrder) => ({ id: recentOrder.id, label: orderLabel(recentOrder) })), ticketButton: false,
+          outcome: "pick_order", text: words(pickText), choices: recent.map((recentOrder) => ({ id: recentOrder.id, label: orderLabel(recentOrder) })), ticketButton: false,
         });
       }
       order = recent[0];
     }
     // A number that is not theirs and one that does not exist take this same path.
-    if (!order) return finish({ outcome: "handoff", reason: "no_matching_order", text: noOrderText, ticketButton: true });
+    if (!order) return finish({ outcome: "handoff", reason: "no_matching_order", text: words(noOrderText), ticketButton: true });
     card = orderCard(order, now);
     factsText = orderFactsText(order, now);
   } else {
@@ -149,9 +193,18 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
   }
 
   const fallback = (reason: "model_unavailable" | "model_budget"): Promise<AssistantReply> =>
-    finish({ outcome: "fallback", reason, text: fallbackText, card, ticketButton: true }, { orderId: order?.id });
+    finish({ outcome: "fallback", reason, text: words(fallbackText), card, ticketButton: true }, { orderId: order?.id });
 
   if ((await deps.chats.modelCallsSince(startOfShopDay(now))) >= dailyModelBudget) return fallback("model_budget");
+
+  if (!kind) {
+    const check = await classifyTopic(message, history, deps.complete);
+    if (check.verdict !== "unknown") language = check.language === "english" ? "english" : "taglish";
+    if (check.verdict === "off_topic" || check.verdict === "injection") {
+      // A fixed refusal, no model words; what the topic check saw is stored, so the refusal counts against the model budget.
+      return finish({ outcome: "answered", reason: "outside_scope", text: words(refusalTexts), ticketButton: false }, { sentToModel: check.sentToModel });
+    }
+  }
 
   const modelMessages: ModelMessage[] = [
     { role: "system", content: assistantSystemPrompt },
@@ -170,7 +223,7 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
 
   const problem = factCheck(answer, { text: factsText, orderId: order?.id, status: order?.status });
   if (problem) {
-    return finish({ outcome: "fallback", reason: "fact_check_failed", text: fallbackText, card, ticketButton: true }, { orderId: order?.id, sentToModel });
+    return finish({ outcome: "fallback", reason: "fact_check_failed", text: words(fallbackText), card, ticketButton: true }, { orderId: order?.id, sentToModel });
   }
   return finish({ outcome: "answered", text: answer.trim(), card, ticketButton: false }, { orderId: order?.id, sentToModel });
 }
