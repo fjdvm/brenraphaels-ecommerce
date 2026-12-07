@@ -141,7 +141,7 @@ export type LalamoveEventOutcome =
 export type DeliveryNotice = { kind: DeliveryEmailKind; occurrence: string };
 
 /** Why a COMPLETED booking may still leave the Order for Staff to mark delivered. */
-async function blocksCourierDelivery(transaction: Pick<Db, "select">, orderId: number, bookingId: string): Promise<boolean> {
+export async function blocksCourierDelivery(transaction: Pick<Db, "select">, orderId: number, bookingId: string): Promise<boolean> {
   const [latest] = await transaction.select({ id: orderLalamoveBookings.id }).from(orderLalamoveBookings)
     .where(eq(orderLalamoveBookings.orderId, orderId)).orderBy(desc(orderLalamoveBookings.createdAt)).limit(1);
   if (latest?.id !== bookingId) return true;
