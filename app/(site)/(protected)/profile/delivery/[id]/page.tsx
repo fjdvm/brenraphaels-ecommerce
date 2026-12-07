@@ -9,6 +9,7 @@ import { PageHeading } from "@/components/ui/page-heading";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { customerDeliveryDetails } from "@/lib/orders/customer-delivery";
+import { reconcileCustomerLalamove } from "@/lib/orders/lalamove-event-effects";
 import { positiveIntegerField } from "@/lib/validators/fields";
 
 export const metadata: Metadata = { title: "Track Order" };
@@ -21,6 +22,8 @@ async function DeliveryMapContent({ params }: { params: PageProps<"/profile/deli
   const orderId = positiveIntegerField("Order ID").safeParse(id);
   if (!orderId.success) notFound();
   const customer = await requireCustomer();
+  // A completion or failed drop-off Lalamove reports, with its webhook missed, is applied before the page is read.
+  await reconcileCustomerLalamove(getDatabase(), customer.userId, [orderId.data]);
   const delivery = await customerDeliveryDetails(getDatabase() as never, customer.userId, orderId.data);
   if (!delivery) notFound();
 

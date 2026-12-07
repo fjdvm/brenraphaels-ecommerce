@@ -1,5 +1,6 @@
 import { after } from "next/server";
 
+import { createLalamoveClient, lalamoveConfig } from "@/lib/couriers/lalamove";
 import type { getDatabase } from "@/lib/db";
 import { loadDeliveryEmailBooking, sendDeliveryEmail } from "@/lib/email/delivery-emails";
 import { sendFulfilmentEmail } from "@/lib/email/fulfilment-emails";
@@ -8,6 +9,7 @@ import { sendPendingCustomerNotifications } from "@/lib/notifications/outbox";
 import { scheduleStaffSignal } from "@/lib/notifications/staff-signal";
 
 import type { DeliveryNotice, LalamoveEventOutcome } from "./lalamove-booking";
+import { reconcileLalamoveBookings } from "./lalamove-reconcile";
 import { publishAfterCommit, publishCustomerOrderEvent } from "./live-events";
 import { createOrderStore } from "./orders";
 import { scheduleOrdersChanged } from "./staff-signal";
@@ -67,4 +69,22 @@ export function scheduleLalamoveEffects(db: Db, outcome: LalamoveEventOutcome): 
   if (outcome.delivered || outcome.failed) after(() => sendNotifications(db, outcome.orderId));
   // Sends the courier status Audit Event saved with the change; the cron retries it if this fails.
   after(() => createStockReservations(db).sendPending());
+}
+
+/**
+ * The Customer's own missed-webhook check, run when they open My orders, Delivery or Track Order (never on a timer): their
+ * dispatched Lalamove Orders are read back from Lalamove and applied as the webhook would, with the same effects. Returns
+ * the Orders that changed, so the page can read them again. Nothing happens when Lalamove is not set up or cannot be reached.
+ */
+export async function reconcileCustomerLalamove(db: Db, customerId: string, orderIds?: number[]): Promise<number[]> {
+  const config = lalamoveConfig();
+  if (!config) return [];
+  try {
+    const applied = await reconcileLalamoveBookings(db as never, createLalamoveClient(config), { customerId, orderIds });
+    for (const outcome of applied) scheduleLalamoveEffects(db, outcome);
+    return applied.map((outcome) => outcome.orderId);
+  } catch (error) {
+    console.error("The Customer's Lalamove deliveries could not be checked", error);
+    return [];
+  }
 }
