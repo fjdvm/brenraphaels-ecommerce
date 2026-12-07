@@ -55,8 +55,9 @@ async function sendNotifications(db: Db, orderId: number) {
 export function scheduleLalamoveEffects(db: Db, outcome: LalamoveEventOutcome): void {
   if (outcome.kind !== "updated") return;
   scheduleOrdersChanged();
-  // No rider, or unable to deliver: CREOMS alerts the team (and opens a Ticket for a failed drop-off).
-  if (outcome.released || outcome.failed) scheduleStaffSignal("Order");
+  // No rider (EXPIRED, CANCELED, REJECTED), or unable to deliver: CREOMS alerts the team (and opens a Ticket for a failed
+  // drop-off). The Customer is emailed only for a failed delivery, or later by the late check (epic-crms#920).
+  if (outcome.released || outcome.failed) scheduleStaffSignal("Delivery");
   const orderStore = createOrderStore(db);
   if (outcome.riderChanged || outcome.delivered || outcome.released || outcome.failed) {
     after(() => publishAfterCommit(orderStore.customerIdForOrder(outcome.orderId), { type: "order.updated", orderId: String(outcome.orderId) }, publishCustomerOrderEvent));

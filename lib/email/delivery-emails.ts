@@ -3,17 +3,20 @@ import { eq } from "drizzle-orm";
 import type { getDatabase } from "../db";
 import { orderLalamoveBookings } from "../db/schema";
 import { LALAMOVE_FAILED_MESSAGE } from "../orders/lalamove-failure";
+import { phones } from "../site/store-info";
 import { createBrevoTransport } from "./brevo-transport";
 import { emailNote as note, emailPanel as panel, emailParagraph, escapeHtml, renderEmailLayout } from "./layout";
 import { viewOrderUrl } from "./order-pickup-confirmed-email";
 import { stableMessageId } from "./stable-message-id";
 
 /**
- * The Lalamove delivery emails to the Customer (owner's decision, 2026-12-06), one per event Lalamove reports and never on a
- * timer. Each is sent once per booking (`occurrence` is the booking id; for a rider, the booking and the rider), so a rebook
- * or a second rider emails again. Rider details go to the Customer, as Track Order already shows them.
+ * The Lalamove delivery emails to the Customer (owner's decision, 2026-12-06; epic-crms#920). Each is sent once per booking
+ * (`occurrence` is the booking id; for a rider, the booking and the rider), so a second rider emails again. The rider's
+ * name, vehicle and plate go to the Customer, never the rider's phone: the Customer calls through Lalamove's tracking page.
+ * There is no email for "searching for a rider": a rider cancelling, a rejected booking or no rider found emails the
+ * Customer only once it becomes Delayed (`delivery-delayed`, from the late check, once per delivery) or a failed delivery.
  */
-export const DELIVERY_EMAIL_KINDS = ["rider-assigned", "picked-up", "finding-rider", "delivery-delayed", "delivery-failed"] as const;
+export const DELIVERY_EMAIL_KINDS = ["rider-assigned", "picked-up", "delivery-delayed", "delivery-failed"] as const;
 export type DeliveryEmailKind = (typeof DELIVERY_EMAIL_KINDS)[number];
 
 export type DeliveryEmailBooking = {
@@ -21,9 +24,20 @@ export type DeliveryEmailBooking = {
   bookingId: string;
   riderName: string | null;
   riderPlate: string | null;
-  riderPhone: string | null;
+  /** Lalamove's vehicle type for the booking, such as MOTORCYCLE; null for a booking made before it was saved. */
+  vehicle: string | null;
   shareLink: string | null;
+  /** Why the late check marked the delivery late; null when it is not late. */
+  lateReason: "no-pickup" | "past-eta" | null;
 };
+
+const STORE_PHONE = phones.find((phone) => phone.label === "Store")?.number ?? phones[0].number;
+
+/** "MOTORCYCLE" → "Motorcycle", "SEDAN_INTERCITY" → "Sedan intercity". */
+export function vehicleLabel(serviceType: string): string {
+  const words = serviceType.toLowerCase().replaceAll("_", " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 type Rendered = { subject: string; html: string; text: string };
 
@@ -35,8 +49,8 @@ export function bookingIdOf(occurrence: string): string {
 function riderLines(booking: DeliveryEmailBooking): string[] {
   return [
     booking.riderName ? `Rider: ${booking.riderName}` : null,
+    booking.vehicle ? `Vehicle: ${vehicleLabel(booking.vehicle)}` : null,
     booking.riderPlate ? `Plate number: ${booking.riderPlate}` : null,
-    booking.riderPhone ? `Phone: ${booking.riderPhone}` : null,
   ].filter((line): line is string => line !== null);
 }
 
@@ -51,6 +65,7 @@ export function renderDeliveryEmail(kind: DeliveryEmailKind, booking: DeliveryEm
       subject: `Order #${id}: a rider is on the way to pick it up`,
       headline: "A rider accepted your delivery",
       line: `A Lalamove rider accepted the delivery of Order #${id} and is heading to our shop to pick it up.`,
+      extra: "To reach your rider, use Lalamove's tracking page.",
       button: track, withRider: true,
     },
     "picked-up": {
@@ -59,26 +74,21 @@ export function renderDeliveryEmail(kind: DeliveryEmailKind, booking: DeliveryEm
       line: `Your rider picked up Order #${id} and is on the way to you. Please keep your phone close so the rider can reach you.`,
       button: track, withRider: true,
     },
-    "finding-rider": {
-      subject: `Order #${id}: we're finding a new rider`,
-      headline: "We're finding a new rider",
-      line: `The Lalamove rider for Order #${id} couldn't take it. Your order is still with us, and we're booking a new rider.`,
-      extra: "We'll email you again when a rider accepts.",
-      button: { label: "View Order", href: orderUrl }, withRider: false,
-    },
-    // Lalamove found no rider at all (the booking expired, epic-crms#914): the goods never left, and the shop books again.
+    // The late check (epic-crms#920): no rider or no pickup in time, or past the estimated arrival. Once per delivery.
     "delivery-delayed": {
-      subject: `Order #${id} is delayed: no rider was available`,
-      headline: "Your delivery is delayed",
-      line: `Lalamove couldn't find a rider for Order #${id}, so it hasn't left our shop yet. Your order is safe with us, and we're booking a rider again.`,
-      extra: "We'll email you as soon as a rider accepts. You don't need to do anything.",
-      button: { label: "View Order", href: orderUrl }, withRider: false,
+      subject: `Order #${id} is running late`,
+      headline: "Your delivery is running late",
+      line: booking.lateReason === "past-eta"
+        ? `Your rider is taking longer than expected to bring Order #${id} to you. It's still on the way.`
+        : `Order #${id} hasn't been picked up by a Lalamove rider yet, so it's still safe with us at the shop. We're getting it on its way.`,
+      extra: `You don't need to do anything. If you have questions, call us at ${STORE_PHONE}.`,
+      button: booking.lateReason === "past-eta" ? track : { label: "View Order", href: orderUrl }, withRider: false,
     },
     "delivery-failed": {
       subject: `We couldn't deliver Order #${id}`,
       headline: "We couldn't deliver your order",
       line: LALAMOVE_FAILED_MESSAGE,
-      extra: "There's nothing you need to do. We'll email you once your refund is on its way.",
+      extra: `There's nothing you need to do. We'll email you once your refund is on its way. If you have questions, call us at ${STORE_PHONE}.`,
       button: { label: "View Order", href: orderUrl }, withRider: false,
     },
   };
@@ -90,7 +100,7 @@ export function renderDeliveryEmail(kind: DeliveryEmailKind, booking: DeliveryEm
       content: [emailParagraph(line), withRider ? riderPanel : "", extra ? note(escapeHtml(extra)) : ""].join("\n"),
       button,
     }),
-    text: [line, ...(withRider && rider.length ? ["", ...rider] : []), ...(extra ? ["", extra] : []), "", ...(withRider ? trackText : []), `View Order: ${orderUrl}`].join("\n"),
+    text: [line, ...(withRider && rider.length ? ["", ...rider] : []), ...(extra ? ["", extra] : []), "", ...(withRider || button === track ? trackText : []), `View Order: ${orderUrl}`].join("\n"),
   };
 }
 
@@ -100,7 +110,7 @@ export async function loadDeliveryEmailBooking(db: ReturnType<typeof getDatabase
   if (!row) return null;
   return {
     orderId: row.orderId, bookingId: row.id, riderName: row.driverName, riderPlate: row.driverPlate,
-    riderPhone: row.driverPhone?.replace(/^\+63/, "0") ?? null, shareLink: row.shareLink,
+    vehicle: row.serviceType, shareLink: row.shareLink, lateReason: row.lateReason,
   };
 }
 

@@ -421,11 +421,23 @@ export const orderLalamoveBookings = pgTable("order_lalamove_bookings", {
   completedAt: timestamp("completed_at", { withTimezone: true }),
   /** When Lalamove ended the booking with no rider (EXPIRED, REJECTED or CANCELED before pickup) and the Order went back to preparing. */
   noRiderAt: timestamp("no_rider_at", { withTimezone: true }),
+  /** The vehicle the booking was quoted for (MOTORCYCLE, SEDAN), named in the Rider assigned email. Null before epic-crms#920. */
+  serviceType: text("service_type"),
+  /** When Lalamove first reported the rider picked the goods up. */
+  pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
+  /** The estimated arrival worked out at pickup: pickup time plus the road route's driving time. Null when unknown. */
+  estimatedArrivalAt: timestamp("estimated_arrival_at", { withTimezone: true }),
+  /** Set once per delivery by the late check (epic-crms#920): no rider or pickup in time, or past the estimated arrival. */
+  lateAt: timestamp("late_at", { withTimezone: true }),
+  lateReason: text("late_reason").$type<"no-pickup" | "past-eta">(),
   bookedById: text("booked_by_id").notNull(),
   bookedByName: text("booked_by_name").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-}, (table) => [index("order_lalamove_bookings_order").on(table.orderId)]);
+}, (table) => [
+  index("order_lalamove_bookings_order").on(table.orderId),
+  uniqueIndex("order_lalamove_bookings_one_late").on(table.orderId).where(sql`late_at is not null`),
+]);
 
 /** A Customer's one-time, private response to a delivered Order. */
 export const orderFeedback = pgTable("order_feedback", {
