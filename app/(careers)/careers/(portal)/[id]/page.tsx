@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { careersSession } from "@/lib/careers/auth";
 import { createJobPostingStore } from "@/lib/careers/job-postings";
 import { createApplicantDocumentStore } from "@/lib/careers/documents";
+import { createApplicationStore } from "@/lib/careers/applications";
 import { createApplicantProfileStore } from "@/lib/careers/profile";
 import { getCareersDatabase } from "@/lib/careers/db";
 import { jobPostingIdField } from "@/lib/validators/application";
@@ -13,9 +14,11 @@ import { JobDetailSkeleton } from "@/app/(careers)/careers/_components/job-detai
 
 type JobPostingPageProps = { params: Promise<{ id: string }> };
 
-async function applyAccess(applicant: Awaited<ReturnType<typeof careersSession>>, database: ReturnType<typeof getCareersDatabase>): Promise<ApplyAccess> {
+async function applyAccess(applicant: Awaited<ReturnType<typeof careersSession>>, database: ReturnType<typeof getCareersDatabase>, jobPostingId: string): Promise<ApplyAccess> {
   if (!applicant) return { kind: "signed-out" };
   if (!applicant.verified) return { kind: "unverified" };
+  // A forfeited Offer for this Job Posting replaces the apply form with a message; other postings stay open.
+  if (await createApplicationStore(database).hasForfeitedOffer(applicant.userId, jobPostingId)) return { kind: "forfeited" };
   const [profile, documents] = await Promise.all([
     createApplicantProfileStore(database).find(applicant.userId),
     createApplicantDocumentStore(database).list(applicant.userId),
@@ -32,7 +35,7 @@ async function JobPostingPageContent({ params }: JobPostingPageProps) {
   ]);
   if (!posting) notFound();
   const database = getCareersDatabase();
-  const access = await applyAccess(applicant, database);
+  const access = await applyAccess(applicant, database, posting.id);
 
   return (
     <article className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-5 pb-[120px] pt-10 sm:px-10 lg:pb-[100px]">

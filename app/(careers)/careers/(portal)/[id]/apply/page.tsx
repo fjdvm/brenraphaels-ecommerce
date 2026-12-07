@@ -4,6 +4,8 @@ import { Suspense } from "react";
 
 import { careersSession } from "@/lib/careers/auth";
 import { getCareersDatabase } from "@/lib/careers/db";
+import { createApplicationStore } from "@/lib/careers/applications";
+import { forfeitedOfferMessage } from "@/lib/careers/offer-forfeit";
 import { createApplicantDocumentStore } from "@/lib/careers/documents";
 import { createJobPostingStore } from "@/lib/careers/job-postings";
 import { createApplicantProfileStore } from "@/lib/careers/profile";
@@ -25,6 +27,7 @@ async function ApplyPageContent({ params }: ApplyPageProps) {
   if (!posting) notFound();
   if (!applicant) return <Gate back={`/careers/${posting.id}`} title="Sign in to apply" message="Sign in as an Applicant before applying to this Job Posting." href="/careers/signin" label="Sign in" />;
   if (!applicant.verified) return <Gate back={`/careers/${posting.id}`} title="Verify your email to apply" message="Verify your Applicant email address before submitting an Application." href="/careers/verify-email" label="Verify email" />;
+  if (await createApplicationStore(database).hasForfeitedOffer(applicant.userId, posting.id)) return <Gate back={`/careers/${posting.id}`} title="This offer has ended" message={forfeitedOfferMessage} href="/careers" label="Browse open roles" />;
   const [profile, documents] = await Promise.all([
     createApplicantProfileStore(database).find(applicant.userId),
     createApplicantDocumentStore(database).list(applicant.userId),

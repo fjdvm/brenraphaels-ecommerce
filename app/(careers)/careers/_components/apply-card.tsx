@@ -9,6 +9,7 @@ import { RequiredMark, fieldProps } from "@/app/(careers)/careers/_components/fi
 import { SubmitButton } from "@/app/(careers)/careers/_components/submit-button";
 import { profileStrength } from "@/app/(careers)/careers/(portal)/profile/profile-strength";
 import { initialsOf } from "@/lib/customer/initials";
+import { forfeitedOfferMessage } from "@/lib/careers/offer-forfeit";
 import type { ApplicantProfile } from "@/lib/careers/profile";
 
 type Document = { id: number; name: string };
@@ -17,6 +18,7 @@ type Document = { id: number; name: string };
 export type ApplyAccess =
   | { kind: "signed-out" }
   | { kind: "unverified" }
+  | { kind: "forfeited" }
   | { kind: "no-profile" }
   | { kind: "ready"; email: string; profile: ApplicantProfile; documents: Document[] };
 
@@ -138,6 +140,13 @@ export function ApplyCard({ jobPostingId, requiredDocuments, access }: { jobPost
     <aside id="apply" className={cardClass}>
       {access.kind === "signed-out" ? <Gate title="Sign in to apply" message="Sign in as an Applicant before applying to this Job Posting." href="/careers/signin" label="Sign in" requiredDocuments={requiredDocuments} /> : null}
       {access.kind === "unverified" ? <Gate title="Verify your email to apply" message="Verify your Applicant email address before submitting an Application." href="/careers/verify-email" label="Verify email" requiredDocuments={requiredDocuments} /> : null}
+      {access.kind === "forfeited" ? (
+        <div className="flex flex-col gap-1.5" role="status">
+          <h2 className={headingClass}>This offer has ended</h2>
+          <p className="text-sm leading-[21px] text-body">{forfeitedOfferMessage}</p>
+          <Link href="/careers" className={`${linkClass} mt-2`}>Browse open roles</Link>
+        </div>
+      ) : null}
       {access.kind === "no-profile" ? <Gate title="Complete your profile to apply" message="Save your Applicant profile before submitting an Application." href="/careers/complete-profile" label="Complete profile" requiredDocuments={requiredDocuments} /> : null}
       {access.kind === "ready" ? <ApplyForm jobPostingId={jobPostingId} requiredDocuments={requiredDocuments} access={access} /> : null}
     </aside>
