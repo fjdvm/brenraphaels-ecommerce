@@ -2,6 +2,7 @@ import { Check, Clock, Upload } from "lucide-react";
 
 import { dueDateLabel, requiredDocumentProgress, type RequiredDocument } from "@/lib/careers/application-offer";
 import type { ApplicationDocument } from "@/lib/careers/applications";
+import { ReplacementNote } from "./replacement-note";
 import { UploadDocumentButton } from "./upload-document-button";
 
 /** Documents to submit: the required Documents HR-ATS reports, or, with none reported, the Documents already submitted. Upload opens the upload dialog. */
@@ -47,11 +48,23 @@ export function ApplicationDocuments({ documents, required, dueLabel, referenceN
               <span className="text-sm font-medium text-ink">{row.name}</span>
               {row.status === "To upload" && dueDateLabel(row.dueDate) ? <span className="text-xs text-muted">Due {dueDateLabel(row.dueDate)}</span> : null}
               {row.hint ? <span className="hidden text-xs text-muted sm:block">{row.hint}</span> : null}
+              <ReplacementNote row={row} />
             </span>
             {row.status === "To upload" ? (
               <UploadDocumentButton documentName={row.name} hint={row.hint} dueLabel={dueDateLabel(row.dueDate) ?? dueLabel} offerDocument={row.type && referenceNumber ? { referenceNumber, type: row.type } : undefined} />
             ) : (
-              <span className={`rounded-full px-3 py-1 text-xs font-medium tracking-[0.35px] ${row.status === "Submitted" ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}>{row.status}</span>
+              <span className="flex shrink-0 items-center gap-2">
+                <span className={`rounded-full px-3 py-1 text-xs font-medium tracking-[0.35px] ${row.status === "Submitted" ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}>{row.status}</span>
+                {row.canReplace && row.type && referenceNumber ? (
+                  <UploadDocumentButton
+                    label={row.replacement ? "Upload new file" : "Replace"}
+                    documentName={row.name}
+                    hint={row.hint}
+                    dueLabel={dueDateLabel(row.replacement?.dueDate)}
+                    offerDocument={{ referenceNumber, type: row.type }}
+                  />
+                ) : null}
+              </span>
             )}
           </li>
         ))}

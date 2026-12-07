@@ -9,6 +9,7 @@ import { getCareersDatabase } from "@/lib/careers/db";
 import { ApplicationHeader, applicationDate } from "@/app/(careers)/careers/_components/application-header";
 import { ApplicationDocuments } from "@/app/(careers)/careers/_components/application-documents";
 import { offerRepliesEnabled } from "@/lib/careers/offer-reply";
+import { readReplacementRequests, withReplacements } from "@/lib/careers/document-replacements";
 import { readRequestedDocuments } from "@/lib/careers/offer-documents";
 import { ApplicationOffer } from "@/app/(careers)/careers/_components/application-offer";
 import { createHrmsOfferDetailsGateway, type OfferDetails } from "@/lib/careers/offer-details";
@@ -37,7 +38,9 @@ async function ApplicationPageContent({ params }: ApplicationPageProps) {
   
   const progress = applicationProgress(application.status);
   const { view: offerView, showDocuments, outcomeStatus } = offerPresentation(application.status, submission.offer);
-  const requested = showDocuments && offerView !== "hired" ? await readRequestedDocuments(getCareersDatabase(), applicant.userId, referenceNumber) : null;
+  const found = showDocuments && offerView !== "hired" ? await readRequestedDocuments(getCareersDatabase(), applicant.userId, referenceNumber) : null;
+  // HR's "Request a new file" and the Resubmitted date; reads as none until HRMS has created its table.
+  const requested = found ? { ...found, documents: withReplacements(found.documents, await readReplacementRequests(getCareersDatabase(), found.offerId)) } : null;
   // Your details is for an Offer still open to change: Sent or Accepted, never Declined, Withdrawn or Hired.
   const detailsOpen = (offerView === "reply" || offerView === "accepted") && submission.offer;
   let savedDetails: OfferDetails | null = null;

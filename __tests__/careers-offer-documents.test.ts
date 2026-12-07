@@ -33,13 +33,15 @@ describe("preparing an Offer document", () => {
     expect(files.prepare).not.toHaveBeenCalled();
   });
 
-  test.each([
-    ["not requested", null],
-    ["already submitted", requested("Submitted")],
-  ])("refuses a Document that is %s", async (_name, found) => {
+  test("refuses a Document that is not requested", async () => {
     const files = fakeFiles();
-    await expect(prepareOfferDocument({ ...target, file: pdf }, { files, requested: async () => found })).rejects.toThrow();
+    await expect(prepareOfferDocument({ ...target, file: pdf }, { files, requested: async () => null })).rejects.toThrow();
     expect(files.prepare).not.toHaveBeenCalled();
+  });
+
+  test("a Submitted Document can be replaced: file-storage gives a place for the new file", async () => {
+    const files = fakeFiles();
+    expect(await prepareOfferDocument({ ...target, file: pdf }, { files, requested: async () => requested("Submitted") })).toEqual({ fileId: "file-1", uploadUrl: "https://signed.test/u" });
   });
 
   test("refuses an unknown type", async () => {
@@ -74,10 +76,15 @@ describe("submitting an Offer document", () => {
     await submitOfferDocument({ ...target, fileId: "file-1", fileName: "nbi.pdf" }, deps);
     expect(gateway.submit).toHaveBeenCalledTimes(1);
   });
-  test("tells HRMS nothing for a Document that is not Requested", async () => {
+  test("tells HRMS nothing for a Document HRMS does not list", async () => {
     const gateway = { submit: vi.fn() };
-    await expect(submitOfferDocument({ ...target, fileId: "file-1", fileName: "nbi.pdf" }, { files: fakeFiles(), gateway, requested: async () => requested("Submitted") })).rejects.toThrow();
+    await expect(submitOfferDocument({ ...target, fileId: "file-1", fileName: "nbi.pdf" }, { files: fakeFiles(), gateway, requested: async () => null })).rejects.toThrow();
     expect(gateway.submit).not.toHaveBeenCalled();
+  });
+  test("replacing a Submitted Document sends the new file to HRMS", async () => {
+    const gateway = { submit: vi.fn() };
+    await submitOfferDocument({ ...target, fileId: "file-2", fileName: "nbi-new.pdf" }, { files: fakeFiles(), gateway, requested: async () => requested("Submitted") });
+    expect(gateway.submit).toHaveBeenCalledWith(expect.objectContaining({ type: "nbi", fileId: "file-2" }));
   });
 });
 
@@ -102,5 +109,25 @@ describe("HRMS gateway", () => {
     const send = vi.fn();
     await expect(hrmsOfferDocumentGateway({ baseUrl: undefined, callerKey: "key", fetch: send }).submit(input)).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["locked", "already been checked"],
+    ["closed", "closed"],
+    ["forfeited", "ended"],
+    ["declined", "declined"],
+    ["withdrawn", "withdrawn"],
+  ])("HRMS refusing with %s gives a plain reason and no raw code", async (code, text) => {
+    const send = vi.fn().mockResolvedValue(Response.json({ error: code, message: "Internal detail resume.pdf" }, { status: 409 }));
+    const error = await hrmsOfferDocumentGateway({ baseUrl: "https://hrms.test", callerKey: "key", fetch: send }).submit(input).catch((caught) => caught);
+    expect(error.message).toContain(text);
+    expect(error.message).not.toMatch(new RegExp(`${code}$|resume\\.pdf|Internal`));
+    expect(refusalState(error)?.rejected).toBe(true);
+  });
+
+  test("HRMS being down or answering oddly stays the retryable failure", async () => {
+    for (const response of [new Response("<html>", { status: 502 }), Response.json({ error: "something-new" }, { status: 409 }), Response.json({}, { status: 503 })]) {
+      await expect(hrmsOfferDocumentGateway({ baseUrl: "https://hrms.test", callerKey: "key", fetch: vi.fn().mockResolvedValue(response) }).submit(input)).rejects.toThrow("Try again");
+    }
   });
 });
