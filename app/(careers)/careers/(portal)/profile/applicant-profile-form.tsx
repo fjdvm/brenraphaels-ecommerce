@@ -1,13 +1,15 @@
 "use client";
 
 import { Briefcase, Calendar, Check, Upload, X } from "lucide-react";
-import { useActionState, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useActionState, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { eyebrowClass } from "@/components/features/about/section-heading";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
 import type { ApplicantProfile } from "@/lib/careers/profile";
+import { rowsFromForm, type FormRows, type Suggested } from "@/lib/careers/profile-form-rows";
+import { discardSuggestions, mergeSuggestions } from "@/lib/careers/resume-merge";
 import { cn } from "@/lib/utils";
 import { DOCUMENT_ACCEPT, DOCUMENT_MAX_SIZE_MB } from "@/lib/validators/document";
 
@@ -17,13 +19,14 @@ import { submitApplicantProfile, type ApplicantProfileActionState } from "./acti
 import { submitApplicantDocument } from "./document-upload";
 import { DocumentList } from "../../_components/document-list";
 import { JobAlertsToggle } from "./job-alerts-toggle";
+import { ResumeSuggest, SuggestedTag, suggestedTag as suggestedTagText } from "./resume-suggest";
 import { profileStrength } from "./profile-strength";
 import { runWithToast } from "../../_components/action-toast";
 import { useReportLoading } from "@/hooks/use-loading-bar";
 
 type Document = { id: number; name: string; contentType: string; size: number };
-type Education = ApplicantProfile["education"][number];
-type WorkHistory = ApplicantProfile["workHistory"][number];
+type Education = ApplicantProfile["education"][number] & Suggested;
+type WorkHistory = ApplicantProfile["workHistory"][number] & Suggested;
 type Errors = Record<string, string | undefined>;
 
 const cardClass = "flex flex-col gap-5 border border-line bg-white px-5 py-6 sm:p-10";
@@ -71,6 +74,7 @@ function EducationFields({ item, index, errors, remove }: { item?: Education; in
   return (
     <fieldset className="grid gap-4 border border-line p-5">
       <legend className="px-1 text-sm font-medium text-primary">Education {index + 1}</legend>
+      {item?.suggested ? <SuggestedTag /> : null}
       <Field id={id("school")} label="School" required error={errors[id("school")]}>
         <Input {...fieldProps(id("school"), errors[id("school")])} required name="school" maxLength={200} defaultValue={item?.school ?? ""} className={fieldClass} />
       </Field>
@@ -98,6 +102,7 @@ function WorkHistoryFields({ item, index, errors, remove }: { item?: WorkHistory
   return (
     <fieldset className="grid gap-4 border border-line p-5">
       <legend className="px-1 text-sm font-medium text-primary">Work history {index + 1}</legend>
+      {item?.suggested ? <SuggestedTag /> : null}
       <Field id={id("employer")} label="Employer" required error={errors[id("employer")]}>
         <Input {...fieldProps(id("employer"), errors[id("employer")])} required name="employer" maxLength={200} defaultValue={item?.employer ?? ""} className={fieldClass} />
       </Field>
@@ -121,7 +126,7 @@ function WorkHistoryFields({ item, index, errors, remove }: { item?: WorkHistory
 }
 
 /** Skills as removable tags: Enter (or a comma) adds one, and the form submits them as a comma-separated list. */
-function SkillTags({ skills, setSkills, error }: { skills: string[]; setSkills: (skills: string[]) => void; error?: string }) {
+function SkillTags({ skills, setSkills, suggested = [], error }: { skills: string[]; setSkills: (skills: string[]) => void; suggested?: string[]; error?: string }) {
   const [draft, setDraft] = useState("");
 
   function commit() {
@@ -145,8 +150,9 @@ function SkillTags({ skills, setSkills, error }: { skills: string[]; setSkills: 
       <input type="hidden" name="skills" value={skills.join(", ")} />
       <div className="flex flex-wrap items-center gap-2 border border-line bg-white px-3 py-2.5 focus-within:ring-2 focus-within:ring-ring">
         {skills.map((skill) => (
-          <span key={skill} className="flex items-center gap-1.5 rounded-full bg-lavender py-[5px] pl-3 pr-2 text-xs tracking-[0.35px] text-primary">
+          <span key={skill} className={cn("flex items-center gap-1.5 rounded-full bg-lavender py-[5px] pl-3 pr-2 text-xs tracking-[0.35px] text-primary", suggested.includes(skill) && "border border-dashed border-primary")}>
             {skill}
+            {suggested.includes(skill) ? <span className="sr-only"> ({suggestedTagText})</span> : null}
             <button type="button" aria-label={`Remove ${skill}`} onClick={() => setSkills(skills.filter((existing) => existing !== skill))} className="rounded-full hover:bg-white/60">
               <X aria-hidden className="size-3" />
             </button>
@@ -288,15 +294,43 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
   const [education, setEducation] = useState<Array<Education | undefined>>(profile?.education ?? []);
   const [workHistory, setWorkHistory] = useState<Array<WorkHistory | undefined>>(profile?.workHistory ?? []);
   const [skills, setSkills] = useState(() => splitSkills(profile?.skills));
+  const [suggestedSkills, setSuggestedSkills] = useState<string[]>([]);
+  // Bumped whenever suggestions are added or discarded so every row re-reads its values from state.
+  const [rowsVersion, setRowsVersion] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
   const [seenState, setSeenState] = useState(profileState);
   if (seenState !== profileState) {
     // A rejected save hands back what was typed; re-seed the rows so React's post-action form reset keeps it.
     setSeenState(profileState);
     if (profileState.values) {
-      setEducation(profileState.values.education as Education[]);
-      setWorkHistory(profileState.values.workHistory as WorkHistory[]);
+      setEducation((profileState.values.education as unknown as Education[]).map((row, index) => ({ ...row, suggested: education[index]?.suggested })));
+      setWorkHistory((profileState.values.workHistory as unknown as WorkHistory[]).map((row, index) => ({ ...row, suggested: workHistory[index]?.suggested })));
       setSkills(splitSkills(profileState.values.skills));
     }
+    if (profileState.saved) {
+      // Saved suggestions are the Applicant's own entries now, so the tags go.
+      setEducation((items) => items.map((row) => row && { ...row, suggested: undefined }));
+      setWorkHistory((items) => items.map((row) => row && { ...row, suggested: undefined }));
+      setSuggestedSkills([]);
+    }
+  }
+
+  /** What is in the form right now, typed values included, with the suggestion tags carried over by row. */
+  function currentRows(): FormRows {
+    const typed = formRef.current ? rowsFromForm(new FormData(formRef.current)) : { education: [], workHistory: [] };
+    return {
+      education: typed.education.map((row, index) => ({ ...row, suggested: education[index]?.suggested })),
+      workHistory: typed.workHistory.map((row, index) => ({ ...row, suggested: workHistory[index]?.suggested })),
+      skills,
+      suggestedSkills,
+    };
+  }
+  function showRows(rows: FormRows) {
+    setEducation(rows.education);
+    setWorkHistory(rows.workHistory);
+    setSkills(rows.skills);
+    setSuggestedSkills(rows.suggestedSkills);
+    setRowsVersion((version) => version + 1);
   }
   const errors = profileState.fieldErrors ?? {};
   const values = profileState.values;
@@ -314,7 +348,14 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
 
       <div className="mt-4 grid items-start gap-4 sm:mt-[30px] lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-10">
         <div className="flex flex-col gap-5">
-          <form id="applicant-profile-form" action={profileAction} className="flex flex-col gap-5" noValidate>
+          <ResumeSuggest
+            profileSaved={Boolean(profile)}
+            documents={documents}
+            hasSuggestions={suggestedSkills.length > 0 || education.some((row) => row?.suggested) || workHistory.some((row) => row?.suggested)}
+            onSuggestions={(suggestions) => showRows(mergeSuggestions(currentRows(), suggestions))}
+            onDiscard={() => showRows(discardSuggestions(currentRows()))}
+          />
+          <form ref={formRef} id="applicant-profile-form" action={profileAction} className="flex flex-col gap-5" noValidate>
             <section className={cardClass}>
               <h2 className={cardTitleClass}>Basic information</h2>
               <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
@@ -333,21 +374,21 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
               <Field id="summary" label="Professional summary" error={errors.summary}>
                 <textarea {...fieldProps("summary", errors.summary)} name="summary" maxLength={2000} placeholder="A few sentences about you and your experience…" defaultValue={values?.summary ?? profile?.summary ?? ""} className={textareaClass} />
               </Field>
-              <SkillTags skills={skills} setSkills={setSkills} error={errors.skills} />
+              <SkillTags skills={skills} setSkills={setSkills} suggested={suggestedSkills} error={errors.skills} />
             </section>
 
             <section className={cn(cardClass, "gap-4")}>
               <SectionRow title="Education" addLabel="Add education" add={education.length < 20 ? () => setEducation((items) => [...items, undefined]) : undefined} />
               {errors.education ? <p className="text-sm text-red-700" role="alert">{errors.education}</p> : null}
               {education.length === 0 ? <EmptyHint icon={Calendar}>Add your school, degree and years attended.</EmptyHint> : null}
-              {education.map((item, index) => <EducationFields key={index} item={item} index={index} errors={errors} remove={() => setEducation((items) => items.filter((_, itemIndex) => itemIndex !== index))} />)}
+              {education.map((item, index) => <EducationFields key={`${rowsVersion}-${index}`} item={item} index={index} errors={errors} remove={() => setEducation((items) => items.filter((_, itemIndex) => itemIndex !== index))} />)}
             </section>
 
             <section className={cn(cardClass, "gap-4")}>
               <SectionRow title="Work history" addLabel="Add work history" add={workHistory.length < 30 ? () => setWorkHistory((items) => [...items, undefined]) : undefined} />
               {errors.workHistory ? <p className="text-sm text-red-700" role="alert">{errors.workHistory}</p> : null}
               {workHistory.length === 0 ? <EmptyHint icon={Briefcase}>Add previous roles — especially kitchen, retail or customer service.</EmptyHint> : null}
-              {workHistory.map((item, index) => <WorkHistoryFields key={index} item={item} index={index} errors={errors} remove={() => setWorkHistory((items) => items.filter((_, itemIndex) => itemIndex !== index))} />)}
+              {workHistory.map((item, index) => <WorkHistoryFields key={`${rowsVersion}-${index}`} item={item} index={index} errors={errors} remove={() => setWorkHistory((items) => items.filter((_, itemIndex) => itemIndex !== index))} />)}
             </section>
           </form>
 

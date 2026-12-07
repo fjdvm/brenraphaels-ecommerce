@@ -1,8 +1,9 @@
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { documentUploadSchema } from "../validators/document";
 import type { DocumentFiles } from "./document-files";
 import { applicantDocuments } from "./schema";
+import { RESUME_CONTENT_TYPES } from "./resume-types";
 
 type DocumentMetadata = { name: string; contentType: string; size: number };
 export type ApplicantDocumentStore = {
@@ -10,6 +11,8 @@ export type ApplicantDocumentStore = {
   find(id: number, applicantId: string): Promise<{ fileId: string | null; confirmedAt: Date | null } | undefined>;
   markUsable(id: number, applicantId: string): Promise<void>;
   list(applicantId: string): Promise<Array<DocumentMetadata & { id: number }>>;
+  /** The file id of the newest confirmed Document that is a kind of file a résumé comes in (PDF, JPG or PNG), or null. */
+  latestResumeFileId(applicantId: string): Promise<string | null>;
 };
 export function createApplicantDocumentStore<TQueryResult extends PgQueryResultHKT, TSchema extends Record<string, unknown>>(db: PgDatabase<TQueryResult, TSchema>): ApplicantDocumentStore {
   return {
@@ -30,6 +33,12 @@ export function createApplicantDocumentStore<TQueryResult extends PgQueryResultH
       return db.select({ id: applicantDocuments.id, name: applicantDocuments.name, contentType: applicantDocuments.contentType, size: applicantDocuments.size })
         .from(applicantDocuments).where(and(eq(applicantDocuments.applicantId, applicantId), isNotNull(applicantDocuments.fileId), isNotNull(applicantDocuments.confirmedAt)))
         .orderBy(asc(applicantDocuments.id));
+    },
+    async latestResumeFileId(applicantId) {
+      const [document] = await db.select({ fileId: applicantDocuments.fileId }).from(applicantDocuments)
+        .where(and(eq(applicantDocuments.applicantId, applicantId), isNotNull(applicantDocuments.fileId), isNotNull(applicantDocuments.confirmedAt), inArray(applicantDocuments.contentType, [...RESUME_CONTENT_TYPES])))
+        .orderBy(desc(applicantDocuments.id)).limit(1);
+      return document?.fileId ?? null;
     },
   };
 }
