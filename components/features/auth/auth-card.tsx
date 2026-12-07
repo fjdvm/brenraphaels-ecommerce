@@ -1,3 +1,4 @@
+import { CircleCheck } from "lucide-react";
 import type { HTMLAttributes, ReactNode } from "react";
 
 import { eyebrowClass } from "@/components/features/about/section-heading";
@@ -51,6 +52,16 @@ export function AuthError({ children }: { children: ReactNode }) {
   return (
     <p className="text-sm text-red-700" role="alert">
       {children}
+    </p>
+  );
+}
+
+/** A result that went well, in green with a check icon. It stays on the page; errors use AuthError. */
+export function AuthSuccess({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 border border-success/30 bg-success-soft px-4 py-3 text-sm text-success" role="status">
+      <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span>{children}</span>
     </p>
   );
 }

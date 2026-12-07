@@ -99,6 +99,44 @@ describe("Careers sign-up page", () => {
     expect((screen.getByLabelText(/^First name\*?$/) as HTMLInputElement).value).toBe("Juan");
   });
 
+  test("a successful sign-up shows a green notice with the email address, not an error", async () => {
+    createLogin.mockResolvedValue(undefined);
+    sendVerificationEmail.mockResolvedValue(undefined);
+    render(<><CareersToaster /><ApplicantSignUpPage /></>);
+    fill("First name", "Juan");
+    fill("Last name", "Dela Cruz");
+    fill("Email address", "juan@example.com");
+    fill("Password", "Passw0rd!x");
+    fill("Confirm password", "Passw0rd!x");
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("button", { name: /create applicant account/i }).closest("form")!);
+    });
+    const notice = await screen.findByText(/We sent a verification link to juan@example\.com\./);
+    const box = notice.closest("[role=status]")!;
+    expect(box).toBeTruthy();
+    expect(box.textContent).toContain("Check your inbox.");
+    expect(box.textContent).toContain("Open it to finish creating your account.");
+    expect(box.className).toContain("text-success");
+    expect(box.className).not.toContain("red");
+    expect(notice.closest("[role=alert]")).toBeNull();
+  });
+
+  test("a failed sign-up still shows its message in red", async () => {
+    createLogin.mockRejectedValue(new Error("down"));
+    render(<><CareersToaster /><ApplicantSignUpPage /></>);
+    fill("First name", "Juan");
+    fill("Last name", "Dela Cruz");
+    fill("Email address", "juan@example.com");
+    fill("Password", "Passw0rd!x");
+    fill("Confirm password", "Passw0rd!x");
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("button", { name: /create applicant account/i }).closest("form")!);
+    });
+    const alert = await waitFor(() => document.querySelector("form [role=alert]")!);
+    expect(alert.className).toContain("text-red-700");
+    expect(document.querySelector("form [role=status]")).toBeNull();
+  });
+
   test("shows the shared loading card while creating the account", async () => {
     let release!: () => void;
     createLogin.mockReturnValue(new Promise<void>((resolve) => (release = resolve)));

@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 
-import { AuthError, authLinkClass } from "@/components/features/auth/auth-card";
+import { AuthError, AuthSuccess, authLinkClass } from "@/components/features/auth/auth-card";
 import { ApplicantAuthCard, ApplicantAuthHeading } from "@/components/features/careers/applicant-auth-card";
 import { buttonVariants } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field-styles";
@@ -78,7 +78,7 @@ export default function ApplicantSignUpPage() {
           </Field>
         </div>
         <PasswordRules password={password} />
-        {state.message ? <AuthError>{state.message}</AuthError> : null}
+        {state.status === "sent" ? <AuthSuccess>Check your inbox. {state.message} Open it to finish creating your account.</AuthSuccess> : state.message ? <AuthError>{state.message}</AuthError> : null}
         <SubmitButton pendingLabel="Creating your account…" className={cn(buttonVariants({ variant: "pill", size: "pill-lg" }), "w-full")}>
           Create applicant account
           <ArrowRight aria-hidden className="size-5" />
