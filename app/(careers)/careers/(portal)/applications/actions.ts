@@ -10,6 +10,7 @@ import { createHrmsOfferReplyGateway, offerRepliesComingSoon, offerRepliesEnable
 import { applicationReferenceNumberField, rescheduleDateField, rescheduleNoteField, rescheduleTimeField } from "@/lib/validators/application";
 import { createHrmsOfferDetailsGateway, saveOfferDetails, type SaveDetailsOutcome } from "@/lib/careers/offer-details";
 import { gatewayDocumentFiles } from "@/lib/careers/document-files";
+import { refusalState } from "@/lib/careers/upload-rejection";
 import { hrmsOfferDocumentGateway, offerDocumentFailedMessage, offerDocumentUploadedMessage, prepareOfferDocument, readRequestedDocuments, submitOfferDocument } from "@/lib/careers/offer-documents";
 
 export type WithdrawOutcome = { ok: true } | { ok: false; message: string };
@@ -131,7 +132,7 @@ export async function prepareOfferDocumentUpload(input: { referenceNumber: unkno
 }
 
 /** After the bytes are stored: tells HRMS the type and file id. On failure the Document stays Requested and the Applicant can retry. */
-export async function submitOfferDocumentUpload(input: { referenceNumber: unknown; type: unknown; fileId: unknown; fileName: unknown }): Promise<{ message: string }> {
+export async function submitOfferDocumentUpload(input: { referenceNumber: unknown; type: unknown; fileId: unknown; fileName: unknown }): Promise<{ message: string; rejected?: boolean }> {
   const applicant = await careersSession();
   if (!applicant) return { message: "Please sign in to upload a Document." };
   const referenceNumber = applicationReferenceNumberField.safeParse(input?.referenceNumber);
@@ -142,6 +143,8 @@ export async function submitOfferDocumentUpload(input: { referenceNumber: unknow
       { files: gatewayDocumentFiles(), gateway: hrmsOfferDocumentGateway(), requested: requestedFor },
     );
   } catch (error) {
+    const refusal = refusalState(error);
+    if (refusal) return refusal;
     console.error("Offer document could not be submitted", error);
     return { message: offerDocumentFailedMessage };
   }

@@ -1,3 +1,5 @@
+import { refusalFor } from "./upload-rejection";
+
 /** File-storage owns the bytes; Careers owns the Document and when it becomes usable. */
 export type DocumentFiles = {
   prepare(file: { name: string; contentType: string; size: number }): Promise<{ fileId: string; uploadUrl: string }>;
@@ -20,7 +22,11 @@ export function gatewayDocumentFiles({
       headers: { Authorization: `Bearer ${callerKey}`, "Content-Type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }).catch(() => { throw retryable; });
-    if (!response.ok) throw retryable;
+    if (!response.ok) {
+      // A refused upload (422 with a reason, or 503 while the scanner is down) says why, in the Applicant's words.
+      const reason = await response.json().then((answer: { reason?: unknown }) => answer?.reason, () => undefined);
+      throw refusalFor(response.status, reason) ?? retryable;
+    }
     return (response.status === 204 ? undefined : await response.json()) as T;
   }
   return {

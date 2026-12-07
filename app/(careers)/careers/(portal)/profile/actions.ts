@@ -7,11 +7,14 @@ import { getCareersDatabase } from "@/lib/careers/db";
 import { createApplicantDocumentStore, prepareApplicantDocument, confirmApplicantDocument, openApplicantDocument } from "@/lib/careers/documents";
 import { documentUploadedMessage } from "@/lib/careers/upload-transport";
 import { gatewayDocumentFiles } from "@/lib/careers/document-files";
+import { refusalState } from "@/lib/careers/upload-rejection";
 import { createJobPostingStore } from "@/lib/careers/job-postings";
 import { createApplicantProfileStore, saveApplicantProfile } from "@/lib/careers/profile";
 function entries(formData: FormData, key: string) { return formData.getAll(key).map((value) => String(value)); }
 export type ApplicantProfileActionState = {
   message?: string;
+  /** file-storage refused the file itself, so sending it again will not help; the person chooses another. */
+  rejected?: boolean;
   fieldErrors?: Record<string, string>;
   /** Set once the profile is stored; the form shows the result card. */
   saved?: boolean;
@@ -115,7 +118,7 @@ export async function confirmApplicantDocumentUpload(documentId: unknown): Promi
     revalidatePath("/careers", "layout");
     return { message: documentUploadedMessage };
   } catch (error) {
-    return { message: error instanceof Error ? error.message : "We couldn't upload that Document." };
+    return refusalState(error) ?? { message: error instanceof Error ? error.message : "We couldn't upload that Document." };
   }
 }
 
