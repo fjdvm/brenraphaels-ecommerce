@@ -18,6 +18,10 @@ _Avoid_: Confirmed, activated
 An Applicant's standing personal info, education, work history, skills, and Documents, built up over time and reused across Applications. Must be complete, along with a Job Posting's required Documents, before an Application can be submitted.
 _Avoid_: Resume, CV (a resume is one Document within the profile, not the profile itself)
 
+**Résumé suggestions** (Applicant profile):
+Once the profile is saved and a résumé (PDF, JPG or PNG) is uploaded, the profile shows **Suggest from my résumé** with a consent line (the résumé text goes to an AI provider only to suggest these fields and is not kept beyond the file). Careers asks HRMS, which owns the AI call and every limit, through the server-side gateway `lib/careers/resume-suggestions.ts` (`POST {HRMS_URL}/api/careers/resume-prefill`, same `HRMS_URL` and `CAREERS_CALLER_KEY` as the offer replies; Careers never calls the AI provider or holds its key). Suggested work history and education appear as editable entries tagged "Suggested from your résumé" in the existing sections; suggested skills and certifications join the existing Skills list. Anything the Applicant already filled is never overwritten, a suggestion that repeats one of theirs is left out, and name, email, mobile and birthday are never touched. Each suggested value is checked by the profile's own validators and dropped, not repaired, if it fails (`lib/careers/resume-merge.ts`). Nothing is saved until the existing Save; **Discard suggestions** removes them all. If HRMS is slow, unreachable, off or over a limit the form stays manual with one plain line. Advisory only (ADR-0006): nothing is scored, ranked or screened from them, and the résumé text and the AI reply are never logged.
+_Avoid_: Autofill, résumé parsing (it suggests; the Applicant decides)
+
 **Location** (Applicant profile):
 The city and province an Applicant says they are from, chosen from the list of Philippine cities rather than typed. Distinct from a Job Posting's location, which HRMS writes and which Applicants can only filter by.
 _Avoid_: Address, hometown

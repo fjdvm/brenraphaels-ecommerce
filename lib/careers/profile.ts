@@ -20,7 +20,7 @@ import {
 import { applicantEducation, applicantProfiles, applicantWorkHistory } from "./schema";
 
 const monthsInOrder = (start: string | null, end: string | null) => !start || !end || start <= end;
-const education = z
+export const educationEntrySchema = z
   .object({
     school: schoolField,
     qualification: qualificationField,
@@ -32,7 +32,7 @@ const education = z
     message: "Completion date can't be before the start date",
     path: ["completedOn"],
   });
-const workHistory = z
+export const workHistoryEntrySchema = z
   .object({
     employer: employerField,
     title: jobTitleField,
@@ -58,8 +58,8 @@ function applicantProfileShape<TLocation extends z.ZodType<string | null>>(locat
   location,
   summary: applicantSummaryField,
   skills: applicantSkillsField,
-  education: z.array(education).max(20, "Add up to 20 education entries").default([]),
-  workHistory: z.array(workHistory).max(30, "Add up to 30 work history entries").default([]),
+  education: z.array(educationEntrySchema).max(20, "Add up to 20 education entries").default([]),
+  workHistory: z.array(workHistoryEntrySchema).max(30, "Add up to 30 work history entries").default([]),
   });
 }
 export type ApplicantProfileInput = z.input<typeof applicantProfileSchema>;

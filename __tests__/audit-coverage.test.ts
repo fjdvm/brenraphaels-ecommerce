@@ -31,6 +31,7 @@ const exempt: Record<string, string> = {
   "app/(careers)/careers/(portal)/profile/actions.ts#confirmApplicantDocumentUpload": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(portal)/profile/actions.ts#openApplicantDocumentLink": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(portal)/profile/actions.ts#setApplicantJobAlerts": "careers: HRMS owns the Careers pages and their trail",
+  "app/(careers)/careers/(portal)/profile/resume-suggest-action.ts#suggestFromResume": "careers: HRMS owns the Careers pages and their trail; this writes nothing here, and HRMS records each prefill in its usage log",
   "app/(careers)/careers/actions.ts#signOutApplicantAction": "careers: HRMS owns the Careers pages and their trail",
   "app/api/webhooks/careers-neon-auth/route.ts#POST": "careers: HRMS owns the Careers pages and their trail",
   "app/api/webhooks/hr-ats/route.ts#POST": "careers: HRMS owns the Careers pages and their trail",
