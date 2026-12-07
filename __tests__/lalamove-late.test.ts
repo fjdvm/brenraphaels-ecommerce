@@ -123,8 +123,8 @@ describe("The late cron", () => {
     vi.stubEnv("CRON_SECRET", "secret");
     const { GET } = await import("../app/api/cron/lalamove-late/route");
     const call = () => GET(new Request("https://shop.test/api/cron/lalamove-late", { headers: { authorization: "Bearer secret" } }));
-    expect(await (await call()).json()).toEqual({ late: 1 });
-    expect(await (await call()).json()).toEqual({ late: 0 });
+    expect(await (await call()).json()).toEqual({ late: 1, released: 0 });
+    expect(await (await call()).json()).toEqual({ late: 0, released: 0 });
     expect(sendMail).toHaveBeenCalledTimes(1);
     const message = sendMail.mock.calls[0][0] as { to: string; subject: string; text: string };
     expect(message).toMatchObject({ to: "maria@example.com", subject: `Order #${order.id} is running late` });
