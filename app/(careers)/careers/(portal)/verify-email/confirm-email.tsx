@@ -19,17 +19,22 @@ export function ConfirmApplicantEmail({ token }: { token: string }) {
       .catch(() => "invalid" as const)
       .then((outcome) => {
         setResult(outcome);
-        if (outcome === "verified") router.refresh();
+        // Neon signs the Applicant in on a verified link: refresh so the header sees the session, then go straight to My Profile.
+        if (outcome === "verified") {
+          router.refresh();
+          router.replace("/careers/profile");
+        }
       });
   }, [router, token]);
 
   if (result === "loading") return <><h1 className="mt-8 font-serif text-4xl text-primary">Verifying your email…</h1><p className="mt-4 text-on-surface-variant">One moment.</p></>;
   const verified = result === "verified";
+  if (verified) return <><h1 className="mt-8 font-serif text-4xl text-primary">Email verified</h1><p className="mt-4 text-on-surface-variant">Taking you to My Profile…</p></>;
   return (
     <>
-      <h1 className="mt-8 font-serif text-4xl text-primary">{verified ? "Email verified" : "Verification link not valid"}</h1>
-      <p className="mt-4 text-on-surface-variant">{verified ? "Your Applicant email is verified. You can now apply for jobs." : result === "expired" ? "This link has expired. Sign in to request another email." : "This link is invalid or was already used. Sign in to request another email."}</p>
-      <Link className="mt-6 inline-block font-semibold text-primary underline" href={verified ? "/careers" : "/careers/signin"}>{verified ? "Browse open roles" : "Go to Applicant sign in"}</Link>
+      <h1 className="mt-8 font-serif text-4xl text-primary">Verification link not valid</h1>
+      <p className="mt-4 text-on-surface-variant">{result === "expired" ? "This link has expired. Sign in to request another email." : "This link is invalid or was already used. Sign in to request another email."}</p>
+      <Link className="mt-6 inline-block font-semibold text-primary underline" href="/careers/signin">Go to Applicant sign in</Link>
     </>
   );
 }
