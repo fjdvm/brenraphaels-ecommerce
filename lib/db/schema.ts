@@ -942,3 +942,13 @@ export const orderEmailOutcomes = pgTable("order_email_outcomes", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [primaryKey({ columns: [table.orderId, table.kind, table.occurrence] })]);
+
+/** One row per key and fixed window: how many requests that key made in it. Read by `lib/rate-limit/limiter.ts`. */
+export const apiRateLimits = pgTable("api_rate_limits", {
+  key: text("key").notNull(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.key, table.windowStart] }),
+  index("api_rate_limits_window_start_idx").on(table.windowStart),
+]);

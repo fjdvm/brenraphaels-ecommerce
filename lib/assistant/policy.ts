@@ -2,6 +2,8 @@
 
 /** Messages one Customer may send per day (Manila time). */
 export const dailyMessageCap = 30;
+/** Model calls one Customer may cause per minute (answers and handoff summaries together). */
+export const assistantMinuteLimit = 5;
 /** Model calls the whole assistant may make per day; a budget separate from the Staff features in CREOMS. */
 export const dailyModelBudget = 1_000;
 export const maxMessageLength = 500;

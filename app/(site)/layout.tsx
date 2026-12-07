@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { StorefrontToaster } from "@/components/shared/storefront-toast";
+import { RateLimitBanner } from "@/components/shared/rate-limit-banner";
 
 import { FreeShippingAmount } from "@/components/shared/free-shipping-amount";
 import { LiveStorefront } from "@/components/features/storefront/live-storefront";
@@ -147,6 +148,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
           </Suspense>
         }
       />
+      <RateLimitBanner />
       <main className="flex-1">
         <CustomerSidebarShell
           sidebar={

@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 // Allowed: timers that never touch the network (clocks, countdowns) and the WebSocket heartbeat, listed with the reason.
 const root = path.resolve(import.meta.dirname, "..");
 const roots = ["app","components","hooks","lib"];
-const allowed: Record<string, string> = { "components/features/orders/order-return.tsx": "30s clock that re-renders the return window; no request" };
+const allowed: Record<string, string> = { "components/features/orders/order-return.tsx": "30s clock that re-renders the return window; no request",
+  "components/shared/rate-limit-banner.tsx": "1s countdown to when a rate limit lifts; no request",
+};
 const forbidden = /setInterval|refetchInterval|refetchOnWindowFocus|revalidateOnFocus/;
 
 function sources(dir: string): string[] {

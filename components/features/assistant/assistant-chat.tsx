@@ -2,7 +2,7 @@
 
 import { Send, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
   cardOrderId, chipsFor, failureReply, handoffPrepareFailed, ticketHref,
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { HandoffCard, type HandoffPhase } from "./handoff-card";
 import { trackedFetch } from "@/lib/loading-bar/store";
+import { announceRateLimit, noticeFromResponse, type RateLimitNotice } from "@/lib/rate-limit/notice";
 
 const chipStyle = "border border-line px-3 py-1.5 text-xs tracking-[0.35px] text-primary hover:bg-lavender-soft rounded-full";
 
@@ -44,6 +45,19 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
   ]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  // While a per-minute or burst limit counts down, sending waits; the banner says how long.
+  const [pauseSeconds, setPauseSeconds] = useState<number>();
+  const paused = pauseSeconds !== undefined;
+  useEffect(() => {
+    if (pauseSeconds === undefined) return;
+    const wake = window.setTimeout(() => setPauseSeconds(undefined), pauseSeconds * 1000);
+    return () => window.clearTimeout(wake);
+  }, [pauseSeconds]);
+  function noticeLimit(notice: RateLimitNotice | null | undefined) {
+    if (!notice) return;
+    announceRateLimit(notice);
+    if (notice.retryAfter) setPauseSeconds(notice.retryAfter);
+  }
   const [handoff, setHandoff] = useState<HandoffPhase>();
   const [handoffError, setHandoffError] = useState<string>();
   const chatId = useRef<number | undefined>(undefined);
@@ -63,7 +77,7 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
 
   async function send(text: string, pickedOrderId?: number) {
     const message = text.trim();
-    if (!message || busy) return;
+    if (!message || busy || paused) return;
     const id = nextId.current++;
     setMessages((current) => [...current, { id, from: "customer", text: message, status: "sending" }]);
     setDraft("");
@@ -75,7 +89,9 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ message, chatId: chatId.current, pageOrderId: pageOrderRef.current, pickedOrderId }),
       });
+      if (response.status === 429) noticeLimit(await noticeFromResponse(response));
       reply = response.ok ? ((await response.json()) as PanelReply) : failureReply();
+      noticeLimit(reply.rateLimit);
     } catch {
       reply = failureReply();
     }
@@ -105,8 +121,10 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ chatId: chatId.current }),
       });
+      if (response.status === 429) noticeLimit(await noticeFromResponse(response));
       if (!response.ok) throw new Error("refused");
       const draft = (await response.json()) as HandoffReply & { ticketId: number | null };
+      noticeLimit(draft.rateLimit);
       setHandoff(draft.status === "sent" && draft.ticketId ? { kind: "sent", ticketId: draft.ticketId } : { kind: "review", draft });
     } catch {
       setHandoff(undefined);
@@ -208,7 +226,7 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
             ) : chip.kind === "link" ? (
               <Link className={chipStyle} href={chip.href} key={chip.label}>{chip.label}</Link>
             ) : (
-              <button className={chipStyle} disabled={busy} key={chip.kind === "pick" ? "pick" : chip.label} onClick={() => runChip(chip)} type="button">
+              <button className={chipStyle} disabled={busy || paused} key={chip.kind === "pick" ? "pick" : chip.label} onClick={() => runChip(chip)} type="button">
                 {chip.kind === "pick" ? "Check another order" : chip.label}
               </button>
             ),
@@ -223,7 +241,7 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
             placeholder="Ask about an order…"
             value={draft}
           />
-          <button aria-label="Send" className="flex size-9 items-center justify-center rounded-full bg-primary text-white disabled:opacity-50" disabled={busy || !draft.trim()} type="submit">
+          <button aria-label="Send" className="flex size-9 items-center justify-center rounded-full bg-primary text-white disabled:opacity-50" disabled={busy || paused || !draft.trim()} type="submit">
             <Send aria-hidden className="size-4" />
           </button>
         </form>

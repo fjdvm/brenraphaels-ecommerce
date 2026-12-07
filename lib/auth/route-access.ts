@@ -38,6 +38,11 @@ export function hasSessionCookie(cookies: { name: string }[]) {
   return cookies.some((cookie) => neonSessionCookie.test(cookie.name));
 }
 
+/** The session cookie's value, unverified: only used to count requests per session. */
+export function sessionCookieValue(cookies: { name: string; value: string }[]): string | undefined {
+  return cookies.find((cookie) => neonSessionCookie.test(cookie.name))?.value || undefined;
+}
+
 export type RouteAccess =
   | { action: "next" }
   | { action: "redirect"; to: string };

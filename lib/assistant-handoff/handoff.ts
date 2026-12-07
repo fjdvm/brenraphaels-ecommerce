@@ -1,3 +1,5 @@
+import type { HitResult } from "../rate-limit/limiter";
+import type { RateLimitNotice } from "../rate-limit/notice";
 import { and, asc, eq, ne } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
@@ -29,6 +31,8 @@ export type HandoffDraft = {
   ticketId: number | null;
   /** A plain note for the Customer when the summary was dropped. */
   note?: string;
+  /** Set when a limit kept the summary from being written, so the chat shows the rate-limit banner. */
+  rateLimit?: RateLimitNotice;
 };
 
 type HandoffRow = typeof assistantHandoffs.$inferSelect;
@@ -138,6 +142,8 @@ type PrepareDependencies = {
   chats: ChatStore;
   handoffs: HandoffStore;
   complete: Completer;
+  /** Counts the summary's model call against the Customer's per-minute limit. */
+  aiMinute?: () => Promise<HitResult>;
   now?: Date;
 };
 
@@ -170,8 +176,19 @@ export async function prepareHandoff(input: { customerId: string; chatId: number
   let summary: string | null = null;
   let sentToModel: string | null = null;
   let note: string | undefined;
+  let rateLimit: RateLimitNotice | undefined;
+  const minute = async () => {
+    const hit = await deps.aiMinute?.();
+    return hit && !hit.allowed ? hit : undefined;
+  };
+  let limited: HitResult | undefined;
   if ((await deps.chats.modelCallsSince(startOfShopDay(now))) >= dailyModelBudget) {
     note = unwritten;
+    rateLimit = { scope: "ai_unavailable" };
+  } else if ((limited = await minute())) {
+    // Over the per-minute limit: no summary, but the Customer can still write their own note and reach the team.
+    note = unwritten;
+    rateLimit = { scope: "ai_minute", retryAfter: limited.retryAfterSec };
   } else {
     const messages: ModelMessage[] = [
       { role: "system", content: handoffPrompt },
@@ -192,7 +209,8 @@ export async function prepareHandoff(input: { customerId: string; chatId: number
   const row = await deps.handoffs.save({
     chatId: input.chatId, orderId: order?.id ?? null, reason, status: summary ? "drafted" : "dropped", summary, sentToModel, throughMessageId,
   });
-  return toDraft(row, note);
+  const draft = toDraft(row, note);
+  return rateLimit ? { ...draft, rateLimit } : draft;
 }
 
 function toDraft(row: HandoffRow, note?: string): HandoffDraft {
