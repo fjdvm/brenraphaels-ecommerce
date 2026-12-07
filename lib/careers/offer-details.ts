@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { manilaToday } from "./application-offer";
+import { relationshipField } from "./relationships";
 import { governmentIdField } from "../validators/government-id";
 import { optionalNameField, optionalPhoneField, optionalTextField, personNameCharacterPattern, personNameCharacterPatternMessage } from "../validators/fields";
 
@@ -55,7 +56,7 @@ const schema = z.object({
   emergencyFirstName: emergencyName(),
   emergencyMiddleName: emergencyName(),
   emergencyLastName: emergencyName(),
-  emergencyRelationship: optionalTextField(words),
+  emergencyRelationship: relationshipField,
   emergencyMobile: mobileField,
 }).superRefine((details, context) => {
   // The section is optional, but a contact given at all needs a First and a Last name (Middle never).
