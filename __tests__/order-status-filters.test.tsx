@@ -32,7 +32,7 @@ describe("My orders filter", () => {
   });
 
   test("Ongoing holds every Order still moving, a failed delivery included", () => {
-    const failed = { ...entries([[2, "dispatched"]])[0], failedDelivery: "We will call you." };
+    const failed = { ...entries([[2, "dispatched"]])[0], failedDelivery: { message: "We will call you.", reason: "Wrong address" } };
     render(<OrdersBrowser orders={[failed, ...entries([[1, "delivered"]])]} />);
     expect(chips("Filter orders")[0]).toBe("Ongoing1");
     expect(shown()).toEqual(["Order #2"]);
@@ -64,7 +64,7 @@ describe("My orders filter", () => {
   });
 
   test("a dispatched Order with an open failed delivery is under Failed, with the shop's message", () => {
-    const failed = { ...entries([[1, "dispatched"]])[0], failedDelivery: "We will call you to rebook." };
+    const failed = { ...entries([[1, "dispatched"]])[0], failedDelivery: { message: "We will call you to rebook.", reason: "Wrong address" } };
     render(<OrdersBrowser orders={[failed]} />);
     expect(chips("Filter orders")).toContain("Failed1");
     fireEvent.click(screen.getByRole("button", { name: /^Failed/ }));

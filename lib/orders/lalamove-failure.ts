@@ -1,12 +1,9 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import { orderCancellations } from "../db/schema";
+import { isUnreachable, LALAMOVE_FAILED_REASON } from "./lalamove-failure-reason";
 
-/**
- * Lalamove's "unable to deliver" (owner's decision, 2026-12-06). The reason is the Customer's fault, so cancelling after it
- * keeps the delivery fee (`CUSTOMER_FAULT_REASONS`); CREOMS keeps the same words.
- */
-export const LALAMOVE_FAILED_REASON = "Recipient unreachable";
+export { isUnreachable, LALAMOVE_FAILED_REASON };
 
 /**
  * What the Customer is told when the rider could not reach them (owner's decision, 2026-12-07): nothing is refunded or
@@ -14,12 +11,6 @@ export const LALAMOVE_FAILED_REASON = "Recipient unreachable";
  */
 export const LALAMOVE_FAILED_MESSAGE =
   "The rider couldn't reach you at the delivery address, so your order is coming back to us. Your payment is safe and nothing has been refunded yet. Open your order to request a refund or raise a ticket.";
-
-/**
- * "Recipient unreachable" opens no cancellation (owner's decision, 2026-12-07): the payment stays, the Order stays dispatched
- * under Failed, and the Customer requests the refund themselves. Every other reason opens it at once.
- */
-export const isUnreachable = (reason: string) => reason === LALAMOVE_FAILED_REASON;
 
 /** The cancellation's reason, as the Customer and the Manager read it. */
 export const failedDeliveryCancellationReason = (reason: string) => `The delivery failed: ${reason}.`;

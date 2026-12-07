@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+const { requestRefund, refresh } = vi.hoisted(() => ({ requestRefund: vi.fn(), refresh: vi.fn() }));
+vi.mock("@/app/(site)/(protected)/profile/orders/actions", () => ({
+  cancelOrder: vi.fn(), withdrawCancelRequest: vi.fn(), submitOrderFeedback: vi.fn(), markOrderReceived: vi.fn(), payOrderOnline: vi.fn(),
+  requestRefundForFailedDelivery: requestRefund,
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+import { OrdersBrowser } from "@/components/features/orders/orders-browser";
+import type { CancellationStatus } from "@/lib/orders/cancellation-status";
+import type { Order } from "@/lib/orders/orders";
+
+afterEach(cleanup);
+beforeEach(() => { requestRefund.mockReset(); refresh.mockReset(); });
+
+const order = (status: Order["status"], extra: Partial<Order> = {}): Order => ({
+  id: 5084, fulfillmentMethod: "delivery", paymentMethod: "gcash", status, subtotalInCentavos: 20_000, deliveryFeeInCentavos: 14_400, totalInCentavos: 34_400,
+  createdAt: new Date("2026-10-10T06:00:00Z"), lines: [], deliveryAddress: null, paymentProof: null, paidById: null, paidByName: "Xendit", paidAt: new Date(), deliveryPhotoRemovedAt: null, deliveryPhotoFileId: null, courier: null,
+  ...extra,
+} as unknown as Order);
+const unreachable = { message: "We could not reach you.", reason: "Recipient unreachable" };
+const renderFailed = (cancellation: CancellationStatus | null = null, failedDelivery = unreachable) =>
+  render(<OrdersBrowser orders={[{ order: order("dispatched"), feedback: null, returnInProgress: false, failedDelivery, cancellation }]} />);
+
+describe("a failed unreachable delivery on My orders", () => {
+  test("offers Request refund and a Raise a ticket link to the Order", () => {
+    renderFailed();
+    expect(screen.getByRole("button", { name: "Request refund" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Raise a ticket" }).getAttribute("href")).toBe("/support/new?order=5084");
+  });
+
+  test("confirming shows the refund without the delivery fee, calls the action and shows Requesting… while it waits", async () => {
+    let finish: (value: { ok: true }) => void = () => {};
+    requestRefund.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderFailed();
+    fireEvent.click(screen.getByRole("button", { name: "Request refund" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("We'll refund ₱200 (your delivery fee of ₱144 is kept because the rider couldn't reach you). A manager reviews it first.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Yes, request refund" }));
+    await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Requesting…" })).toBeTruthy());
+    expect(requestRefund).toHaveBeenCalledWith(5084);
+    finish({ ok: true });
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  test("a refusal is shown in words", async () => {
+    requestRefund.mockResolvedValue({ ok: false, message: "A manager already decided." });
+    renderFailed();
+    fireEvent.click(screen.getByRole("button", { name: "Request refund" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Yes, request refund" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("A manager already decided.");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("waiting for a manager says so and offers no Request refund", () => {
+    renderFailed({ status: "waiting-manager", reason: null, declineReason: null });
+    expect(screen.getByText("Refund requested · a manager is reviewing it")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Request refund" })).toBeNull();
+  });
+
+  test("declined shows the reason and only Raise a ticket", () => {
+    renderFailed({ status: "declined", reason: null, declineReason: "Rider reached the address." });
+    expect(screen.getAllByText(/Rider reached the address\./).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Request refund" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Raise a ticket" })).toBeTruthy();
+  });
+
+  test("a failed Order that is not unreachable shows neither button", () => {
+    renderFailed(null, { message: "Wrong address.", reason: "Wrong address" });
+    expect(screen.queryByRole("button", { name: "Request refund" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Raise a ticket" })).toBeNull();
+  });
+});
+
+describe("the Delivered chip", () => {
+  test("lists a delivered Order whose window is open", () => {
+    const delivered = order("delivered", { deliveredAt: new Date() });
+    render(<OrdersBrowser orders={[{ order: delivered, feedback: null, returnInProgress: false }]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Delivered/ }));
+    expect(screen.getByRole("heading", { name: "Order #5084" })).toBeTruthy();
+  });
+});
