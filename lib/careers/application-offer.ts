@@ -15,6 +15,8 @@ export type ApplicationOffer = {
   sentAt: Date | null;
   replyBy: string | null;
   repliedAt: Date | null;
+  /** HRMS forfeited this Offer because the documents were not submitted. Read from the shared database, never decided here. */
+  forfeited?: boolean;
 };
 
 export type RequiredDocumentStatus = "Submitted" | "In review" | "To upload";
@@ -68,7 +70,8 @@ export type OfferView = "reply" | "accepted" | "declined" | "hired";
  * so it still shows the Offer, with an "Offer declined" outcome rather than "Not selected".
  */
 export function offerPresentation(applicationStatus: string, offer: ApplicationOffer | undefined | null): { view: OfferView | null; showDocuments: boolean; outcomeStatus: string } {
-  const outcomeStatus = offer?.status === "Declined" && applicationStatus === "Rejected" ? "Declined" : applicationStatus;
+  const outcomeStatus = offer?.forfeited && applicationStatus === "Rejected" ? "Forfeited" : offer?.status === "Declined" && applicationStatus === "Rejected" ? "Declined" : applicationStatus;
+  if (offer?.forfeited && applicationStatus !== "Withdrawn") return { view: null, showDocuments: false, outcomeStatus };
   if (!offer || applicationStatus === "Withdrawn") return { view: null, showDocuments: false, outcomeStatus };
   if (applicationStatus === "Hired") return { view: "hired", showDocuments: true, outcomeStatus };
   if (offer.status === "Declined") return { view: "declined", showDocuments: false, outcomeStatus };

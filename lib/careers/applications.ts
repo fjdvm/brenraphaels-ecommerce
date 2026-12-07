@@ -5,6 +5,8 @@ import type { ApplicationOffer, OfferStatus, RequiredDocument } from "./applicat
 import type { ApplicantDocumentStore } from "./documents";
 import type { JobPostingStore } from "./job-postings";
 import type { ApplicantProfile, ApplicantProfileStore } from "./profile";
+import { hasForfeitedOffer, isOfferForfeited, forfeitedOfferMessage } from "./offer-forfeit";
+import { readCurrentStartDate } from "./offer-start-date";
 import { applications, jobPostings } from "./schema";
 
 export type ApplicationStatus = "Received" | "Withdrawn" | "Hired" | "Declined" | "Expired" | "Rejected" | string;
@@ -67,6 +69,8 @@ export type ApplicationStore = {
   /** The submitted snapshot of one of the Applicant's own Applications; undefined if it doesn't exist or belongs to someone else. */
   findSubmissionForApplicant(applicantId: string, referenceNumber: string): Promise<ApplicationSubmissionDetail | undefined>;
   /** The Offer HRMS sent for the Applicant's own Application, or undefined (no such Application, no Offer yet, or a Draft). */
+  /** Whether HRMS forfeited the Applicant's Offer for this Job Posting; other Job Postings are unaffected. */
+  hasForfeitedOffer(applicantId: string, jobPostingId: string): Promise<boolean>;
   findOfferForApplicant(applicantId: string, referenceNumber: string): Promise<ApplicationOffer | undefined>;
   /** Application status keyed by Job Posting id, for marking roles already applied to. */
   statusesByPostingForApplicant(applicantId: string): Promise<Record<string, ApplicationStatus>>;
@@ -197,6 +201,12 @@ async function findOffer<TQueryResult extends PgQueryResultHKT, TSchema extends 
   };
 }
 
+/** What HRMS has done to the Offer since it was sent: forfeited, or its start date changed. Both are read, never written, here. */
+async function withHrmsFacts<TQueryResult extends PgQueryResultHKT, TSchema extends Record<string, unknown>>(db: PgDatabase<TQueryResult, TSchema>, applicationId: number, offer: ApplicationOffer): Promise<ApplicationOffer> {
+  const [forfeited, startDate] = await Promise.all([isOfferForfeited(db, applicationId), readCurrentStartDate(db, offer.id)]);
+  return { ...offer, startDate: startDate ?? offer.startDate, ...(forfeited ? { forfeited: true } : {}) };
+}
+
 function selectSummaries<TQueryResult extends PgQueryResultHKT, TSchema extends Record<string, unknown>>(db: PgDatabase<TQueryResult, TSchema>) {
   return db
     .select({
@@ -242,9 +252,11 @@ export function createApplicationStore<TQueryResult extends PgQueryResultHKT, TS
         .limit(1);
       if (!row) return undefined;
       const { summary, skills, location } = asApplication(row).profileSnapshot;
-      const [interview, offer] = await Promise.all([findInterview(db, row.id), findOffer(db, row.id)]);
+      const [interview, found] = await Promise.all([findInterview(db, row.id), findOffer(db, row.id)]);
+      const offer = found && (await withHrmsFacts(db, row.id, found));
       return { updatedAt: row.updatedAt, ...(interview ? { interview } : {}), ...(offer ? { offer } : {}), documents: asApplication(row).documentsSnapshot, profile: { summary, skills, location } };
     },
+    hasForfeitedOffer: (applicantId, jobPostingId) => hasForfeitedOffer(db, applicantId, jobPostingId),
     async findOfferForApplicant(applicantId, referenceNumber) {
       const [row] = await db
         .select({ id: applications.id })
@@ -307,7 +319,7 @@ export async function submitApplication(input: { jobPostingId: string; documentI
   ]);
   if (!profile) throw new Error("Complete your Applicant profile before applying.");
   if (!posting) throw new Error("This Job Posting is no longer open.");
-  if (existing) throw new Error("You have already applied to this Job Posting.");
+  if (existing) throw new Error(await dependencies.applications.hasForfeitedOffer(dependencies.identity.userId, input.jobPostingId) ? forfeitedOfferMessage : "You have already applied to this Job Posting.");
   if (!input.consent) throw new Error("Consent to the data-privacy notice before submitting.");
   if (input.documentIds.length !== posting.requiredDocuments.length || new Set(input.documentIds).size !== input.documentIds.length) throw new Error("Select a Document for every required document.");
   const selectedDocuments = input.documentIds.map((id, index) => {

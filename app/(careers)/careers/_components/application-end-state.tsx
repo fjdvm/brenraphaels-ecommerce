@@ -1,10 +1,12 @@
 import { applicationStatusDisplay } from "@/lib/careers/application-status-display";
 import type { ApplicationStatus } from "@/lib/careers/applications";
+import { forfeitedOfferMessage } from "@/lib/careers/offer-forfeit";
 
 const copy: Record<string, string> = {
   Rejected: "Thank you for your interest. We won't be moving forward with this application, but we'd love to see you apply for other roles.",
   Withdrawn: "You withdrew this application. You can apply for other open roles any time.",
   Declined: "You declined the offer for this role.",
+  Forfeited: forfeitedOfferMessage,
   Expired: "The offer for this role expired before it was accepted.",
 };
 

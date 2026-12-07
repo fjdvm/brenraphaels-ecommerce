@@ -16,6 +16,7 @@ const badgeLabels: Record<string, string> = {
   Rejected: "Not selected",
   Declined: "Offer declined",
   Expired: "Offer expired",
+  Forfeited: "Offer ended",
   Withdrawn: "Withdrawn",
 };
 
