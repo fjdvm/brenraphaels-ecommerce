@@ -27,7 +27,7 @@ export const ecommerceActions = [
   "support_ticket.opened", "support_ticket.message_sent", "support_ticket.completed", "support_ticket.reopened",
   "support_ticket.auto_completed", "support_ticket.returned_from_hold", "contact.message_sent", "assistant.handoff_sent",
   // Housekeeping and notifications.
-  "assistant_chat.purged", "delivery_photo.purged", "customer_notification.sent", "customer_notification.failed",
+  "assistant_chat.purged", "delivery_photo.purged", "careers_account.purged", "careers_account.deleted_on_request", "customer_notification.sent", "customer_notification.failed",
 ] as const;
 
 export const ECOMMERCE_ACTIONS: ReadonlySet<string> = new Set(ecommerceActions);
