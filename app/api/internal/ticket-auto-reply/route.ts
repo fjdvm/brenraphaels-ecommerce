@@ -8,6 +8,7 @@ import { getDatabase } from "@/lib/db";
 import { postToGateway } from "@/lib/gateway";
 import { creomsTicketReplyCredential, verifyCreomsCredential } from "@/lib/orders/creoms-credential";
 import { createTicketReplyStore } from "@/lib/support/ticket-auto-reply-store";
+import { textField } from "@/lib/validators/fields";
 
 export const runtime = "nodejs";
 
@@ -17,7 +18,7 @@ const body = z.object({
   ticketId: id,
   customerMessageId: id,
   trigger: z.enum(autoReplyTriggers),
-  teamBackAt: z.string().trim().min(1).max(80).optional(),
+  teamBackAt: textField("Team back time", { min: 1, max: 80, pattern: /^[^<>]+$/u, patternMessage: "Team back time cannot contain angle brackets", rejectInvisible: true }).optional(),
 }).strict();
 
 /**

@@ -3,15 +3,16 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import { customerRefundDestinations, orderReturns, orders } from "../db/schema";
-import { staffAttribution } from "../validators/staff";
-import { refundDestinationInput } from "./refund-destination";
+import { staffAttribution, staffReasonField } from "../validators/staff";
+import { refundDestinationFields, refundDestinationInput } from "./refund-destination";
 
 export class RefundDestinationError extends Error {}
 
 /** CREOMS sends the same fields the Customer enters; `confirmed` here is the Customer telling the Manager the new details are right. */
 export const changeRefundDestinationInput = z.object({
-  method: z.string(), accountName: z.string(), accountNumber: z.string(), bankName: z.string().nullable().optional(),
-  reason: z.string().trim().min(1, "Enter a reason for changing the destination.").max(500),
+  ...refundDestinationFields,
+  bankName: refundDestinationFields.bankName.nullable(),
+  reason: staffReasonField("Reason for the change"),
   customerConfirmed: z.literal(true, { error: "The Customer must confirm the new destination." }),
   ...staffAttribution.shape,
 }).strict();

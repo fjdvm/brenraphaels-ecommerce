@@ -156,11 +156,12 @@ export function recordIdField(label: string) {
 /** Free text that retains line breaks, for messages and longer descriptions. */
 export function multilineTextField(
   label: string,
-  rules: { min?: number; max: number; optional?: boolean; pattern: RegExp; patternMessage: string },
+  rules: { min?: number; max: number; optional?: boolean; pattern: RegExp; patternMessage: string; requiredMessage?: string },
 ) {
   const minimum = rules.min ?? 1;
+  const requiredMessage = rules.requiredMessage ?? `${label} is required`;
   return z
-    .string({ error: rules.optional ? undefined : `${label} is required` })
+    .string({ error: rules.optional ? undefined : requiredMessage })
     .max(maximumRawLength, `Must be ${rules.max} characters or fewer`)
     .nullish()
     .refine(
@@ -171,7 +172,7 @@ export function multilineTextField(
     .pipe(
       z
         .string()
-        .refine((value) => rules.optional || value.length >= minimum, `${label} is required`)
+        .refine((value) => rules.optional || value.length >= minimum, requiredMessage)
         .max(rules.max, `Must be ${rules.max} characters or fewer`)
     );
 }
