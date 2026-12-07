@@ -4,7 +4,7 @@ import { OfferDetailsRefusal, createHrmsOfferDetailsGateway, emptyOfferDetails, 
 
 const env = { HRMS_URL: "https://hrms.example.test/", CAREERS_CALLER_KEY: "caller-key" };
 const answer = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
-const full = { birthday: "1995-06-15", sex: "Female", civilStatus: "Single", sss: "34-1234567-8", philhealth: "123456789012", pagibigMid: "987654321012", tin: "123-456-789", emergencyFirstName: "Maria", emergencyMiddleName: "Dela Cruz", emergencyLastName: "Santos", emergencyRelationship: "Mother", emergencyMobile: "0917 123 4567" };
+const full = { birthday: "1995-06-15", sex: "Female", civilStatus: "Single", sss: "34-1234567-8", philhealth: "123456789012", pagibigMid: "987654321012", tin: "123-456-789", emergencyFirstName: "Maria", emergencyMiddleName: "Dela Cruz", emergencyLastName: "Santos", emergencyRelationship: "Parent", emergencyMobile: "0917 123 4567" };
 
 describe("validating Your details", () => {
   test("everything is optional", () => {
@@ -28,7 +28,7 @@ describe("validating Your details", () => {
     expect(validateOfferDetails({ ...names })).toMatchObject({ ok: true, details: { emergencyMiddleName: "" } });
     expect(validateOfferDetails({ ...names, emergencyMiddleName: "Dela Cruz" })).toMatchObject({ ok: true, details: { emergencyMiddleName: "Dela Cruz" } });
     for (const [given, missing] of [[{ emergencyLastName: "Santos" }, "emergencyFirstName"], [{ emergencyFirstName: "Maria" }, "emergencyLastName"],
-      [{ emergencyMobile: "09171234567" }, "emergencyFirstName"], [{ emergencyRelationship: "Mother", emergencyMiddleName: "Dela Cruz" }, "emergencyLastName"]] as const) {
+      [{ emergencyMobile: "09171234567" }, "emergencyFirstName"], [{ emergencyRelationship: "Parent", emergencyMiddleName: "Dela Cruz" }, "emergencyLastName"]] as const) {
       const result = validateOfferDetails(given);
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.errors[missing]).toBeTruthy();
@@ -65,7 +65,7 @@ describe("HRMS offer-details gateway", () => {
     expect(JSON.parse(init.body as string)).toEqual({
       applicantId: "applicant-1", birthday: "1995-06-15", sex: "Female", civilStatus: "Single",
       governmentIds: { sss: "3412345678", philhealth: "123456789012", pagibigMid: "987654321012", tin: "123456789" },
-      emergencyContact: { firstName: "Maria", middleName: "Dela Cruz", lastName: "Santos", relationship: "Mother", mobile: "09171234567" },
+      emergencyContact: { firstName: "Maria", middleName: "Dela Cruz", lastName: "Santos", relationship: "Parent", mobile: "09171234567" },
     });
   });
 
@@ -78,7 +78,7 @@ describe("HRMS offer-details gateway", () => {
   });
 
   test("an older answer HRMS holds as one name loads as the First name", async () => {
-    const fetch = answer(200, { details: { emergencyContact: { name: "Maria Santos", relationship: "Mother", mobile: null } } });
+    const fetch = answer(200, { details: { emergencyContact: { name: "Maria Santos", relationship: "Parent", mobile: null } } });
     expect(await createHrmsOfferDetailsGateway({ env, fetch }).read({ offerId: 42, applicantId: "a" })).toMatchObject({ emergencyFirstName: "Maria Santos", emergencyMiddleName: "", emergencyLastName: "" });
   });
 

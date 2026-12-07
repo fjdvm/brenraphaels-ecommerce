@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { fieldClass } from "@/components/ui/field-styles";
 import { civilStatusOptions, sexOptions, type OfferDetails } from "@/lib/careers/offer-details";
+import { RELATIONSHIPS } from "@/lib/careers/relationships";
 import { manilaToday } from "@/lib/careers/application-offer";
 
 import { Field, fieldProps } from "./field";
@@ -92,7 +93,13 @@ export function OfferDetailsForm({ referenceNumber, initial }: { referenceNumber
             {text("emergencyLastName", "Last name")}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {text("emergencyRelationship", "Relationship", { maxLength: 50 })}
+            <Field id="details-emergencyRelationship" label="Relationship" error={errors.emergencyRelationship}>
+              {/* A relationship saved as free text before this was a list matches no option, so it shows unselected and is chosen again. */}
+              <Select {...fieldProps("details-emergencyRelationship", errors.emergencyRelationship)} name="emergencyRelationship" defaultValue={initial.emergencyRelationship} className={fieldClass}>
+                <option value="">Choose a relationship</option>
+                {RELATIONSHIPS.map((option) => <option key={option} value={option}>{option}</option>)}
+              </Select>
+            </Field>
             {text("emergencyMobile", "Mobile number", { inputMode: "tel", maxLength: 20 })}
           </div>
         </fieldset>

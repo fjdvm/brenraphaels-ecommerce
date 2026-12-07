@@ -52,6 +52,22 @@ describe("Your details form", () => {
     expect(screen.getByLabelText("TIN").getAttribute("aria-invalid")).toBe("true");
   });
 
+  test("Relationship is a dropdown of the ten HRMS options, in order, with a placeholder", () => {
+    render(<OfferDetailsForm referenceNumber="REF-1" initial={emptyOfferDetails} />);
+    const select = screen.getByLabelText("Relationship") as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    expect([...select.options].map((option) => option.textContent)).toEqual(["Choose a relationship", "Spouse", "Partner", "Parent", "Child", "Sibling", "Grandparent", "Relative", "Guardian", "Friend", "Other"]);
+    expect(select.value).toBe("");
+  });
+
+  test("a saved relationship is preselected; an older free-text one shows unselected", () => {
+    render(<OfferDetailsForm referenceNumber="REF-1" initial={{ ...emptyOfferDetails, emergencyRelationship: "Sibling" }} />);
+    expect((screen.getByLabelText("Relationship") as HTMLSelectElement).value).toBe("Sibling");
+    cleanup();
+    render(<OfferDetailsForm referenceNumber="REF-1" initial={{ ...emptyOfferDetails, emergencyRelationship: "Mother" }} />);
+    expect((screen.getByLabelText("Relationship") as HTMLSelectElement).value).toBe("");
+  });
+
   test("submits what was typed, with the reference number, through the save action", async () => {
     saveOfferDetailsAction.mockResolvedValue({ ok: true });
     render(<OfferDetailsForm referenceNumber="REF-1" initial={emptyOfferDetails} />);
