@@ -36,8 +36,8 @@ describe("Lalamove delivery emails", () => {
   test("a failed delivery names no rider, gives the reason and the next step", () => {
     const failed = renderDeliveryEmail("delivery-failed", booking, url);
     expect(failed.subject).toBe("We couldn't deliver Order #8");
-    expect(failed.text).toContain("refund your payment once a manager approves");
-    expect(failed.text).toContain("order again");
+    expect(failed.text).toContain("nothing has been refunded yet");
+    expect(failed.text).toContain("Request a refund or raise a ticket");
     expect(failed.text).not.toContain("deliver it again");
     expect(failed.text).not.toContain("TestDriver");
     expect(failed.text).toContain("couldn't reach you");

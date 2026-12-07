@@ -13,7 +13,7 @@ import type { DeliveryEmailKind } from "@/lib/email/delivery-emails";
 import { courierBooking } from "@/lib/validators/courier";
 
 import { STORE_PICKUP_POINT, serviceTypeFor } from "./delivery-quote";
-import { LALAMOVE_FAILED_MESSAGE, LALAMOVE_FAILED_REASON, openFailedDeliveryCancellation } from "./lalamove-failure";
+import { LALAMOVE_FAILED_MESSAGE, LALAMOVE_FAILED_REASON, isUnreachable, openFailedDeliveryCancellation } from "./lalamove-failure";
 import { LALAMOVE, orderTarget, queueAudit } from "../audit/record";
 import { roadRoute, routePoints, type RoadRoute, type RoutePoint } from "../couriers/route";
 
@@ -173,11 +173,13 @@ async function recordLalamoveFailure(transaction: Db, orderId: number, bookingId
     staffId: "lalamove", staffName: "Lalamove", source: "lalamove", lalamoveBookingId: bookingId, ...(failedAt ? { createdAt: failedAt } : {}),
   }).onConflictDoNothing().returning({ id: failedDeliveries.id });
   if (!recorded) return false;
-  // Straight to Approvals (owner's decision, 2026-12-07): the cancellation with refund waits for a Manager. An Order has one
-  // cancellation at most, so a replay never opens a second.
-  await openFailedDeliveryCancellation(transaction, {
-    id: randomUUID(), orderId, reason: LALAMOVE_FAILED_REASON, actor: { type: "courier", id: "lalamove", name: "Lalamove" },
-  });
+  // An unreachable Customer keeps the payment: no cancellation until they ask (owner's decision, 2026-12-07). Any other
+  // reason would go straight to Approvals; an Order has one cancellation at most, so a replay never opens a second.
+  if (!isUnreachable(LALAMOVE_FAILED_REASON)) {
+    await openFailedDeliveryCancellation(transaction, {
+      id: randomUUID(), orderId, reason: LALAMOVE_FAILED_REASON, actor: { type: "courier", id: "lalamove", name: "Lalamove" },
+    });
+  }
   const [order] = await transaction.select({ customerId: orders.customerId }).from(orders).where(eq(orders.id, orderId));
   await transaction.insert(customerNotifications).values({
     idempotencyKey: `order.delivery-failed:${bookingId}`, orderId, customerId: order.customerId, type: "order.delivery-failed",
