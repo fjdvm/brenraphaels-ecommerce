@@ -1,4 +1,5 @@
 import type { HitResult } from "../rate-limit/limiter";
+import { cleanChatText, cleanModelOutput } from "../validators/sanitize";
 import type { RateLimitNotice } from "../rate-limit/notice";
 import { startOfShopDay, type ChatStore, type StoredTurn } from "./chat-store";
 import { factCheck } from "./fact-check";
@@ -18,7 +19,7 @@ export type AssistantReply = {
   /** Absent only when the message was rejected before anything was stored. */
   chatId?: number;
   outcome: "answered" | "handoff" | "fallback" | "pick_order" | "rejected";
-  reason?: HandoffReason | "daily_cap" | "ai_minute" | "model_unavailable" | "model_budget" | "too_long" | "empty" | "unknown_detail";
+  reason?: HandoffReason | "daily_cap" | "ai_minute" | "model_unavailable" | "model_budget" | RejectionReason | "unknown_detail";
   /** `outside_scope` (a HandoffReason) also marks a refused off-topic message or an attempt to change the instructions. */
   /** What the Customer reads: the model's words around the facts, or a fixed sentence. */
   text: string;
@@ -80,6 +81,21 @@ const tooLongText = (limit: number): Bilingual => ({
   english: `Please keep your message under ${limit} characters.`,
   taglish: `Paki-ikli po ang message, hanggang ${limit} characters lang.`,
 });
+const invalidCharactersText: Bilingual = {
+  english: "Please send your message again without hidden or special characters.",
+  taglish: "Paki-send po ulit ang message nang walang hidden o special characters.",
+};
+
+/** Why a message was turned away before anything was stored. */
+export type RejectionReason = "empty" | "too_long" | "invalid_characters";
+
+/** The reply to a message turned away before anything was stored or sent, in the Customer's language. */
+export function rejectedReply(reason: RejectionReason, message: string): AssistantReply {
+  const texts = reason === "empty" ? emptyText : reason === "too_long" ? tooLongText(maxMessageLength) : invalidCharactersText;
+  // An empty message has no language to follow, so it stays English.
+  const text = reason === "empty" ? texts.english : say(texts, languageOf(message));
+  return { outcome: "rejected", reason, text, ticketButton: false };
+}
 
 const handoffTexts: Partial<Record<HandoffReason, Bilingual>> = {
   damaged_or_spoiled: {
@@ -108,11 +124,10 @@ function orderLabel(order: AssistantOrder): string {
  */
 export async function answerOrderQuestion(input: AssistantInput, deps: AssistantDependencies): Promise<AssistantReply> {
   const now = deps.now ?? new Date();
-  const message = input.message.trim();
-  if (message.length === 0) return { outcome: "rejected", reason: "empty", text: emptyText.english, ticketButton: false };
-  if (message.length > maxMessageLength) {
-    return { outcome: "rejected", reason: "too_long", text: say(tooLongText(maxMessageLength), languageOf(message)), ticketButton: false };
-  }
+  // The route has already checked and cleaned the message; cleaning again keeps every other caller (Ticket auto-replies) as safe.
+  const message = cleanChatText(input.message);
+  if (message.length === 0) return rejectedReply("empty", message);
+  if (message.length > maxMessageLength) return rejectedReply("too_long", message);
 
   const chatId = await deps.chats.chatFor(input.customerId, input.chatId);
   const history = await deps.chats.recentTurns(chatId, historyTurns);
@@ -235,7 +250,8 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
 
   let answer: string;
   try {
-    answer = await deps.complete(modelMessages);
+    // Cleaned before the fact check, so the check reads exactly what the Customer will.
+    answer = cleanModelOutput(await deps.complete(modelMessages));
   } catch {
     // Nothing was sent when no model could be reached, so nothing is recorded as sent.
     return fallback("model_unavailable");
@@ -245,5 +261,5 @@ export async function answerOrderQuestion(input: AssistantInput, deps: Assistant
   if (problem) {
     return finish({ outcome: "fallback", reason: "fact_check_failed", text: words(fallbackText), card, ticketButton: true }, { orderId: order?.id, sentToModel });
   }
-  return finish({ outcome: "answered", text: answer.trim(), card, ticketButton: false }, { orderId: order?.id, sentToModel });
+  return finish({ outcome: "answered", text: answer, card, ticketButton: false }, { orderId: order?.id, sentToModel });
 }

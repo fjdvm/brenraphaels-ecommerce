@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
-  cardOrderId, chipsFor, failureReply, handoffPrepareFailed, ticketHref,
-  type Chip, type HandoffReply, type PanelCard, type PanelMessage, type PanelReply,
+  cardOrderId, chipsFor, errorText, failureReply, handoffPrepareFailed, handoffReplySchema, replyFromBody, ticketHref,
+  type Chip, type PanelCard, type PanelMessage, type PanelReply,
 } from "@/lib/assistant/panel";
+import { maxMessageLength } from "@/lib/assistant/policy";
 import { cn } from "@/lib/utils";
 
 import { HandoffCard, type HandoffPhase } from "./handoff-card";
@@ -89,8 +90,14 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ message, chatId: chatId.current, pageOrderId: pageOrderRef.current, pickedOrderId }),
       });
-      if (response.status === 429) noticeLimit(await noticeFromResponse(response));
-      reply = response.ok ? ((await response.json()) as PanelReply) : failureReply();
+      if (response.status === 429) {
+        // The banner says which limit was hit; the chat keeps its usual fallback with the Ticket button.
+        noticeLimit(await noticeFromResponse(response));
+        reply = failureReply();
+      } else {
+        // Checked, not trusted: a refused message comes back as a reply too, and anything malformed shows the fallback.
+        reply = replyFromBody(response.status, await response.json().catch(() => undefined));
+      }
       noticeLimit(reply.rateLimit);
     } catch {
       reply = failureReply();
@@ -122,8 +129,14 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
         body: JSON.stringify({ chatId: chatId.current }),
       });
       if (response.status === 429) noticeLimit(await noticeFromResponse(response));
-      if (!response.ok) throw new Error("refused");
-      const draft = (await response.json()) as HandoffReply & { ticketId: number | null };
+      const body: unknown = await response.json().catch(() => undefined);
+      const parsed = response.ok ? handoffReplySchema.safeParse(body) : undefined;
+      if (!parsed?.success) {
+        setHandoff(undefined);
+        setHandoffError(errorText(response.status, body, handoffPrepareFailed));
+        return;
+      }
+      const draft = parsed.data;
       noticeLimit(draft.rateLimit);
       setHandoff(draft.status === "sent" && draft.ticketId ? { kind: "sent", ticketId: draft.ticketId } : { kind: "review", draft });
     } catch {
@@ -236,7 +249,7 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
           <input
             aria-label="Ask about an order"
             className="min-w-0 flex-1 bg-transparent text-sm tracking-[0.35px] text-ink outline-none placeholder:text-muted"
-            maxLength={500}
+            maxLength={maxMessageLength}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Ask about an order…"
             value={draft}

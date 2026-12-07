@@ -4,7 +4,8 @@ import { Loader2, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { handoffSendFailed, type HandoffReply } from "@/lib/assistant/panel";
+import { errorText, handoffSendFailed, handoffSentSchema, type HandoffReply } from "@/lib/assistant/panel";
+import { maxSummaryLength } from "@/lib/assistant/policy";
 import { trackedFetch } from "@/lib/loading-bar/store";
 
 export type HandoffPhase =
@@ -13,7 +14,6 @@ export type HandoffPhase =
   | { kind: "sent"; ticketId: number };
 
 const buttonStyle = "px-[22px] py-2.5 text-sm font-medium tracking-[0.45px] disabled:opacity-60 rounded-full";
-const maxLength = 1_000;
 
 /**
  * The Handoff step. The Customer sees the summary first and nothing reaches the team until they press "Send to our team";
@@ -64,12 +64,14 @@ export function HandoffCard({ chatId, phase, onCancel, onSent }: {
         // An unedited summary is sent as is; only the Customer's own words travel as text.
         body: JSON.stringify({ chatId, summary: editing || dropped ? trimmed : undefined }),
       });
-      const body = (await response.json().catch(() => ({}))) as { ticketId?: number; error?: string };
-      if (response.ok && body.ticketId) {
-        onSent(body.ticketId);
+      const body: unknown = await response.json().catch(() => undefined);
+      const sent = handoffSentSchema.safeParse(body);
+      if (response.ok && sent.success) {
+        onSent(sent.data.ticketId);
         return;
       }
-      setError(body.error ?? handoffSendFailed);
+      // The route says what to fix (a note too long, a hidden character); otherwise our own words.
+      setError(errorText(response.status, body, handoffSendFailed));
     } catch {
       setError(handoffSendFailed);
     }
@@ -91,7 +93,7 @@ export function HandoffCard({ chatId, phase, onCancel, onSent }: {
           Your note for our team
           <textarea
             className="min-h-24 border border-line bg-white p-2.5 text-sm leading-[1.5] text-ink outline-none"
-            maxLength={maxLength}
+            maxLength={maxSummaryLength}
             onChange={(event) => setText(event.target.value)}
             value={text}
           />

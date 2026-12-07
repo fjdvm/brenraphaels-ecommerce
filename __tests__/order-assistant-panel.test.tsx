@@ -109,6 +109,27 @@ describe("the panel", () => {
     expect(screen.queryByText("sending...")).toBeNull();
   });
 
+  test("a refused message shows why in the chat, and a garbled reply shows the fallback", async () => {
+    const replies = [
+      { status: 422, body: { outcome: "rejected", reason: "invalid_characters", text: "Please send your message again without hidden or special characters.", ticketButton: false } },
+      { status: 401, body: { error: "Sign in to use the assistant." } },
+      { status: 200, body: { outcome: "answered", text: 42 } },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      const next = replies.shift()!;
+      return { ok: next.status < 300, status: next.status, json: async () => next.body } as Response;
+    }));
+    const input = await openPanel();
+    for (const text of ["first", "second", "third"]) {
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(screen.queryByText("sending...")).toBeNull());
+    }
+    expect(screen.getByText("Please send your message again without hidden or special characters.")).toBeTruthy();
+    expect(screen.getByText("Sign in to use the assistant.")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Talk to a teammate" }).length).toBeGreaterThanOrEqual(2);
+  });
+
   test("chips: Talk to a person links to a Ticket, without a request", async () => {
     const fetchMock = stubFetch();
     await openPanel(9);

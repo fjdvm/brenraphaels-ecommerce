@@ -438,6 +438,42 @@ describe("limits and outages", () => {
   });
 });
 
+describe("checking what the model sends back", () => {
+  test("a reply in an unexpected shape counts as a failed attempt, and the next model answers", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json({ choices: "not a list" }))
+      .mockResolvedValueOnce(Response.json({ candidates: [{ content: { parts: [{ text: "From Gemini" }] } }] }));
+    const complete = createCompleter({ ASSISTANT_GROQ_API_KEY: "g", ASSISTANT_GEMINI_API_KEY: "m" }, fetcher as unknown as typeof fetch);
+    await expect(complete([{ role: "user", content: "hi" }])).resolves.toBe("From Gemini");
+  });
+
+  test("when every reply is malformed the models count as unavailable", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ candidates: [] }));
+    const complete = createCompleter({ ASSISTANT_GEMINI_API_KEY: "m" }, fetcher as unknown as typeof fetch);
+    await expect(complete([{ role: "user", content: "hi" }])).rejects.toBeInstanceOf(ModelUnavailableError);
+  });
+
+  test("an answer loses hidden characters before the fact check and the Customer see it", async () => {
+    const id = await order("jane");
+    const hidden = await answerOrderQuestion({ customerId: "jane", message: "Where is my order?", pageOrderId: id }, deps(fakeModel("Your order is\u202e confirmed\u200b.")));
+    expect(hidden).toMatchObject({ outcome: "answered", text: "Your order is confirmed." });
+  });
+
+  test("an over-long answer is refused, not cut, and the Customer gets the card and the Ticket button", async () => {
+    const id = await order("jane");
+    const long = await answerOrderQuestion({ customerId: "jane", message: "Where is my order?", pageOrderId: id }, deps(fakeModel("Your order is confirmed. ".repeat(100))));
+    expect(long).toMatchObject({ outcome: "fallback", reason: "fact_check_failed", ticketButton: true });
+    expect(long.card?.title).toBe(`Order #${id}`);
+  });
+
+  test("a message from another caller is cleaned the same way before it is stored", async () => {
+    const id = await order("jane");
+    const reply = await answerOrderQuestion({ customerId: "jane", message: "  Where   is\u200b my order? ", pageOrderId: id }, deps(fakeModel()));
+    const [stored] = await db.select().from(assistantMessages).where(eq(assistantMessages.chatId, reply.chatId!)).limit(1);
+    expect(stored.body).toBe("Where is my order?");
+  });
+});
+
 describe("stored chats and retention", () => {
   test("every chat keeps the Customer, the Order looked up and what was sent", async () => {
     const id = await order("jane");

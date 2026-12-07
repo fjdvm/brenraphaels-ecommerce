@@ -1,15 +1,13 @@
+import { z } from "zod";
+
+import { cleanModelText } from "../validators/sanitize";
+
 export type ModelMessage = { role: "system" | "user" | "assistant"; content: string };
 
 /** Writes the conversation around the facts. Throws when no model can answer; the caller then falls back to the Order card. */
 export type Completer = (messages: ModelMessage[]) => Promise<string>;
 
-/**
- * Models write "10:19 AM" with a narrow no-break space and sometimes a zero-width one; the Ticket message check rejects
- * invisible characters, so a summary that read fine could not be sent. Turn the spaces into plain spaces and drop the zero-width ones.
- */
-export function cleanModelText(text: string): string {
-  return text.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ").replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "");
-}
+export { cleanModelText } from "../validators/sanitize";
 
 export class ModelUnavailableError extends Error {}
 
@@ -18,6 +16,16 @@ const defaultGroqModel = "openai/gpt-oss-120b";
 const defaultGeminiModel = "gemini-2.5-flash";
 
 type Env = Record<string, string | undefined>;
+
+/** Only the parts of each provider's reply we read; anything else counts as a failed attempt and the next one runs. */
+const groqResponse = z.object({
+  choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }).nullish() })).min(1),
+});
+const geminiResponse = z.object({
+  candidates: z.array(z.object({
+    content: z.object({ parts: z.array(z.object({ text: z.string().nullish() })).nullish() }).nullish(),
+  })).min(1),
+});
 
 async function groq(key: string, model: string, messages: ModelMessage[], fetcher: typeof fetch): Promise<string> {
   const response = await fetcher("https://api.groq.com/openai/v1/chat/completions", {
@@ -28,8 +36,9 @@ async function groq(key: string, model: string, messages: ModelMessage[], fetche
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error(`Groq ${response.status}`);
-  const body = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-  const text = body.choices?.[0]?.message?.content?.trim();
+  const body = groqResponse.safeParse(await response.json());
+  if (!body.success) throw new Error("Groq returned an unexpected response");
+  const text = body.data.choices[0].message?.content?.trim();
   if (!text) throw new Error("Groq returned nothing");
   return text;
 }
@@ -50,8 +59,9 @@ async function gemini(key: string, model: string, messages: ModelMessage[], fetc
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error(`Gemini ${response.status}`);
-  const body = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const text = body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim();
+  const body = geminiResponse.safeParse(await response.json());
+  if (!body.success) throw new Error("Gemini returned an unexpected response");
+  const text = body.data.candidates[0].content?.parts?.map((part) => part.text ?? "").join("").trim();
   if (!text) throw new Error("Gemini returned nothing");
   return text;
 }
