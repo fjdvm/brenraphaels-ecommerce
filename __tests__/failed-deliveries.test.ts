@@ -5,12 +5,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createTestDatabase } from "./helpers/test-database";
 import { FakeShopStock } from "./helpers/fake-shop-stock";
 import { LALAMOVE_FAILED_MESSAGE } from "../lib/orders/lalamove-failure";
-import { customers, orders, failedDeliveries, orderCancellations, orderLalamoveBookings, stockReservations, stockOutbox } from "../lib/db/schema";
+import { customerNotifications, customers, orders, failedDeliveries, orderCancellations, orderLalamoveBookings, stockReservations, stockOutbox } from "../lib/db/schema";
 import { createFailedDeliveries } from "../lib/orders/failed-deliveries";
 import { createOrderStore } from "../lib/orders/orders";
 import { createStockReservations } from "../lib/orders/stock-reservations";
 const clients: Awaited<ReturnType<typeof createTestDatabase>>[] = [];
 afterEach(async () => { for (const db of clients.splice(0)) await db.close(); });
+afterEach(() => vi.unstubAllEnvs());
 const staff = { staffId: "ana", staffName: "Ana Reyes" };
 async function fixture() {
   const client = await createTestDatabase(); clients.push(client);
@@ -90,6 +91,17 @@ test("Recipient unreachable opens no cancellation: the payment stays, one email 
   const emails = (await db.select().from(stockOutbox)).filter(event => event.kind === "email");
   expect(emails).toHaveLength(1);
   expect(emails[0].payload).toMatchObject({ body: expect.stringContaining("nothing has been refunded"), button: { label: "View Order", link: expect.stringContaining(`order=${order.id}`) } });
+  // The same bell as Lalamove's own report, once per attempt.
+  expect(await db.select().from(customerNotifications)).toEqual([expect.objectContaining({
+    idempotencyKey: `order.delivery-failed:${failed.attemptId}`, orderId: order.id, customerId: "c1", type: "order.delivery-failed",
+    title: `We couldn't deliver Order #${order.id}`, body: LALAMOVE_FAILED_MESSAGE, link: `/profile/orders?order=${order.id}`,
+  })]);
+});
+
+test("a failure that opens a cancellation sends no delivery-failed bell", async () => {
+  const { db, order, service, input } = await fixture();
+  await service.change(order.id, input);
+  expect(await db.select().from(customerNotifications)).toHaveLength(0);
 });
 test("an unavailable restock fences a write-off and resumes with the same IMS references", async () => {
   const { db, order, service, input, stock } = await fixture();

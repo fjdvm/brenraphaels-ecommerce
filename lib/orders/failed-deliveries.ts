@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { customers, orderCancellations, failedDeliveries, orders, stockOutbox, stockReservations } from "../db/schema";
+import { customerNotifications, customers, orderCancellations, failedDeliveries, orders, stockOutbox, stockReservations } from "../db/schema";
 import { staffAttribution } from "../validators/staff";
 import { textField } from "../validators/fields";
 import { courierBooking, rebookCourierBooking } from "../validators/courier";
@@ -67,6 +67,13 @@ export function createFailedDeliveries<T extends PgQueryResultHKT, S extends Rec
             });
           }
           await email("delivery.failed", `${input.reason}\n\n${input.customerMessage}`, unreachable ? { label: "View Order", link: viewOrderUrl(orderId) } : undefined);
+          // The same bell as Lalamove's own report, so the Customer finds Request refund and Raise a ticket on My orders.
+          if (unreachable) {
+            await tx.insert(customerNotifications).values({
+              idempotencyKey: `order.delivery-failed:${input.attemptId}`, orderId, customerId: order.customerId, type: "order.delivery-failed",
+              title: `We couldn't deliver Order #${orderId}`, body: input.customerMessage, link: `/profile/orders?order=${orderId}`,
+            }).onConflictDoNothing();
+          }
         }
       } else {
         if (!existing || latest?.id !== existing.id) throw new FailedDeliveryError("Failed attempt was not found or is no longer current.");
