@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { postToGateway } from "../gateway";
 
-type StaffSignalKind = "Customer" | "Order" | "Payment" | "Ticket" | "Feedback" | "Return";
+type StaffSignalKind = "Customer" | "Order" | "Payment" | "Ticket" | "Feedback" | "Return" | "Delivery";
 
 /** Call only after the event is saved. CREOMS owns alert contents and Module visibility. */
 export function scheduleStaffSignal(kind: StaffSignalKind): void {

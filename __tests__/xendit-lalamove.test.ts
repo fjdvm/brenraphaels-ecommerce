@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { createLalamoveClient, lalamoveConfig, lalamoveSignature, pesosToCentavos, toE164, type LalamoveClient } from "../lib/couriers/lalamove";
 import { customerNotifications, customers, failedDeliveries, orderCancellations, orderCancelRequests, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orders, orderXenditInvoices, stockOutbox } from "../lib/db/schema";
 import { deliveryPin, quoteDelivery } from "../lib/orders/delivery-quote";
-import { applyLalamoveEvent, bookLalamove, lalamoveDetails } from "../lib/orders/lalamove-booking";
+import { applyLalamoveEvent, bookLalamove, estimateArrival, lalamoveDetails } from "../lib/orders/lalamove-booking";
 import { recordCodCollection } from "../lib/orders/cod-collection";
 import { applyXenditInvoice, startOnlinePayment } from "../lib/orders/online-payment";
 import { createXenditClient, isTestMode, orderIdFromExternalId, verifyCallbackToken, xenditConfig, type XenditClient, type XenditInvoice } from "../lib/payments/xendit";
@@ -278,7 +278,7 @@ describe("Booking Lalamove", () => {
   test("EXPIRED with no rider moves a dispatched Lalamove Order back to preparing", async () => {
     const { db, order } = await dispatchedWithLalamove();
     await db.update(orders).set({ riderName: "Juan", riderPlate: "ABC 1234", riderPhone: "09181234567" }).where(eq(orders.id, order.id));
-    expect(await applyLalamoveEvent(db, endedLalamove("EXPIRED"), "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: false, delivered: false, released: true, notices: [{ kind: "delivery-delayed", occurrence: "LL1" }] });
+    expect(await applyLalamoveEvent(db, endedLalamove("EXPIRED"), "LL1")).toEqual({ kind: "updated", orderId: order.id, riderChanged: false, delivered: false, released: true, notices: [] });
     const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
     expect(row).toMatchObject({ status: "preparing", courier: null, courierTrackingUrl: null, riderName: null, riderPlate: null, riderPhone: null });
     const [booking] = await db.select().from(orderLalamoveBookings);
@@ -288,9 +288,9 @@ describe("Booking Lalamove", () => {
     expect(await db.select().from(customerNotifications)).toHaveLength(0);
   });
 
-  test.each(["REJECTED", "CANCELED"])("%s before pickup also moves the Order back to preparing", async (status) => {
+  test.each(["REJECTED", "CANCELED"])("%s before pickup also moves the Order back to preparing, and emails the Customer nothing (epic-crms#920)", async (status) => {
     const { db, order } = await dispatchedWithLalamove();
-    expect(await applyLalamoveEvent(db, endedLalamove(status), "LL1")).toMatchObject({ released: true });
+    expect(await applyLalamoveEvent(db, endedLalamove(status), "LL1")).toMatchObject({ released: true, notices: [] });
     const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
     expect(row.status).toBe("preparing");
   });
@@ -371,6 +371,34 @@ describe("Booking Lalamove", () => {
     (lalamove.getOrder as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => ({ orderId: "LL1", status: "PICKED_UP", shareLink: "https://share.sandbox.lalamove.com/x", priceInCentavos: 10500, driverId: "d1" }));
     expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ notices: [{ kind: "picked-up", occurrence: "LL1" }] });
     expect(await applyLalamoveEvent(db, lalamove, "LL1")).toMatchObject({ notices: [] });
+  });
+
+  test("the first pickup saves the pickup time and the estimated arrival from the road route, once (epic-crms#920)", async () => {
+    const { db } = await dispatchedWithLalamove();
+    const lalamove = fakeLalamove();
+    (lalamove.getOrder as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
+      orderId: "LL1", status: "PICKED_UP", shareLink: "https://share.sandbox.lalamove.com/x", priceInCentavos: 10500, driverId: "d1",
+      distanceMeters: 5200, stops: [{ lat: 14.6, lng: 121.1, address: "Store", pod: null }, { lat: 14.57, lng: 121.08, address: "1 Rizal St", pod: null }],
+    }));
+    const route = vi.fn(async () => ({ line: [], distanceMeters: 5200, durationSeconds: 1200, approximate: false }));
+    await applyLalamoveEvent(db, lalamove, "LL1", { route });
+    const [first] = await db.select().from(orderLalamoveBookings);
+    expect(first.estimatedArrivalAt!.getTime() - first.pickedUpAt!.getTime()).toBe(1_200_000);
+    await applyLalamoveEvent(db, lalamove, "LL1", { route });
+    const [again] = await db.select().from(orderLalamoveBookings);
+    expect(again.pickedUpAt).toEqual(first.pickedUpAt);
+    expect(route).toHaveBeenCalledTimes(1);
+  });
+
+  test("without a road route the estimated arrival uses Lalamove's distance", async () => {
+    expect((await estimateArrival({ distanceMeters: 10_000 }, new Date(0), async () => null))?.getTime()).toBe(1_800_000);
+    expect(await estimateArrival({}, new Date(0), async () => null)).toBeNull();
+  });
+
+  test("a booking saves the vehicle it was quoted for", async () => {
+    const { db, order } = await packed();
+    await bookLalamove(db, fakeLalamove(), order.id, staff);
+    expect((await db.select().from(orderLalamoveBookings))[0].serviceType).toBe("MOTORCYCLE");
   });
 
   test("unable to deliver: CANCELED after PICKED_UP is a failed delivery too", async () => {

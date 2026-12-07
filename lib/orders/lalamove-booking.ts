@@ -78,7 +78,7 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
       }
     }
 
-    const { quote, customer } = await quoteForOrder(transaction, client, orderId);
+    const { quote, customer, serviceType } = await quoteForOrder(transaction, client, orderId);
     let booking = await client.placeOrder({
       quote,
       sender: { name: "Bren Raphael's", phone: STORE_PHONE },
@@ -89,7 +89,7 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
 
     await transaction.insert(orderLalamoveBookings).values({
       id: booking.orderId, orderId, status: booking.status, shareLink: booking.shareLink, priceInCentavos: booking.priceInCentavos,
-      driverId: booking.driverId, bookedById: staff.staffId, bookedByName: staff.staffName,
+      driverId: booking.driverId, bookedById: staff.staffId, bookedByName: staff.staffName, serviceType,
     });
     if (order.status === "dispatched" && open && booking.shareLink) {
       // The rebook replaces the failed run: the new link, no rider until Lalamove assigns one.
@@ -124,8 +124,9 @@ export async function quoteForOrder(transaction: Pick<Db, "select">, client: Lal
   const lines = await transaction.select({ quantity: orderLines.quantity }).from(orderLines).where(eq(orderLines.orderId, orderId));
   const quantity = lines.reduce((sum, line) => sum + line.quantity, 0);
   const addressText = [address.street, address.barangay, address.city, address.province].join(", ");
-  const quote = await client.quote(STORE_PICKUP_POINT, { lat: address.latitude, lng: address.longitude, address: addressText }, serviceTypeFor(quantity));
-  return { quote, customer };
+  const serviceType = serviceTypeFor(quantity);
+  const quote = await client.quote(STORE_PICKUP_POINT, { lat: address.latitude, lng: address.longitude, address: addressText }, serviceType);
+  return { quote, customer, serviceType };
 }
 
 export type LalamoveEventOutcome =
@@ -193,6 +194,25 @@ async function recordLalamoveFailure(transaction: Db, orderId: number, bookingId
   return true;
 }
 
+/** A rider's average speed when the road route has no driving time: about 20 km/h in Metro Manila traffic. */
+const FALLBACK_METERS_PER_SECOND = 20_000 / 3600;
+
+/**
+ * The estimated arrival at pickup (epic-crms#920): the pickup time plus the driving time of the road route from the shop
+ * to the Customer's pin, or of Lalamove's distance at {@link FALLBACK_METERS_PER_SECOND}. Lalamove's API reports no arrival
+ * time of its own. Null when neither is known, so the "past the estimated arrival" check skips the delivery.
+ */
+export async function estimateArrival(
+  booking: { stops?: { lat: number | null; lng: number | null }[]; distanceMeters?: number | null },
+  pickedUpAt: Date,
+  route: (points: RoutePoint[]) => Promise<RoadRoute | null> = roadRoute,
+): Promise<Date | null> {
+  const points = (booking.stops ?? []).filter((stop): stop is RoutePoint => stop.lat !== null && stop.lng !== null);
+  const seconds = (points.length >= 2 ? (await route([points[0], points.at(-1)!]).catch(() => null))?.durationSeconds : null)
+    ?? (booking.distanceMeters ? booking.distanceMeters / FALLBACK_METERS_PER_SECOND : null);
+  return seconds ? new Date(pickedUpAt.getTime() + Math.round(seconds) * 1000) : null;
+}
+
 /**
  * Applies a Lalamove webhook by reading the booking back from Lalamove, never trusting the body. The rider's name, plate and
  * phone fill the Order's courier details (Staff-only) while it is dispatched with Lalamove.
@@ -202,7 +222,10 @@ async function recordLalamoveFailure(transaction: Db, orderId: number, bookingId
  * A Cash on Delivery Order's cash stays for Staff to record. An Order with an open failed delivery, a cancellation, or a
  * newer booking is left for Staff.
  */
-export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamoveOrderId: string): Promise<LalamoveEventOutcome> {
+export async function applyLalamoveEvent(
+  db: Db, client: LalamoveClient, lalamoveOrderId: string,
+  options: { route: (points: RoutePoint[]) => Promise<RoadRoute | null> } = { route: roadRoute },
+): Promise<LalamoveEventOutcome> {
   const [saved] = await db.select().from(orderLalamoveBookings).where(eq(orderLalamoveBookings.id, lalamoveOrderId));
   if (!saved) return { kind: "ignored", reason: "not one of our bookings" };
 
@@ -211,6 +234,9 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
   const completed = booking.status === "COMPLETED";
   const dropOff = booking.stops?.at(-1)?.pod ?? null;
   const completedAt = completed ? (saved.completedAt ?? dropOff?.deliveredAt ?? new Date()) : saved.completedAt;
+  // The first PICKED_UP starts the clock for "past the estimated arrival"; worked out once, outside the lock.
+  const pickedUpAt = saved.pickedUpAt ?? (booking.status === "PICKED_UP" ? new Date() : null);
+  const estimatedArrivalAt = saved.pickedUpAt || !pickedUpAt ? saved.estimatedArrivalAt : await estimateArrival(booking, pickedUpAt, options.route);
 
   return db.transaction(async (transaction) => {
     // Re-read under a lock: two webhooks for the same booking apply one after the other, each against the other's result.
@@ -222,6 +248,7 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
       driverId: booking.driverId,
       ...(driver ? { driverName: driver.name, driverPlate: driver.plate, driverPhone: driver.phone } : {}),
       ...(dropOff?.image ? { podImageUrl: dropOff.image } : {}),
+      ...(!current.pickedUpAt && pickedUpAt ? { pickedUpAt, estimatedArrivalAt } : {}),
       completedAt,
       updatedAt: new Date(),
     }).where(eq(orderLalamoveBookings.id, lalamoveOrderId));
@@ -272,7 +299,7 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
       return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: false, failed, notices } as const;
     }
 
-    // A rider accepting, and the rider picking the goods up, each email the Customer with the rider's details.
+    // A rider accepting, and the rider picking the goods up, each email the Customer with the rider's details (no phone).
     const notices: DeliveryNotice[] = [];
     if (status === "PICKED_UP" && current.status !== "PICKED_UP") notices.push({ kind: "picked-up", occurrence: lalamoveOrderId });
     else if (driver && booking.driverId && booking.driverId !== current.driverId && !FINAL.has(status)) {
@@ -296,9 +323,9 @@ export async function applyLalamoveEvent(db: Db, client: LalamoveClient, lalamov
           idempotency_key: `lalamove:${lalamoveOrderId}:no-rider`,
         });
       }
-      // No rider found at all (EXPIRED) delays the delivery; a rider who dropped it (REJECTED, CANCELED) means finding another.
-      const finding: DeliveryNotice[] = released ? [{ kind: status === "EXPIRED" ? "delivery-delayed" : "finding-rider", occurrence: lalamoveOrderId }] : [];
-      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: Boolean(released), notices: finding } as const;
+      // No Customer email here (epic-crms#920): a rider cancelling, a rejected booking or no rider found emails the Customer
+      // only once it becomes late (the late check's Delayed email) or a failed delivery. The team is alerted.
+      return { kind: "updated", orderId: order.id, riderChanged: changed, delivered: false, released: Boolean(released), notices: [] } as const;
     }
 
     if (!completed || await blocksCourierDelivery(transaction, order.id, lalamoveOrderId)) {

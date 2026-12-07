@@ -22,10 +22,10 @@ const event = () => new Request("https://shop.test/api/webhooks/lalamove", {
 describe("Lalamove webhook", () => {
   beforeEach(() => { apply.mockReset(); signal.mockReset(); ordersChanged.mockReset(); });
 
-  test("a booking that ended with no rider signals CREOMS so Fulfilment holders are alerted", async () => {
-    apply.mockResolvedValue({ kind: "updated", orderId: 7, riderChanged: false, delivered: false, released: true });
+  test.each([{ released: true }, { failed: true }])("a booking that ended with no rider, or a failed delivery, signals CREOMS's Delivery alerts (epic-crms#920)", async (outcome) => {
+    apply.mockResolvedValue({ kind: "updated", orderId: 7, riderChanged: false, delivered: false, released: false, ...outcome });
     expect((await POST(event())).status).toBe(200);
-    expect(signal).toHaveBeenCalledWith("Order");
+    expect(signal).toHaveBeenCalledWith("Delivery");
     expect(ordersChanged).toHaveBeenCalled();
   });
 
