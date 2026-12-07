@@ -10,8 +10,12 @@ type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
 /** How many bookings one check reads from Lalamove at most, so a page load stays short. The stalest go first. */
 const MAX_CHECKS = 10;
-/** Statuses a booking never leaves: nothing more to catch. */
-const FINAL = ["COMPLETED", "CANCELED", "REJECTED", "EXPIRED"];
+/**
+ * Bookings that ended without a delivery: nothing more to catch. A COMPLETED booking is still checked while its Order is
+ * dispatched, because its completion was held back (a cancel request, a cancellation or a failed delivery) and applies once
+ * that is decided, for example when a Manager declines the Customer's cancel request.
+ */
+const ENDED = ["CANCELED", "REJECTED", "EXPIRED"];
 
 export type ReconcileScope = { customerId?: string; orderIds?: number[] };
 export type ReconciledBooking = Extract<LalamoveEventOutcome, { kind: "updated" }>;
@@ -19,7 +23,7 @@ export type ReconciledBooking = Extract<LalamoveEventOutcome, { kind: "updated" 
 /**
  * The missed-webhook check for Lalamove, like `reconcilePendingPayments` for Xendit: when Lalamove's webhook never reached
  * the shop, a booking Lalamove already completed leaves the Order in To receive. This reads the latest booking of each
- * dispatched Lalamove Order that is not yet over and applies what Lalamove reports, exactly as the webhook would (each
+ * dispatched Lalamove Order that did not end without a rider and applies what Lalamove reports, exactly as the webhook would (each
  * change once). It runs only when a person opens a page (My orders, Delivery, CREOMS's Orders or Delivery), never on a timer.
  * Returns only the bookings that changed. A Lalamove error leaves the Order as it was; the webhook or the next open can
  * still apply it.
@@ -29,7 +33,7 @@ export async function reconcileLalamoveBookings(db: Db, client: LalamoveClient, 
   const where: SQL[] = [
     eq(orders.status, "dispatched"),
     eq(orders.courier, "Lalamove"),
-    notInArray(orderLalamoveBookings.status, FINAL),
+    notInArray(orderLalamoveBookings.status, ENDED),
     sql`${orderLalamoveBookings.createdAt} = (select max(x.created_at) from order_lalamove_bookings x where x.order_id = ${orders.id})`,
   ];
   if (scope.customerId) where.push(eq(orders.customerId, scope.customerId));

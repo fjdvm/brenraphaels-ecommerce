@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { LalamoveClient } from "../lib/couriers/lalamove";
-import { customerNotifications, customers, orderLalamoveBookings, orders } from "../lib/db/schema";
+import { customerNotifications, customers, orderCancelRequests, orderLalamoveBookings, orders } from "../lib/db/schema";
 import { reconcileLalamoveBookings, reconcileShopWide, resetShopWideReconcile } from "../lib/orders/lalamove-reconcile";
 import { createTestDatabase } from "./helpers/test-database";
 
@@ -58,7 +58,7 @@ describe("reconcileLalamoveBookings", () => {
     expect(await statusOf(db, order.id)).toBe("delivered");
     expect(await db.select().from(customerNotifications)).toHaveLength(1);
 
-    // The booking is over now: a second check does not even ask Lalamove.
+    // The Order is delivered now: a second check does not even ask Lalamove.
     client.getOrder.mockClear();
     expect(await reconcileLalamoveBookings(db as never, client)).toEqual([]);
     expect(client.getOrder).not.toHaveBeenCalled();
@@ -86,12 +86,29 @@ describe("reconcileLalamoveBookings", () => {
     expect(await statusOf(db, theirs.id)).toBe("dispatched");
   });
 
-  test("a booking already saved as over is never read again", async () => {
+  test("a booking that ended without a rider is never read again", async () => {
     const db = await fixture();
-    await dispatched(db, "c1", "LL1", "COMPLETED");
-    const client = lalamove({ LL1: "COMPLETED" });
+    await dispatched(db, "c1", "LL1", "EXPIRED");
+    const client = lalamove({ LL1: "EXPIRED" });
     expect(await reconcileLalamoveBookings(db as never, client)).toEqual([]);
     expect(client.getOrder).not.toHaveBeenCalled();
+  });
+
+  test("a completion held back by a waiting cancel request applies once a Manager declines the request", async () => {
+    const db = await fixture();
+    const order = await dispatched(db, "c1", "LL1");
+    await db.insert(orderCancelRequests).values({ id: "r1", orderId: order.id, reason: "Changed my mind", status: "waiting", requestedById: "c1", requestedByName: "Maria c1" });
+    const client = lalamove({ LL1: "COMPLETED" });
+
+    // Held back: the booking is saved as COMPLETED, the Order stays dispatched.
+    expect(await reconcileLalamoveBookings(db as never, client)).toEqual([expect.objectContaining({ delivered: false })]);
+    expect(await statusOf(db, order.id)).toBe("dispatched");
+    // Nothing changed on the next open: nothing returned, so nothing refreshes.
+    expect(await reconcileLalamoveBookings(db as never, client)).toEqual([]);
+
+    await db.update(orderCancelRequests).set({ status: "declined" }).where(eq(orderCancelRequests.id, "r1"));
+    expect(await reconcileLalamoveBookings(db as never, client)).toEqual([expect.objectContaining({ delivered: true })]);
+    expect(await statusOf(db, order.id)).toBe("delivered");
   });
 
   test("Lalamove down: the Order stays as it was and the others are still checked", async () => {
