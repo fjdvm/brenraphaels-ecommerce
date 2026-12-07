@@ -54,7 +54,8 @@ export function FailedDeliveryChoices({
         {waiting ? <p className="mr-auto text-sm font-medium text-primary" role="status">Refund requested · a manager is reviewing it</p> : null}
         {declined ? <p className="mr-auto text-sm text-red-700">Your refund request was declined{cancellation?.declineReason ? `: ${cancellation.declineReason}` : "."}</p> : null}
         {!waiting && !declined ? (
-          <Button onClick={() => setConfirming(true)} size="pill-sm" type="button" variant="pill-outline">Request refund</Button>
+          // Stays busy until the refreshed page shows the request's status, so it never reappears clickable in between.
+          <Button disabled={pending} onClick={() => setConfirming(true)} size="pill-sm" type="button" variant="pill-outline">{pending ? "Requesting…" : "Request refund"}</Button>
         ) : null}
         <Button asChild size="pill-sm" variant="pill-outline"><Link href={`/support/new?order=${orderId}`}>Raise a ticket</Link></Button>
         {message ? <p className="basis-full text-right text-sm text-red-700" role="alert">{message}</p> : null}
