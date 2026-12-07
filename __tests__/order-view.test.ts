@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { formatPlacedAt, isToRate, orderBadges, orderPhaseOf, orderTrackerSteps, type OrderView } from "../lib/orders/order-view";
+import { ONGOING_PHASES, ORDER_TABS, formatPlacedAt, isToRate, orderBadges, orderPhaseOf, orderTrackerSteps, type OrderView } from "../lib/orders/order-view";
 
 const base: OrderView = {
   fulfillmentMethod: "pickup",
@@ -43,6 +43,11 @@ describe("orderTrackerSteps", () => {
     expect(orderTrackerSteps(order({ status: "delivered" }))?.every((step) => step.state === "done")).toBe(true);
   });
 
+  test("a delivered Order inside its Return window shows every step done, like Completed", () => {
+    const steps = orderTrackerSteps(order({ status: "delivered", deliveredAt: new Date() }));
+    expect(steps?.every((step) => step.state === "done")).toBe(true);
+  });
+
   test("has no tracker for a cancelled Order", () => {
     expect(orderTrackerSteps(order({ status: "cancelled" }))).toBeNull();
   });
@@ -69,6 +74,18 @@ describe("orderPhaseOf", () => {
 
   test("a dispatched Order with an open failed delivery is Failed", () => {
     expect(orderPhaseOf(order({ status: "dispatched" }), true)).toBe("failed");
+  });
+});
+
+describe("Delivered phase", () => {
+  test("lists Delivered after To receive and counts it as Ongoing", () => {
+    const ids = ORDER_TABS.map((tab) => tab.id);
+    expect(ids.indexOf("delivered")).toBe(ids.indexOf("to-receive") + 1);
+    expect(ONGOING_PHASES).toContain("delivered");
+  });
+
+  test("badges a delivered Order as Delivered", () => {
+    expect(orderBadges(order({ status: "delivered", deliveredAt: new Date() }))).toEqual([{ text: "Delivered", tone: "lavender" }]);
   });
 });
 

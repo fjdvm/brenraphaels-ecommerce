@@ -1,10 +1,12 @@
 import { isCompletedOrReceived } from "./completion";
 import { isPrepaid } from "./payment-methods";
 import { paymentDeadlineOf } from "./payment-deadline";
+import { returnWindowMs } from "@/lib/returns/return-window";
 import type { Order } from "./orders";
 
 /** The slice of an Order that decides how it is presented on the My orders page. */
-export type OrderView = Pick<Order, "fulfillmentMethod" | "paymentMethod" | "status" | "deliveryFeeInCentavos" | "paymentProof">;
+export type OrderView = Pick<Order, "fulfillmentMethod" | "paymentMethod" | "status" | "deliveryFeeInCentavos" | "paymentProof"> &
+  Partial<Pick<Order, "deliveredAt" | "collectedAt" | "refundWindowExtendedAt">>;
 
 export type TrackerStep = { label: string; state: "done" | "current" | "upcoming" };
 export type OrderBadge = { text: string; tone: "lavender" | "neutral" | "warning" };
@@ -13,7 +15,7 @@ export type OrderBadge = { text: string; tone: "lavender" | "neutral" | "warning
  * Where an Order is in its journey, as the Customer and the shop both name it (owner's decision, 2026-12-06).
  * Worked out from the status, the payment method and an open failed delivery; never stored.
  */
-export type OrderPhase = "to-pay" | "to-ship" | "to-receive" | "completed" | "failed" | "cancelled";
+export type OrderPhase = "to-pay" | "to-ship" | "to-receive" | "delivered" | "completed" | "failed" | "cancelled";
 /** A chip on My orders: Ongoing (every phase still moving), a phase, To rate (completed and not yet rated), Returns, or All. */
 export type OrderTab = "ongoing" | OrderPhase | "to-rate" | "returns" | "all";
 
@@ -21,6 +23,7 @@ export const ORDER_PHASE_LABELS: Record<OrderPhase, string> = {
   "to-pay": "To pay",
   "to-ship": "To ship",
   "to-receive": "To receive",
+  delivered: "Delivered",
   completed: "Completed",
   failed: "Failed",
   cancelled: "Cancelled",
@@ -32,6 +35,7 @@ export const ORDER_TABS: { id: OrderTab; label: string }[] = [
   { id: "to-pay", label: "To pay" },
   { id: "to-ship", label: "To ship" },
   { id: "to-receive", label: "To receive" },
+  { id: "delivered", label: "Delivered" },
   { id: "completed", label: "Completed" },
   { id: "to-rate", label: "To rate" },
   { id: "failed", label: "Failed" },
@@ -41,19 +45,30 @@ export const ORDER_TABS: { id: OrderTab; label: string }[] = [
 ];
 
 /** The phases an Order is still moving through: Ongoing lists them all, a failed delivery included. */
-export const ONGOING_PHASES: readonly OrderPhase[] = ["to-pay", "to-ship", "to-receive", "failed"];
+export const ONGOING_PHASES: readonly OrderPhase[] = ["to-pay", "to-ship", "to-receive", "delivered", "failed"];
 
 /**
  * To pay: not yet cleared to ship. A GCash, Maya or bank Order until it is paid; a Cash on Delivery Order until
  * Staff confirm it. To ship: paid, or Cash on Delivery confirmed, until the courier or the counter has it.
  * To receive: on the way or ready for pickup. Failed: on the way with a failed delivery not yet rebooked.
+ * Delivered: delivered or collected while the Return window (24 h, 48 h once extended) is open. Completed: received,
+ * or the window closed; an Order with no completion time on record reads as Completed.
  */
-export function orderPhaseOf(order: Pick<OrderView, "status" | "paymentMethod">, failedOpen = false): OrderPhase {
+export function orderPhaseOf(
+  order: Pick<OrderView, "status" | "paymentMethod" | "deliveredAt" | "collectedAt" | "refundWindowExtendedAt">,
+  failedOpen = false,
+  now = Date.now(),
+): OrderPhase {
   switch (order.status) {
     case "cancelled":
       return "cancelled";
     case "delivered":
-    case "collected":
+    case "collected": {
+      const completedAt = order.deliveredAt ?? order.collectedAt;
+      if (!completedAt) return "completed";
+      const windowMs = returnWindowMs * (order.refundWindowExtendedAt ? 2 : 1);
+      return completedAt.getTime() + windowMs > now ? "delivered" : "completed";
+    }
     case "received":
       return "completed";
     case "dispatched":
@@ -81,6 +96,7 @@ const stageByPhase: Record<Exclude<OrderPhase, "cancelled">, number> = {
   "to-ship": 1,
   "to-receive": 2,
   failed: 2,
+  delivered: 3,
   completed: 3,
 };
 
@@ -92,7 +108,7 @@ export function orderTrackerSteps(order: OrderView, failedOpen = false): Tracker
   const stage = stageByPhase[phase];
   return labels.map((label, index) => ({
     label,
-    state: phase === "completed" || index < stage ? "done" : index === stage ? "current" : "upcoming",
+    state: phase === "completed" || phase === "delivered" || index < stage ? "done" : index === stage ? "current" : "upcoming",
   }));
 }
 
@@ -113,6 +129,7 @@ const phaseTone: Record<OrderPhase, OrderBadge["tone"]> = {
   "to-pay": "lavender",
   "to-ship": "lavender",
   "to-receive": "lavender",
+  delivered: "lavender",
   completed: "lavender",
   failed: "warning",
   cancelled: "neutral",
