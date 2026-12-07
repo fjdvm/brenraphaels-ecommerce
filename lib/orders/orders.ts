@@ -11,7 +11,7 @@ import { gatewayProductImages, productThumbnail, type ProductImageFiles, type Pr
 import { and, asc, desc, eq, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products, stockOutbox } from "../db/schema";
+import { orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products, stockOutbox } from "../db/schema";
 import { cancelRequestDeclinedEmail, cancelRequestReceivedEmail } from "../email/cancel-request-emails";
 import { courierBooking, deliveryProofLink, type CourierBooking } from "../validators/courier";
 import { fileIdField } from "../validators/file-id";
@@ -565,13 +565,8 @@ export function createOrderStore<
       if (input.status === "delivered") {
         const failed = await transaction.select().from(failedDeliveries).where(eq(failedDeliveries.orderId, orderId));
         if (failed.some(attempt => attempt.disposition || !attempt.rebookedAt)) throw new OrderStatusUpdateError("Handle the failed delivery before marking this Order delivered.");
-        // A rider booked through the app is marked delivered by Lalamove itself, with its proof (owner's decision, 2026-12-06).
-        const [booking] = await transaction.select({ id: orderLalamoveBookings.id, status: orderLalamoveBookings.status }).from(orderLalamoveBookings)
-          .where(eq(orderLalamoveBookings.orderId, orderId)).orderBy(desc(orderLalamoveBookings.createdAt)).limit(1);
-        if (persistedOrder.courier === "Lalamove" && booking && !["CANCELED", "REJECTED", "EXPIRED"].includes(booking.status)
-          && !failed.some(attempt => attempt.lalamoveBookingId === booking.id)) {
-          throw new OrderStatusUpdateError("Lalamove marks this Order delivered itself when the rider completes it.");
-        }
+        // A rider booked through the app is marked delivered by Lalamove itself, with its proof, and Staff may also mark it
+        // by hand with the courier's delivery link (owner's decision, 2026-12-08); whichever comes first wins.
       }
       const [updatedOrder] = await transaction
         .update(orders)

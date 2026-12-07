@@ -121,7 +121,7 @@ test("refuses empty reasons, Customer choices, Pickup and Orders no longer dispa
   await db.update(orders).set({ status: "delivered", fulfillmentMethod: "delivery" }).where(eq(orders.id, order.id));
   await expect(service.change(order.id, input)).rejects.toThrow("dispatched Delivery");
 });
-test("a manual booking is marked delivered with the courier's link, not a photo; a live Lalamove booking marks itself", async () => {
+test("a manual booking is marked delivered with the courier's link, not a photo; so is a live Lalamove booking", async () => {
   const { db, order } = await fixture();
   const store = createOrderStore(db);
   await expect(store.advance(order.id, { status: "delivered" })).rejects.toThrow("delivery link");
@@ -132,5 +132,7 @@ test("a manual booking is marked delivered with the courier's link, not a photo;
   const lalamove = await fixture();
   await lalamove.db.update(orders).set({ courier: "Lalamove" }).where(eq(orders.id, lalamove.order.id));
   await lalamove.db.insert(orderLalamoveBookings).values({ id: "LL1", orderId: lalamove.order.id, status: "ON_GOING", priceInCentavos: 10500, bookedById: "s1", bookedByName: "Ana" });
-  await expect(createOrderStore(lalamove.db).advance(lalamove.order.id, { status: "delivered", deliveryProofUrl: "https://share.lalamove.com/x" })).rejects.toThrow("Lalamove marks this Order delivered itself");
+  // Staff may mark it by hand before Lalamove reports Completed (owner's decision, 2026-12-08).
+  expect(await createOrderStore(lalamove.db).advance(lalamove.order.id, { status: "delivered", deliveryProofUrl: "https://share.lalamove.com/x" }))
+    .toMatchObject({ status: "delivered", deliveryProofUrl: "https://share.lalamove.com/x" });
 });
