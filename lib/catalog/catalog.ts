@@ -34,7 +34,7 @@ export type CatalogStore = {
  * The shop takes its products, Sizes and whether they are still sold from the IMS, and their name, price and image from
  * CREOMS; without the IMS settings (tests, local) it keeps what it has.
  */
-export function imsCatalogSync(db: PgDatabase<any, any>) {
+export function imsCatalogSync<T extends PgQueryResultHKT, S extends Record<string, unknown>>(db: PgDatabase<T, S>) {
   return process.env.IMS_URL && process.env.IMS_SHOP_API_KEY
     ? createImsCatalog(db, withCreomsContent(gatewayImsCatalog(), databaseCreomsContent(db)), { pricesDecided: true })
     : undefined;
