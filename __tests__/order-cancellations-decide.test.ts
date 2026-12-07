@@ -44,3 +44,20 @@ test("a declined Customer request says why, without naming anyone", async () => 
   const [email] = await emails();
   expect((email.payload as { body: string }).body).toBe("Your cancellation request was declined: It was already delivered. Your Order has not been cancelled.");
 });
+
+test("a Staff or Manager request after a decline reopens the same request for a Manager; a Customer cannot", async () => {
+  const order = await seedRequest("customer");
+  const service = createOrderCancellations(db as never);
+  await service.decide(order.id, "req-1", "declined", "Rider reached the address", manager);
+  // The Customer asking again gets the decline back, unchanged.
+  const again = await service.request(order.id, { reason: "Please refund" }, { type: "customer", id: order.customerId, name: "Jane" });
+  expect(again).toMatchObject({ requestId: "req-1", status: "declined", declineReason: "Rider reached the address" });
+  const reopened = await service.request(order.id, { reason: "Customer called: refund it" }, { type: "staff", id: "m2", name: "Mia Manager" });
+  expect(reopened).toMatchObject({ requestId: "req-1", status: "waiting-manager", reopened: true });
+  const [row] = await db.select().from(orderCancellations);
+  expect(row).toMatchObject({ id: "req-1", approvalStatus: "waiting-manager", declineReason: null, reason: "Customer called: refund it", actorType: "staff", actorId: "m2", actorName: "Mia Manager" });
+  // A Manager can now decide it again.
+  await expect(service.decide(order.id, "req-1", "approved", "", manager)).resolves.toMatchObject({ status: "approved", replayed: false });
+  // An approved request is never reopened.
+  expect(await service.request(order.id, { reason: "Again" }, { type: "staff", id: "m2", name: "Mia Manager" })).toMatchObject({ status: "approved" });
+});

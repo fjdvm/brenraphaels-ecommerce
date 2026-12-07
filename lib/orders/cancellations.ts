@@ -30,6 +30,14 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
       const [existing] = await tx.select().from(orderCancellations).where(eq(orderCancellations.orderId, orderId));
       // A Customer never starts one after dispatch: a failed delivery opens its own (owner's decision, 2026-12-07).
       if (!existing && actor.type === "customer") throw new CancellationError("The shop has started preparing your order, so it can't be cancelled here.");
+      // A declined request is final for the Customer, but the shop may ask again (controller's ruling, 2026-12-07): a Staff or
+      // Manager request reopens the same row for a Manager, with the new reason and requester. The request id is kept, so
+      // CREOMS reopens its Approval on the next sync.
+      if (existing && actor.type === "staff" && existing.status === "waiting-manager" && existing.approvalStatus === "declined") {
+        await tx.update(orderCancellations).set({ approvalStatus: "waiting-manager", declineReason: null, reason: input.reason,
+          actorType: actor.type, actorId: actor.id, actorName: actor.name }).where(eq(orderCancellations.id, existing.id));
+        return { id: orderId, requestId: existing.id, status: "waiting-manager", reopened: true };
+      }
       if (existing) return { id: orderId, requestId: existing.id, status: existing.status === "waiting-manager" ? existing.approvalStatus : existing.status, declineReason: existing.declineReason };
       const id = randomUUID();
       await tx.insert(orderCancellations).values({ id, orderId, reason: input.reason, actorType: actor.type, actorId: actor.id, actorName: actor.name });
