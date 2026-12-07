@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { refusalFor, refusalState } from "@/lib/careers/upload-rejection";
 import { hrmsOfferDocumentGateway, prepareOfferDocument, submitOfferDocument, type RequestedDocuments } from "@/lib/careers/offer-documents";
 import type { DocumentFiles } from "@/lib/careers/document-files";
 
@@ -60,6 +61,19 @@ describe("submitting an Offer document", () => {
     await expect(submitOfferDocument({ ...target, fileId: "file-1", fileName: "nbi.pdf" }, { files: fakeFiles(), gateway, requested: async () => requested() })).rejects.toThrow("down");
   });
 
+  test("a refused file keeps its plain message, is never sent to HRMS, and a busy scanner can retry", async () => {
+    const gateway = { submit: vi.fn() };
+    const files = fakeFiles();
+    files.confirm = vi.fn().mockRejectedValueOnce(refusalFor(422, "encrypted-pdf")).mockRejectedValueOnce(refusalFor(503, "scanner-unavailable")).mockResolvedValue(undefined);
+    const deps = { files, gateway, requested: async () => requested() };
+    const rejected = await submitOfferDocument({ ...target, fileId: "file-1", fileName: "nbi.pdf" }, deps).catch((error) => error);
+    expect(refusalState(rejected)).toEqual({ message: expect.stringContaining("password"), rejected: true });
+    const busy = await submitOfferDocument({ ...target, fileId: "file-1", fileName: "nbi.pdf" }, deps).catch((error) => error);
+    expect(refusalState(busy)?.rejected).toBe(false);
+    expect(gateway.submit).not.toHaveBeenCalled();
+    await submitOfferDocument({ ...target, fileId: "file-1", fileName: "nbi.pdf" }, deps);
+    expect(gateway.submit).toHaveBeenCalledTimes(1);
+  });
   test("tells HRMS nothing for a Document that is not Requested", async () => {
     const gateway = { submit: vi.fn() };
     await expect(submitOfferDocument({ ...target, fileId: "file-1", fileName: "nbi.pdf" }, { files: fakeFiles(), gateway, requested: async () => requested("Submitted") })).rejects.toThrow();

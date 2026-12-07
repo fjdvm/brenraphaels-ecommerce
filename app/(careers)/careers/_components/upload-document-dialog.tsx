@@ -107,6 +107,8 @@ export function UploadDocumentDialog({ open, onOpenChange, documentName, dueLabe
           return { ok: false, message: "", cancelled: true };
         }
         setProblem(result.message ?? "We couldn't upload that Document. Try again.");
+        // file-storage refused the file itself: sending it again cannot work, so the person chooses another. A busy scanner keeps it for Retry.
+        if (result.rejected) { setFile(null); setProgress(null); }
         return { ok: false, message: result.message ?? "" };
       },
     });

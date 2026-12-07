@@ -26,5 +26,5 @@ export async function uploadOfferDocument(target: { referenceNumber: string; typ
     return { message: uploadFailedMessage };
   }
   const result = await submitOfferDocumentUpload({ ...target, fileId: pending.fileId, fileName: file.name }).catch(() => ({ message: uploadFailedMessage }));
-  return result.message === offerDocumentUploadedMessage ? result : { message: result.message };
+  return result.message === offerDocumentUploadedMessage ? result : { message: result.message, rejected: "rejected" in result ? result.rejected : undefined };
 }
