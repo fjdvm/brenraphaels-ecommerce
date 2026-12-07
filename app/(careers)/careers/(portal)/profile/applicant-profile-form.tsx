@@ -5,13 +5,13 @@ import { useActionState, useState, type DragEvent, type KeyboardEvent, type Reac
 
 import { eyebrowClass } from "@/components/features/about/section-heading";
 import { Button } from "@/components/ui/button";
-import { Combobox } from "@/components/ui/combobox";
 import { fieldClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
 import type { ApplicantProfile } from "@/lib/careers/profile";
 import { cn } from "@/lib/utils";
 import { DOCUMENT_ACCEPT, DOCUMENT_MAX_SIZE_MB } from "@/lib/validators/document";
 
+import { LocationPicker } from "@/app/(careers)/careers/_components/location-picker";
 import { Field, RequiredMark, fieldProps } from "@/app/(careers)/careers/_components/field";
 import { submitApplicantProfile, type ApplicantProfileActionState } from "./actions";
 import { submitApplicantDocument } from "./document-upload";
@@ -281,12 +281,10 @@ async function saveProfileWithToast(previous: ApplicantProfileActionState, formD
   return latest;
 }
 
-export function ApplicantProfileForm({ heading, fullName, profile, documents = [], locations = [] }: { heading: string; fullName: string; profile?: ApplicantProfile & { jobAlertsOptIn?: boolean }; documents?: Document[]; locations?: string[] }) {
+export function ApplicantProfileForm({ heading, fullName, profile, documents = [], locationChoices = {} }: { heading: string; fullName: string; profile?: ApplicantProfile & { jobAlertsOptIn?: boolean }; documents?: Document[]; locationChoices?: Record<string, string[]> }) {
   const [profileState, profileAction, profilePending] = useActionState(saveProfileWithToast, {});
   useReportLoading(profilePending);
   const currentLocation = profileState.values?.location ?? profile?.location ?? "";
-  // A stored value from before Location was a dropdown stays selectable until the Applicant picks another.
-  const locationOptions = (currentLocation && !locations.includes(currentLocation) ? [currentLocation, ...locations] : locations).map((location) => ({ value: location, label: location }));
   const [education, setEducation] = useState<Array<Education | undefined>>(profile?.education ?? []);
   const [workHistory, setWorkHistory] = useState<Array<WorkHistory | undefined>>(profile?.workHistory ?? []);
   const [skills, setSkills] = useState(() => splitSkills(profile?.skills));
@@ -327,17 +325,7 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
                   <Input {...fieldProps("phone", errors.phone)} name="phone" type="tel" autoComplete="tel" maxLength={30} placeholder="09XX XXX XXXX" defaultValue={values?.phone ?? profile?.phone ?? ""} className={fieldClass} />
                 </Field>
               </div>
-              <div className="grid gap-2">
-                <Combobox
-                  label="Location"
-                  name="location"
-                  placeholder="Search your city"
-                  emptyMessage="No matching city. Pick one from the list."
-                  options={locationOptions}
-                  defaultValue={currentLocation}
-                />
-                {errors.location ? <p className="text-sm text-red-700" role="alert">{errors.location}</p> : null}
-              </div>
+              <LocationPicker key={currentLocation} choices={locationChoices} value={currentLocation} error={errors.location} />
             </section>
 
             <section className={cardClass}>

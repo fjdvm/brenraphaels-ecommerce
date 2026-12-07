@@ -89,6 +89,11 @@ export function listCityLocations(): string[] {
   return listProvinces().flatMap((province) => listCities(province).map((city) => `${city}, ${province}`));
 }
 
+/** Every Province with its Cities, for a form that picks both without asking the server in between. */
+export function listProvinceCities(): Record<string, string[]> {
+  return Object.fromEntries(listProvinces().map((province) => [province, listCities(province)]));
+}
+
 export function listBarangays(province: string, city: string): string[] {
   const match = getDirectory().citiesByProvince.get(province)?.find((candidate) => candidate.name === city);
   if (!match) {

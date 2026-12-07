@@ -3,6 +3,8 @@ import { describe, expect, test } from "vitest";
 import {
   listBarangays,
   listCities,
+  listCityLocations,
+  listProvinceCities,
   listProvinces,
   locationErrors,
 } from "../lib/address/locations";
@@ -14,6 +16,14 @@ describe("The Province → City → Barangay choices", () => {
     expect(provinces).toContain("Metro Manila");
     expect(provinces).toContain("Cebu");
     expect(provinces).toEqual([...provinces].sort((a, b) => a.localeCompare(b, "en")));
+  });
+
+  test("offers every Province with its Cities, matching the one-list Applicant Locations", () => {
+    const choices = listProvinceCities();
+    expect(Object.keys(choices)).toEqual(listProvinces());
+    expect(choices.Cebu).toEqual(listCities("Cebu"));
+    const joined = Object.entries(choices).flatMap(([province, cities]) => cities.map((city) => `${city}, ${province}`));
+    expect(joined).toEqual(listCityLocations());
   });
 
   test("lists independent cities under the province they sit in", () => {
