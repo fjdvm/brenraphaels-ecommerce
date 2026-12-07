@@ -4,6 +4,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { documentUploadSchema } from "../validators/document";
 import type { RequiredDocument } from "./application-offer";
 import type { DocumentFiles } from "./document-files";
+import { hrmsRefusal } from "./hrms-refusal";
 
 /** The seven Pre-employment Documents HRMS tracks on an Offer, in HRMS's order. Careers only names them; HRMS decides which are requested. */
 export const OFFER_DOCUMENTS = [
@@ -75,7 +76,10 @@ export function hrmsOfferDocumentGateway({
         headers: { Authorization: `Bearer ${callerKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ applicantId, type, fileId, fileName }),
       }).catch(() => { throw new Error(offerDocumentFailedMessage); });
-      if (!response.ok) throw new Error(offerDocumentFailedMessage);
+      if (!response.ok) {
+        const code = await response.json().then((answer: { error?: unknown }) => answer?.error, () => undefined);
+        throw hrmsRefusal(response.status, code) ?? new Error(offerDocumentFailedMessage);
+      }
     },
   };
 }
@@ -83,13 +87,12 @@ export function hrmsOfferDocumentGateway({
 type Target = { applicantId: string; referenceNumber: string; type: unknown };
 type Deps = { files: DocumentFiles; gateway?: OfferDocumentGateway; requested: (applicantId: string, referenceNumber: string) => Promise<RequestedDocuments | null> };
 
-/** The Offer, only when this Document is currently Requested for this Applicant; anything else is refused before a byte moves. */
+/** The Offer, only when HRMS lists this Document for this Applicant's open Offer (Requested, or Submitted and open to replacement); anything else is refused before a byte moves. */
 async function requestedOffer({ applicantId, referenceNumber, type }: Target, deps: Pick<Deps, "requested">) {
   if (!isOfferDocumentType(type)) throw new Error("Choose a valid Document.");
   const found = await deps.requested(applicantId, referenceNumber);
   const document = found?.documents.find((item) => item.type === type);
   if (!found || !document) throw new Error("This Document has not been requested.");
-  if (document.status === "Submitted") throw new Error("This Document is already submitted.");
   return { offerId: found.offerId, type };
 }
 

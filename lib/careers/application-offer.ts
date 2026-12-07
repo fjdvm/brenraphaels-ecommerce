@@ -30,6 +30,12 @@ export type RequiredDocument = {
   type?: string;
   /** The calendar day HR asked for it by, `YYYY-MM-DD`. */
   dueDate?: string | null;
+  /** HR's open "Request a new file" for this Submitted Document: why, an optional message and the day to send it by. */
+  replacement?: { reason: string; message: string | null; dueDate: string };
+  /** The day the Applicant answered a request, `YYYY-MM-DD` (Manila). */
+  resubmittedOn?: string;
+  /** The Applicant may swap the file while the Offer is open; HRMS refuses a locked one. */
+  canReplace?: boolean;
 };
 
 const dueFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
