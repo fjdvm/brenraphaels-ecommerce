@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-import { cleanEmail, cleanMultilineText, cleanName, cleanPhone, cleanText, hasInvisibleCharacters } from "./sanitize";
+import {
+  cleanChatText, cleanEmail, cleanMultilineText, cleanName, cleanPhone, cleanText, hasInvisibleCharacters, hasInvisibleCharactersOutsideEmoji,
+} from "./sanitize";
 
 /** Stops absurdly large input before it is sanitised; specific limits follow. */
 const maximumRawLength = 10_000;
@@ -112,6 +114,43 @@ export function optionalTextField(rules: {
         .max(rules.max, `Must be ${rules.max} characters or fewer`)
         .refine((value) => value === "" || rules.pattern.test(value), rules.patternMessage),
     );
+}
+
+/** Letters, marks, digits, punctuation, symbols, spaces, tabs and line breaks: what a written message (a Ticket, a note) may hold. */
+export const messageTextPattern = /^[\p{L}\p{M}\p{N}\p{P}\p{S} \t\r\n]+$/u;
+
+/** What a chat message may hold once cleaned: letters, marks, digits, punctuation, symbols (₱, emoji), spaces, emoji joiners. */
+export const chatMessageCharacterPattern = /^[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}\u200d]+$/u;
+export const chatMessageErrors = {
+  empty: "Type your question first.",
+  invisible: "Enter a message without invisible characters",
+  characters: "Use letters, numbers, punctuation and emoji only",
+  tooLong: (max: number) => `Please keep your message under ${max} characters.`,
+};
+
+/**
+ * A one-line chat message: hidden characters are rejected (an emoji's own joiner is not hidden), then it is put in one
+ * Unicode form with single spaces, and must hold 1 to `max` characters of the kinds a message uses.
+ */
+export function chatMessageField(rules: { max: number }) {
+  return z
+    .string({ error: chatMessageErrors.empty })
+    .max(maximumRawLength, chatMessageErrors.tooLong(rules.max))
+    .refine((value) => !hasInvisibleCharactersOutsideEmoji(value), chatMessageErrors.invisible)
+    .transform(cleanChatText)
+    .pipe(
+      z
+        .string()
+        .min(1, chatMessageErrors.empty)
+        .max(rules.max, chatMessageErrors.tooLong(rules.max))
+        .regex(chatMessageCharacterPattern, chatMessageErrors.characters),
+    );
+}
+
+/** The id of one of our records (an Order, a chat), as JSON sends it: a positive whole number that fits Postgres `integer`. */
+export function recordIdField(label: string) {
+  const message = `Choose a valid ${label.toLowerCase()}`;
+  return z.number({ error: message }).int(message).positive(message).max(2_147_483_647, message);
 }
 
 /** Free text that retains line breaks, for messages and longer descriptions. */

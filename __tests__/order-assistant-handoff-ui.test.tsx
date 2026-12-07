@@ -13,14 +13,15 @@ afterEach(() => {
 
 const handoffReply = { chatId: 1, outcome: "handoff", text: "A damaged item needs our team.", ticketButton: true };
 
-type Route = (body: Record<string, unknown>) => Promise<{ ok: boolean; body: unknown }> | { ok: boolean; body: unknown };
+type RouteResult = { ok: boolean; body: unknown; status?: number };
+type Route = (body: Record<string, unknown>) => Promise<RouteResult> | RouteResult;
 function stubRoutes(routes: Record<string, Route>) {
   const calls: { url: string; body: Record<string, unknown> }[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body));
     calls.push({ url, body });
     const result = await routes[url](body);
-    return { ok: result.ok, json: async () => result.body } as Response;
+    return { ok: result.ok, status: result.status ?? (result.ok ? 200 : 400), json: async () => result.body } as Response;
   }));
   return calls;
 }
@@ -114,7 +115,7 @@ describe("handoff step in the panel", () => {
   test("a failed summary shows a plain reason and keeps the chat usable", async () => {
     stubRoutes({
       "/api/assistant/messages": () => ({ ok: true, body: handoffReply }),
-      "/api/assistant/handoff": () => ({ ok: false, body: { error: "x" } }),
+      "/api/assistant/handoff": () => ({ ok: false, status: 500, body: { error: "x" } }),
     });
     await reachHandoff();
     expect((await screen.findByRole("alert")).textContent).toContain("We couldn't prepare your note");

@@ -7,6 +7,8 @@ export const assistantMinuteLimit = 5;
 /** Model calls the whole assistant may make per day; a budget separate from the Staff features in CREOMS. */
 export const dailyModelBudget = 1_000;
 export const maxMessageLength = 500;
+/** The longest Handoff note the Customer may send, in characters. */
+export const maxSummaryLength = 1_000;
 /** Chats not attached to a Ticket are deleted after this many days. */
 export const chatRetentionDays = 90;
 /** How many earlier turns the model sees. */

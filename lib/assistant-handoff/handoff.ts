@@ -9,8 +9,9 @@ import type { TicketCategory, TicketStore } from "../support/tickets";
 import { startOfShopDay, type ChatStore } from "../assistant/chat-store";
 import { factCheck } from "../assistant/fact-check";
 import { orderFactsText } from "../assistant/facts";
-import { dailyModelBudget, maskContact, type HandoffReason } from "../assistant/policy";
+import { dailyModelBudget, maskContact, maxSummaryLength, type HandoffReason } from "../assistant/policy";
 import { cleanModelText, type Completer, type ModelMessage } from "../assistant/model";
+import { cleanModelOutput } from "../validators/sanitize";
 import type { OrderReader } from "../assistant/readers";
 
 export class HandoffError extends Error {}
@@ -18,8 +19,7 @@ export class HandoffError extends Error {}
 /** How many of the latest chat turns the Handoff summary reads. */
 const unwritten = "We could not write a summary just now. Write a few words for our team instead.";
 const summaryTurns = 20;
-/** The longest summary the Customer may send, in characters. */
-export const maxSummaryLength = 1_000;
+export { maxSummaryLength };
 
 export type HandoffDraft = {
   handoffId: number;
@@ -196,9 +196,11 @@ export async function prepareHandoff(input: { customerId: string; chatId: number
     ];
     sentToModel = JSON.stringify(messages);
     try {
-      const answer = cleanModelText(await deps.complete(messages)).trim();
-            const problem = factCheck(answer, { text: `${facts}\n${assistantLines}`, orderId: order?.id, status: order?.status, kind: "handoff" });
+      // Cleaned like every model reply; a summary the Ticket message check would refuse is never shown.
+      const answer = cleanModelOutput(await deps.complete(messages));
+      const problem = factCheck(answer, { text: `${facts}\n${assistantLines}`, orderId: order?.id, status: order?.status, kind: "handoff" });
       if (problem) note = "The summary did not match your order records, so we dropped it. Write a few words for our team instead.";
+      else if (!ticketMessageInput.shape.body.safeParse(answer).success) note = unwritten;
       else summary = answer;
     } catch {
       sentToModel = null;

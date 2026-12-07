@@ -81,6 +81,26 @@ describe("invisible spaces from the model", () => {
   });
 });
 
+describe("hidden characters from the model", () => {
+  test("a summary with a bidi override is cleaned, and can be sent as drafted", async () => {
+    const id = await order("jane");
+    const chatId = await handedOffChat(id);
+    const draft = await prepareHandoff({ customerId: "jane", chatId }, handoffDeps(model(`The customer\u202e asked for a refund on order #${id}.`)));
+    expect(draft.status).toBe("drafted");
+    expect(draft.summary).toBe(`The customer asked for a refund on order #${id}.`);
+    await expect(sendHandoff({ customerId: "jane", chatId }, sendDeps())).resolves.toMatchObject({ ticketId: expect.any(Number) });
+  });
+
+  test("a summary the Ticket could not hold is dropped, and the Customer writes their own", async () => {
+    const id = await order("jane");
+    const chatId = await handedOffChat(id);
+    const draft = await prepareHandoff({ customerId: "jane", chatId }, handoffDeps(model(`The customer asked for a refund \ue000 on order #${id}.`)));
+    expect(draft.status).toBe("dropped");
+    expect(draft.summary).toBeNull();
+    expect(draft.note).toContain("Write a few words");
+  });
+});
+
 describe("Handoff summary", () => {
   test("is written and shown, and nothing reaches the team until the Customer approves it", async () => {
     const id = await order("jane", { courier: "Lalamove", courierTrackingUrl: "https://track.example/abc" });
