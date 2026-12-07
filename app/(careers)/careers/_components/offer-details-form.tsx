@@ -10,6 +10,7 @@ import { civilStatusOptions, sexOptions, type OfferDetails } from "@/lib/careers
 import { manilaToday } from "@/lib/careers/application-offer";
 
 import { Field, fieldProps } from "./field";
+import { GovernmentIdInput } from "./government-id-input";
 
 type Errors = Partial<Record<keyof OfferDetails, string>>;
 
@@ -77,10 +78,10 @@ export function OfferDetailsForm({ referenceNumber, initial }: { referenceNumber
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-3 text-sm font-medium tracking-[0.35px] text-ink">Government ID numbers</legend>
           <div className="grid gap-4 sm:grid-cols-2">
-            {text("sss", "SSS number", { inputMode: "numeric", hint: "10 digits", maxLength: 30 })}
-            {text("philhealth", "PhilHealth number", { inputMode: "numeric", hint: "12 digits", maxLength: 30 })}
-            {text("pagibigMid", "Pag-IBIG MID", { inputMode: "numeric", hint: "12 digits", maxLength: 30 })}
-            {text("tin", "TIN", { inputMode: "numeric", hint: "9 or 12 digits", maxLength: 30 })}
+            <GovernmentIdInput kind="sss" label="SSS number" hint="10 digits" initial={initial.sss} serverError={errors.sss} />
+            <GovernmentIdInput kind="philhealth" label="PhilHealth number" hint="12 digits" initial={initial.philhealth} serverError={errors.philhealth} />
+            <GovernmentIdInput kind="pagibigMid" label="Pag-IBIG MID" hint="12 digits" initial={initial.pagibigMid} serverError={errors.pagibigMid} />
+            <GovernmentIdInput kind="tin" label="TIN" hint="9 or 12 digits" initial={initial.tin} serverError={errors.tin} />
           </div>
         </fieldset>
         <fieldset className="flex flex-col gap-3">
