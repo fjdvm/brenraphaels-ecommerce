@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { LalamoveClient } from "../lib/couriers/lalamove";
 import { customers, orderCancelRequests, orderLalamoveBookings, orders } from "../lib/db/schema";
-import { cancelStaleBookings, STALE_BOOKING_MINUTES } from "../lib/orders/lalamove-stale";
+import { cancelStaleBookings, closeRejectedBooking, STALE_BOOKING_MINUTES } from "../lib/orders/lalamove-stale";
 import { createTestDatabase } from "./helpers/test-database";
 
 /** A booking Lalamove left "finding a rider" (its portal may say Rejected) is cancelled and the Order goes back to To ship. */
@@ -127,5 +127,45 @@ describe("cancelStaleBookings", () => {
     const client = lalamove({ LL1: "CANCELED", LL2: "ASSIGNING_DRIVER" });
     expect(await cancelStaleBookings(db as never, client, now)).toEqual([]);
     expect(client.cancelOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe("closeRejectedBooking (the webhook)", () => {
+  test("the second rider rejecting sends the Order back to To ship at once, though the API still reads ASSIGNING_DRIVER", async () => {
+    const db = await fixture();
+    const order = await dispatched(db, "LL1", minutesAgo(1));
+    const client = lalamove({ LL1: "ASSIGNING_DRIVER" });
+
+    expect(await closeRejectedBooking(db as never, client, "LL1", "REJECTED")).toEqual(expect.objectContaining({ orderId: order.id, released: true }));
+    expect(client.cancelOrder).toHaveBeenCalledWith("LL1");
+    expect(await orderOf(db, order.id)).toMatchObject({ status: "preparing", courier: null, courierTrackingUrl: null });
+
+    // A replayed webhook finds the booking closed already: nothing is cancelled twice.
+    expect(await closeRejectedBooking(db as never, client, "LL1", "REJECTED")).toBeNull();
+    expect(client.cancelOrder).toHaveBeenCalledTimes(1);
+  });
+
+  test("a status that is not an end does nothing here", async () => {
+    const db = await fixture();
+    await dispatched(db, "LL1", minutesAgo(1));
+    const client = lalamove({ LL1: "ASSIGNING_DRIVER" });
+    expect(await closeRejectedBooking(db as never, client, "LL1", "ON_GOING")).toBeNull();
+    expect(client.getOrder).not.toHaveBeenCalled();
+  });
+
+  test("a booking that already has a rider is never cancelled by a webhook", async () => {
+    const db = await fixture();
+    const order = await dispatched(db, "LL1", minutesAgo(1), "ON_GOING", "D1");
+    const client = lalamove({ LL1: "ON_GOING" });
+    expect(await closeRejectedBooking(db as never, client, "LL1", "REJECTED")).toBeNull();
+    expect(client.cancelOrder).not.toHaveBeenCalled();
+    expect((await orderOf(db, order.id)).status).toBe("dispatched");
+  });
+
+  test("an unknown booking is ignored", async () => {
+    const db = await fixture();
+    const client = lalamove({});
+    expect(await closeRejectedBooking(db as never, client, "NOPE", "REJECTED")).toBeNull();
+    expect(client.getOrder).not.toHaveBeenCalled();
   });
 });
