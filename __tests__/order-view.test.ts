@@ -43,9 +43,21 @@ describe("orderTrackerSteps", () => {
     expect(orderTrackerSteps(order({ status: "delivered" }))?.every((step) => step.state === "done")).toBe(true);
   });
 
-  test("a delivered Order inside its Return window shows every step done, like Completed", () => {
-    const steps = orderTrackerSteps(order({ status: "delivered", deliveredAt: new Date() }));
+  test("a delivered Order inside its Return window shows every step done, its last step Delivered", () => {
+    const steps = orderTrackerSteps(order({ fulfillmentMethod: "delivery", status: "delivered", deliveredAt: new Date() }));
     expect(steps?.every((step) => step.state === "done")).toBe(true);
+    expect(steps?.map((step) => step.label)).toEqual(["To pay", "To ship", "To receive", "Delivered"]);
+  });
+
+  test("a collected Order inside its Return window reads Delivered too", () => {
+    expect(orderTrackerSteps(order({ status: "collected", collectedAt: new Date() }))?.[3].label).toBe("Delivered");
+  });
+
+  test("the last step reads Completed once the Customer marks it received or the Return window closes", () => {
+    const dayAndAHalfAgo = new Date(Date.now() - 36 * 3600e3);
+    expect(orderTrackerSteps(order({ status: "received", deliveredAt: new Date() }))?.[3].label).toBe("Completed");
+    expect(orderTrackerSteps(order({ status: "delivered", deliveredAt: dayAndAHalfAgo }))?.[3].label).toBe("Completed");
+    expect(orderTrackerSteps(order({ status: "delivered", deliveredAt: dayAndAHalfAgo, refundWindowExtendedAt: new Date() }))?.[3].label).toBe("Delivered");
   });
 
   test("has no tracker for a cancelled Order", () => {

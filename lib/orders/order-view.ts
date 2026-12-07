@@ -104,7 +104,8 @@ const stageByPhase: Record<Exclude<OrderPhase, "cancelled">, number> = {
 export function orderTrackerSteps(order: OrderView, failedOpen = false): TrackerStep[] | null {
   const phase = orderPhaseOf(order, failedOpen);
   if (phase === "cancelled") return null;
-  const labels = ["To pay", "To ship", order.fulfillmentMethod === "pickup" ? "Ready for pickup" : "To receive", "Completed"];
+  // The last stop reads Delivered while the Return window is open and the Customer has not marked it received.
+  const labels = ["To pay", "To ship", order.fulfillmentMethod === "pickup" ? "Ready for pickup" : "To receive", phase === "delivered" ? "Delivered" : "Completed"];
   const stage = stageByPhase[phase];
   return labels.map((label, index) => ({
     label,
