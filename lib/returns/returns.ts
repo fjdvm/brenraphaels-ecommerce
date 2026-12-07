@@ -10,10 +10,11 @@ import { multilineTextField } from "../validators/fields";
 import { fileIdField } from "../validators/file-id";
 import { staffAttribution, staffReasonField, transferReferenceField } from "../validators/staff";
 
-export type ReturnActor = { type: "staff" | "customer"; id: string; name: string };
+/** `system` is the automatic Lot check, which may only reject a Return still waiting (owner's decision, 2026-12-08). */
+export type ReturnActor = { type: "staff" | "customer" | "system"; id: string; name: string };
 
 const actorSchema = z.object({
-  type: z.enum(["staff", "customer"]),
+  type: z.enum(["staff", "customer", "system"]),
   id: staffAttribution.shape.staffId,
   name: staffAttribution.shape.staffName,
 }).strict();
@@ -61,7 +62,8 @@ export function createReturnStore<
       if (!current) throw new ReturnTransitionError("Return not found.");
       const [order] = await tx.select().from(orders).where(eq(orders.id, current.orderId)).for("update");
       if (actor.type === "customer" && actor.id !== order.customerId) throw new ReturnTransitionError("Return not found.");
-      const allowed = (actor.type === "customer" && decision.status === "cancelled" && current.status === "requested") || (actor.type === "staff" && (
+      const allowed = (actor.type === "customer" && decision.status === "cancelled" && current.status === "requested") ||
+        (actor.type === "system" && decision.status === "declined" && current.status === "requested") || (actor.type === "staff" && (
         ((decision.status === "approved" || decision.status === "declined") && current.status === "requested") ||
         (decision.status === "goods received" && current.status === "approved" && current.goodsRequired === true) ||
         (decision.status === "refunded" &&
