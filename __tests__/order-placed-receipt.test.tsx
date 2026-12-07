@@ -18,6 +18,16 @@ const order = (overrides: Partial<Order>): Order => ({
 } as Order);
 const online = { testMode: true };
 
+describe("a cancelled Order (epic-crms#927)", () => {
+  test("says it was cancelled and offers no payment, when the Customer comes back from Xendit's closed invoice", () => {
+    render(<OrderPlacedView onlinePayments={online} order={order({ status: "cancelled" })} />);
+    expect(screen.getByText("Order #12 was cancelled")).toBeTruthy();
+    expect(screen.getByText(/Nothing was charged/)).toBeTruthy();
+    expect(screen.queryByText(/waiting for your payment/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Pay/ })).toBeNull();
+  });
+});
+
 describe("after paying online", () => {
   test("a paid Order shows its receipt: amount, channel, time and Xendit reference", () => {
     render(<OrderPlacedView onlinePayments={online} order={order({

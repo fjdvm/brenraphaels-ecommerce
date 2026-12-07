@@ -24,6 +24,22 @@ export function OrderPlacedView({ order, firstName, pickup = null, onlinePayment
   const freeDelivery = order.fulfillmentMethod === "delivery" && order.freeDelivery === true;
   const feePending = order.fulfillmentMethod === "delivery" && order.deliveryFeeInCentavos === null && !freeDelivery;
 
+  // A Customer who cancels in To pay and then opens Xendit's link again is sent back here (epic-crms#927): say it is cancelled.
+  if (order.status === "cancelled") {
+    return (
+      <div className="mx-auto flex max-w-[1440px] flex-col items-center gap-3 px-5 pb-20 pt-12 text-center sm:px-10" data-testid="order-cancelled">
+        <h1 className="font-serif text-[40px] leading-[1.2] text-primary sm:text-[54px]">Order #{order.id} was cancelled</h1>
+        <p className="text-base tracking-[0.35px] text-body">
+          {paidOnline ? "Your payment goes back through Xendit, and we'll email you when it is sent." : "Nothing was charged, so there is nothing to pay."} You&apos;re welcome to order again anytime.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button asChild variant="link"><Link href="/profile/orders">View my orders</Link></Button>
+          <Button asChild variant="link"><Link href="/products">Shop again</Link></Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 pb-20 pt-12 sm:px-10">
       <div className="flex flex-col items-center gap-3 text-center">
