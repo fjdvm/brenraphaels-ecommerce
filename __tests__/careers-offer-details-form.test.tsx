@@ -19,10 +19,37 @@ describe("Your details form", () => {
     render(<OfferDetailsForm referenceNumber="REF-1" initial={{ ...emptyOfferDetails, sex: "Female", sss: "3412345678", emergencyFirstName: "Maria", emergencyLastName: "Santos" }} />);
     expect(screen.getByText(/Optional, and you can still be hired without them/)).toBeTruthy();
     expect((screen.getByLabelText("Sex") as HTMLSelectElement).value).toBe("Female");
-    expect((screen.getByLabelText("SSS number") as HTMLInputElement).value).toBe("3412345678");
+    expect((screen.getByLabelText("SSS number") as HTMLInputElement).value).toBe("34-1234567-8");
     expect((screen.getByLabelText("First name") as HTMLInputElement).value).toBe("Maria");
     expect((screen.getByLabelText("Middle name (optional)") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Last name") as HTMLInputElement).value).toBe("Santos");
+  });
+
+  test.each([
+    ["SSS number", "3412345678", "34-1234567-8"],
+    ["PhilHealth number", "123456789012", "12-345678901-2"],
+    ["Pag-IBIG MID", "123456789012", "1234-5678-9012"],
+    ["TIN", "123456789", "123-456-789"],
+    ["TIN", "123456789012", "123-456-789-012"],
+  ])("%s adds its dashes as digits are typed (%s)", async (label, digits, shown) => {
+    render(<OfferDetailsForm referenceNumber="REF-1" initial={emptyOfferDetails} />);
+    await userEvent.type(screen.getByLabelText(label), digits);
+    expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(shown);
+  });
+
+  test("a pasted number with dashes keeps its digits", async () => {
+    render(<OfferDetailsForm referenceNumber="REF-1" initial={emptyOfferDetails} />);
+    await userEvent.click(screen.getByLabelText("SSS number"));
+    await userEvent.paste("34-1234567-8");
+    expect((screen.getByLabelText("SSS number") as HTMLInputElement).value).toBe("34-1234567-8");
+  });
+
+  test("letters are rejected with a message and not stripped", async () => {
+    render(<OfferDetailsForm referenceNumber="REF-1" initial={emptyOfferDetails} />);
+    await userEvent.type(screen.getByLabelText("TIN"), "12a");
+    expect((screen.getByLabelText("TIN") as HTMLInputElement).value).toBe("12a");
+    expect(await screen.findByText("TIN can only contain digits.")).toBeTruthy();
+    expect(screen.getByLabelText("TIN").getAttribute("aria-invalid")).toBe("true");
   });
 
   test("submits what was typed, with the reference number, through the save action", async () => {
@@ -34,7 +61,7 @@ describe("Your details form", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(saveOfferDetailsAction).toHaveBeenCalledTimes(1));
     const sent = Object.fromEntries(saveOfferDetailsAction.mock.calls[0][0] as FormData);
-    expect(sent).toMatchObject({ referenceNumber: "REF-1", philhealth: "123456789012", emergencyMobile: "09171234567", civilStatus: "Married", sss: "" });
+    expect(sent).toMatchObject({ referenceNumber: "REF-1", philhealth: "12-345678901-2", emergencyMobile: "09171234567", civilStatus: "Married", sss: "" });
     expect(await screen.findByText(/Your details are saved/)).toBeTruthy();
   });
 

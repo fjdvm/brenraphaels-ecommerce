@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { manilaToday } from "./application-offer";
+import { governmentIdField } from "../validators/government-id";
 import { optionalNameField, optionalPhoneField, optionalTextField, personNameCharacterPattern, personNameCharacterPatternMessage } from "../validators/fields";
 
 /** What an Applicant tells HR before their first day. Every answer is optional; "" means not answered. */
@@ -27,15 +28,6 @@ export const civilStatusOptions = ["Single", "Married", "Widowed", "Separated", 
 
 const words = { max: 50, pattern: /^[\p{L}\p{M}\s'.-]+$/u, patternMessage: "Can only contain letters" };
 
-/** An ID number is digits that may be separated by spaces or dashes; `lengths` are the digit counts it can have. */
-function idField(label: string, lengths: number[]) {
-  const message = `Enter a valid ${label} (${lengths.join(" or ")} digits)`;
-  return optionalTextField({ max: 30, pattern: /^[0-9][0-9 -]*$/, patternMessage: message }).refine(
-    (value) => value === "" || lengths.includes(value.replace(/\D/g, "").length),
-    message,
-  );
-}
-
 const birthdayField = z
   .string()
   .max(10, "Enter a valid birthday")
@@ -56,10 +48,10 @@ const schema = z.object({
   birthday: birthdayField,
   sex: optionalTextField({ ...words, max: 20 }),
   civilStatus: optionalTextField({ ...words, max: 20 }),
-  sss: idField("SSS number", [10]),
-  philhealth: idField("PhilHealth number", [12]),
-  pagibigMid: idField("Pag-IBIG MID", [12]),
-  tin: idField("TIN", [9, 12]),
+  sss: governmentIdField("sss"),
+  philhealth: governmentIdField("philhealth"),
+  pagibigMid: governmentIdField("pagibigMid"),
+  tin: governmentIdField("tin"),
   emergencyFirstName: emergencyName(),
   emergencyMiddleName: emergencyName(),
   emergencyLastName: emergencyName(),

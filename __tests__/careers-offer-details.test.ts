@@ -13,7 +13,7 @@ describe("validating Your details", () => {
 
   test("cleans well-formed answers", () => {
     const result = validateOfferDetails(full);
-    expect(result).toMatchObject({ ok: true, details: { sss: "34-1234567-8", emergencyMobile: "09171234567", emergencyFirstName: "Maria", emergencyMiddleName: "Dela Cruz", emergencyLastName: "Santos" } });
+    expect(result).toMatchObject({ ok: true, details: { sss: "3412345678", emergencyMobile: "09171234567", emergencyFirstName: "Maria", emergencyMiddleName: "Dela Cruz", emergencyLastName: "Santos" } });
   });
 
   test("rejects malformed answers field by field", () => {
@@ -50,6 +50,11 @@ describe("validating Your details", () => {
 });
 
 describe("HRMS offer-details gateway", () => {
+  test("sends government IDs to HRMS as digits only, even when typed with dashes", async () => {
+    const checked = validateOfferDetails({ ...full, philhealth: "12-345678901-2", pagibigMid: "9876-5432-1012" });
+    expect(checked).toMatchObject({ ok: true, details: { sss: "3412345678", philhealth: "123456789012", pagibigMid: "987654321012", tin: "123456789" } });
+  });
+
   test("posts the answers for the Applicant with the caller key", async () => {
     const fetch = answer(200, { ok: true });
     await createHrmsOfferDetailsGateway({ env, fetch }).save({ offerId: 42, applicantId: "applicant-1", details: validateOfferDetails(full).ok ? (validateOfferDetails(full) as { details: typeof emptyOfferDetails }).details : emptyOfferDetails });
@@ -59,7 +64,7 @@ describe("HRMS offer-details gateway", () => {
     expect(new Headers(init.headers).get("authorization")).toBe("Bearer caller-key");
     expect(JSON.parse(init.body as string)).toEqual({
       applicantId: "applicant-1", birthday: "1995-06-15", sex: "Female", civilStatus: "Single",
-      governmentIds: { sss: "34-1234567-8", philhealth: "123456789012", pagibigMid: "987654321012", tin: "123-456-789" },
+      governmentIds: { sss: "3412345678", philhealth: "123456789012", pagibigMid: "987654321012", tin: "123456789" },
       emergencyContact: { firstName: "Maria", middleName: "Dela Cruz", lastName: "Santos", relationship: "Mother", mobile: "09171234567" },
     });
   });
