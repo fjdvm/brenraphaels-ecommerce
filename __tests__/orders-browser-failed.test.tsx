@@ -61,6 +61,20 @@ describe("a failed unreachable delivery on My orders", () => {
     expect(screen.queryByRole("button", { name: "Request refund" })).toBeNull();
   });
 
+  test("an approved request not yet settled says the refund is on its way and never offers Request refund again", () => {
+    renderFailed({ status: "approved", reason: null, declineReason: null });
+    expect(screen.getByText("Refund approved · it's on its way")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Request refund" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Raise a ticket" })).toBeTruthy();
+  });
+
+  test("a settled request says Refunded, with no Request refund", () => {
+    renderFailed({ status: "cancelled", reason: null, declineReason: null });
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain("Refunded");
+    expect(screen.queryByRole("button", { name: "Request refund" })).toBeNull();
+    expect(screen.queryByText("Refund requested · a manager is reviewing it")).toBeNull();
+  });
+
   test("declined shows the reason and only Raise a ticket", () => {
     renderFailed({ status: "declined", reason: null, declineReason: "Rider reached the address." });
     expect(screen.getAllByText(/Rider reached the address\./).length).toBeGreaterThan(0);

@@ -31,8 +31,12 @@ export function FailedDeliveryChoices({
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<string>();
   const [pending, startTransition] = useTrackedTransition();
-  const waiting = cancellation?.status === "waiting-manager";
   const declined = cancellation?.status === "declined";
+  // Any request not declined is under way: the refund is never offered twice, and a declined one is final for the Customer.
+  const requested = cancellation !== null && !declined;
+  const progress = cancellation?.status === "cancelled" ? "Refunded"
+    : cancellation?.status === "approved" ? "Refund approved · it's on its way"
+    : "Refund requested · a manager is reviewing it";
 
   function confirm() {
     startTransition(async () => {
@@ -51,9 +55,9 @@ export function FailedDeliveryChoices({
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-3">
-        {waiting ? <p className="mr-auto text-sm font-medium text-primary" role="status">Refund requested · a manager is reviewing it</p> : null}
+        {requested ? <p className="mr-auto text-sm font-medium text-primary" role="status">{progress}</p> : null}
         {declined ? <p className="mr-auto text-sm text-red-700">Your refund request was declined{cancellation?.declineReason ? `: ${cancellation.declineReason}` : "."}</p> : null}
-        {!waiting && !declined ? (
+        {cancellation === null ? (
           // Stays busy until the refreshed page shows the request's status, so it never reappears clickable in between.
           <Button disabled={pending} onClick={() => setConfirming(true)} size="pill-sm" type="button" variant="pill-outline">{pending ? "Requesting…" : "Request refund"}</Button>
         ) : null}
