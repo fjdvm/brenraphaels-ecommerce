@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { createXenditClient, isTestMode, xenditConfig } from "@/lib/payments/xendit";
 import { reconcilePendingPayments } from "@/lib/orders/settle-invoice";
+import { reconcileCustomerLalamove } from "@/lib/orders/lalamove-event-effects";
 import { orderPhaseOf } from "@/lib/orders/order-view";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -45,6 +46,11 @@ async function OrdersPageContent({ searchParams }: { searchParams: PageProps<"/p
   if (config && toPay.length > 0) {
     const paid = await reconcilePendingPayments(getDatabase(), createXenditClient(config), { orderIds: toPay, customerId: customer.userId });
     if (paid.length > 0) orders = await store.listForCustomer(customer.userId);
+  }
+  // The same for To receive: a Lalamove delivery completed while its webhook was missed moves to Completed now.
+  const withLalamove = orders.filter((order) => order.status === "dispatched" && order.courier?.name === "Lalamove").map((order) => order.id);
+  if (withLalamove.length > 0 && (await reconcileCustomerLalamove(getDatabase(), customer.userId, withLalamove)).length > 0) {
+    orders = await store.listForCustomer(customer.userId);
   }
   const feedbackStore = createOrderFeedbackStore(getDatabase());
   const withReturnInProgress = await createOrderReceiptStore(getDatabase()).orderIdsWithReturnInProgress(customer.userId);

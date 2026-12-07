@@ -11,6 +11,7 @@ import { PageHeading } from "@/components/ui/page-heading";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { createDeliveryReader } from "@/lib/orders/deliveries";
+import { reconcileCustomerLalamove } from "@/lib/orders/lalamove-event-effects";
 
 export const metadata: Metadata = { title: "Delivery" };
 
@@ -19,6 +20,8 @@ export const dynamic = "force-dynamic";
 /** The Customer's Orders with a courier share link; the live socket refreshes them when Staff mark one delivered. */
 async function DeliveriesContent() {
   const customer = await requireCustomer();
+  // Opening Delivery catches a Lalamove completion whose webhook was missed (never on a timer).
+  await reconcileCustomerLalamove(getDatabase(), customer.userId);
   const deliveries = await createDeliveryReader(getDatabase()).listForCustomer(customer.userId);
 
   return (
