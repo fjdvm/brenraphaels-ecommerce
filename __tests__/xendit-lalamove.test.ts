@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { courierBooking } from "../lib/validators/courier";
+import { SANDBOX_RIDERS, isLalamoveSandbox, sandboxRider } from "../lib/couriers/sandbox-riders";
 import { createLalamoveClient, lalamoveConfig, lalamoveSignature, pesosToCentavos, toE164, type LalamoveClient } from "../lib/couriers/lalamove";
 import { customerNotifications, customers, failedDeliveries, orderCancellations, orderCancelRequests, orderDeliveryAddresses, orderLalamoveBookings, orderLines, orders, orderXenditInvoices, stockOutbox } from "../lib/db/schema";
 import { deliveryPin, quoteDelivery } from "../lib/orders/delivery-quote";
@@ -59,6 +61,27 @@ describe("Lalamove client", () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ errors: [{ id: "ERR_OUT_OF_SERVICE_AREA", message: "Out of service area" }] }), { status: 422 }));
     const client = createLalamoveClient({ apiKey: "k", apiSecret: "s", baseUrl: "https://x" }, fetcher);
     await expect(client.quote({ lat: 1, lng: 1, address: "a" }, { lat: 1, lng: 1, address: "b" })).rejects.toThrow("Out of service area");
+  });
+
+  test("sandbox keys swap Lalamove's one test driver for a stand-in rider, the same one on every read of a booking", async () => {
+    const fetcher = vi.fn(async () => Response.json({ data: { name: "TestDriver 34567", phone: "+6311015084", plateNumber: "VP9946964", photo: "https://x/p.png" } }));
+    const sandbox = createLalamoveClient({ apiKey: "k", apiSecret: "s", baseUrl: "https://rest.sandbox.lalamove.com" }, fetcher as typeof fetch);
+    const first = await sandbox.getDriver("3645206200691974231", "80557");
+    expect(SANDBOX_RIDERS).toContainEqual({ name: first.name, phone: first.phone, plate: first.plate });
+    expect(first.photo).toBe("https://x/p.png");
+    expect(await sandbox.getDriver("3645206200691974231", "80557")).toEqual(first);
+    const picked = new Set(Array.from({ length: 50 }, (_, index) => sandboxRider(`36452062006919${index}`).name));
+    expect(picked.size).toBe(5);
+
+    const live = createLalamoveClient({ apiKey: "k", apiSecret: "s", baseUrl: "https://rest.lalamove.com" }, fetcher as typeof fetch);
+    expect(await live.getDriver("1", "2")).toMatchObject({ name: "TestDriver 34567", plate: "VP9946964" });
+    expect([isLalamoveSandbox("https://rest.sandbox.lalamove.com"), isLalamoveSandbox("https://rest.lalamove.com"), isLalamoveSandbox("nope")]).toEqual([true, false, false]);
+  });
+
+  test("every stand-in rider passes the rules for a rider Staff type in", () => {
+    for (const rider of SANDBOX_RIDERS) {
+      expect(courierBooking.safeParse({ name: "Lalamove", riderName: rider.name, riderPlate: rider.plate, riderPhone: rider.phone.replace(/^\+63/, "0") }).success).toBe(true);
+    }
   });
 
   test("helpers: pesos to centavos, E.164 phones, config needs both keys", () => {
@@ -190,6 +213,17 @@ describe("Booking Lalamove", () => {
     expect((await bookLalamove(db, lalamove, order.id, staff)).replayed).toBe(true);
     expect(lalamove.placeOrder).toHaveBeenCalledTimes(1);
     expect(await db.select().from(orderLalamoveBookings)).toEqual([expect.objectContaining({ bookedByName: "Ana Reyes" })]);
+  });
+
+  test("Staff's note to the rider follows the Order number in the drop-off remarks", async () => {
+    const { db, order } = await packed();
+    const lalamove = fakeLalamove();
+    await bookLalamove(db, lalamove, order.id, staff, "Call on arrival, gate code 1234");
+    expect(lalamove.placeOrder.mock.calls[0][0].recipient.remarks).toBe(`Order #${order.id}\nCall on arrival, gate code 1234`);
+    const plain = await packed();
+    const other = fakeLalamove();
+    await bookLalamove(plain.db, other, plain.order.id, staff);
+    expect(other.placeOrder.mock.calls[0][0].recipient.remarks).toBe(`Order #${plain.order.id}`);
   });
 
   test("refuses before packing and without a pin", async () => {

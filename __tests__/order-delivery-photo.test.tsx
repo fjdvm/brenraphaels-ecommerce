@@ -73,6 +73,19 @@ describe("Delivery photo on the Order card", () => {
     expect(screen.queryByRole("img", { name: /Delivery photo/ })).toBeNull();
   });
 
+  test("an Order Lalamove delivered shows Lalamove's proof of delivery in place of a Staff photo", () => {
+    render(<OrdersBrowser focusOrderId={7} orders={[{ order: { ...order("delivered", null), courierProofOfDelivery: true }, feedback: null, returnInProgress: false }]} />);
+    expect(screen.getByText("Proof of delivery · Lalamove")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Lalamove proof of delivery for Order #7" }).getAttribute("src")).toBe("/api/orders/7/delivery-photo");
+    expect(screen.queryByText("No photo")).toBeNull();
+  });
+
+  test("a Staff photo wins over Lalamove's proof", () => {
+    render(<OrdersBrowser focusOrderId={7} orders={[{ order: { ...order("delivered", "file-1"), courierProofOfDelivery: true }, feedback: null, returnInProgress: false }]} />);
+    expect(screen.getByRole("img", { name: "Delivery photo for Order #7" })).toBeTruthy();
+    expect(screen.queryByText("Proof of delivery · Lalamove")).toBeNull();
+  });
+
   test("replaces the image with a notice when the photo cannot be loaded", () => {
     openOrder("delivered", "file-1");
     fireEvent.error(screen.getByRole("img", { name: "Delivery photo for Order #7" }));

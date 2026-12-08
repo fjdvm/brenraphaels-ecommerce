@@ -398,7 +398,7 @@ function OrderDetails({
 
       {order.courier && order.status === "dispatched" ? <TrackDelivery orderId={order.id} courier={order.courier} /> : null}
 
-      {order.status === "delivered" || order.status === "received" ? <DeliveryPhoto fileId={order.deliveryPhotoFileId} removedAt={order.deliveryPhotoRemovedAt} orderId={order.id} /> : null}
+      {order.status === "delivered" || order.status === "received" ? <DeliveryPhoto fileId={order.deliveryPhotoFileId} courierProof={Boolean(order.courierProofOfDelivery)} removedAt={order.deliveryPhotoRemovedAt} orderId={order.id} /> : null}
 
       {order.status === "delivered" && order.fulfillmentMethod === "delivery" ? <MessageUsAboutOrder orderId={order.id} /> : null}
 
@@ -458,21 +458,25 @@ function fulfilmentLabel(order: Order) {
   return order.status === "delivered" || order.status === "received" ? `Delivered · ${courier}` : "Delivery";
 }
 
-function DeliveryPhoto({ orderId, fileId, removedAt }: { orderId: number; fileId: string | null; removedAt: Order["deliveryPhotoRemovedAt"] }) {
+/** Staff's Delivery photo, or for an Order Lalamove delivered, Lalamove's proof of delivery (the recipient's signature or photo). */
+function DeliveryPhoto({ orderId, fileId, courierProof, removedAt }: { orderId: number; fileId: string | null; courierProof: boolean; removedAt: Order["deliveryPhotoRemovedAt"] }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [viewer, setViewer] = useState<number | null>(null);
   const src = `/api/orders/${orderId}/delivery-photo`;
-  const alt = `Delivery photo for Order #${orderId}`;
+  const fromCourier = !fileId && courierProof;
+  const label = fromCourier ? "Proof of delivery · Lalamove" : "Delivery photo";
+  const alt = fromCourier ? `Lalamove proof of delivery for Order #${orderId}` : `Delivery photo for Order #${orderId}`;
+  const shown = Boolean(fileId) || fromCourier;
   return (
-    <section aria-label="Delivery photo" className="flex flex-col gap-2 bg-surface-soft p-[18px]">
-      <p className="text-xs tracking-[0.35px] text-muted">Delivery photo</p>
-      {fileId && failed ? (
+    <section aria-label={label} className="flex flex-col gap-2 bg-surface-soft p-[18px]">
+      <p className="text-xs tracking-[0.35px] text-muted">{label}</p>
+      {shown && failed ? (
         <p className="text-sm text-body">Photo unavailable</p>
-      ) : fileId ? (
+      ) : shown ? (
         <>
           <button
-            aria-label="Enlarge Delivery photo"
+            aria-label={`Enlarge ${label}`}
             className="relative flex max-h-80 min-h-40 max-w-sm cursor-zoom-in items-center justify-center bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             disabled={!loaded}
             onClick={() => setViewer(0)}
@@ -486,13 +490,13 @@ function DeliveryPhoto({ orderId, fileId, removedAt }: { orderId: number; fileId
             index={viewer}
             items={[{
               key: src,
-              caption: "Delivery photo",
+              caption: label,
               // eslint-disable-next-line @next/next/no-img-element
               stage: <img alt={alt} className="max-h-full max-w-full object-contain" src={src} />,
               // eslint-disable-next-line @next/next/no-img-element
               thumbnail: <img alt="" className="size-full object-cover" src={src} />,
             }]}
-            label="Delivery photo"
+            label={label}
             onIndexChange={setViewer}
           />
         </>

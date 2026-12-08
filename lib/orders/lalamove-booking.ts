@@ -47,12 +47,14 @@ const STORE_PHONE = phones.find((phone) => phone.label === "Store")?.number ?? p
 
 /**
  * Staff book a Lalamove rider for a packed Delivery Order: a fresh quote (checkout quotes expire after minutes), then the
- * booking. The Order row is locked meanwhile, so two clicks never book two riders; an Order with a live booking gets that
+ * booking. Staff may add a note for the rider, sent after the Order number in the drop-off remarks. The Order row is locked meanwhile, so two clicks never book two riders; an Order with a live booking gets that
  * booking back. Booking is an outside effect, so CREOMS waits for this answer and never shows it optimistically.
  * A dispatched Order with a failed delivery books again only for an attempt recorded before 2026-12-07 with a rebook next step;
  * since then every failure is cancelled and refunded. The new booking then replaces the failed run's link and closes it.
  */
-export async function bookLalamove(db: Db, client: LalamoveClient, orderId: number, staff: { staffId: string; staffName: string }): Promise<BookingResult> {
+export async function bookLalamove(
+  db: Db, client: LalamoveClient, orderId: number, staff: { staffId: string; staffName: string }, note?: string,
+): Promise<BookingResult> {
   return db.transaction(async (transaction) => {
     const [order] = await transaction.select().from(orders).where(eq(orders.id, orderId)).for("update");
     if (!order) throw new LalamoveBookingError("Order was not found.");
@@ -82,7 +84,7 @@ export async function bookLalamove(db: Db, client: LalamoveClient, orderId: numb
     let booking = await client.placeOrder({
       quote,
       sender: { name: "Bren Raphael's", phone: STORE_PHONE },
-      recipient: { name: customer?.name ?? "Customer", phone: customer?.phone || STORE_PHONE, remarks: `Order #${orderId}` },
+      recipient: { name: customer?.name ?? "Customer", phone: customer?.phone || STORE_PHONE, remarks: note ? `Order #${orderId}\n${note}` : `Order #${orderId}` },
       orderReference: `order-${orderId}`,
     });
     if (!booking.shareLink) booking = await client.getOrder(booking.orderId).catch(() => booking);
