@@ -153,7 +153,8 @@ const toMoneyBack = (raw: RawMoneyBack): XenditRefund => ({
 });
 
 export class XenditError extends Error {
-  constructor(message: string, readonly status?: number) {
+  /** Xendit's HTTP status and `error_code` (such as RATE_LIMIT_EXCEEDED), when Xendit answered with an error. */
+  constructor(message: string, readonly status?: number, readonly code?: string) {
     super(message);
     this.name = "XenditError";
   }
@@ -224,7 +225,7 @@ export function createXenditClient(config: XenditConfig, fetcher: typeof fetch =
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const json = (await response.json().catch(() => ({}))) as T & { message?: string; error_code?: string };
-    if (!response.ok) throw new XenditError(json.message || json.error_code || `Xendit answered ${response.status}.`, response.status);
+    if (!response.ok) throw new XenditError(json.message || json.error_code || `Xendit answered ${response.status}.`, response.status, json.error_code);
     return json;
   }
 
