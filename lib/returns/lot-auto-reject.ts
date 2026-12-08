@@ -4,7 +4,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { processActor, type AuditInput } from "../audit/record";
 import { orderReturnItems } from "../db/schema";
 import { createReturnLots, imsLots, type ImsLots, type LotCheck } from "./return-lots";
-import { createReturnStore, ReturnTransitionError, type ReturnActor } from "./returns";
+import { createReturnStore, LOT_CHECK_ACTOR_ID, ReturnTransitionError, type ReturnActor } from "./returns";
 
 /**
  * The Lot check (owner's decision, 2026-12-08): right after a Customer asks for a refund, each item's lot code is asked of
@@ -12,7 +12,7 @@ import { createReturnStore, ReturnTransitionError, type ReturnActor } from "./re
  * rule, not AI. When IMS cannot be asked, or an item has no code, the Return waits for a Manager as before; it only ever
  * rejects a Return still Pending Review.
  */
-export const LOT_CHECK_ACTOR: ReturnActor = { type: "system", id: "lot-check", name: "Lot check" };
+export const LOT_CHECK_ACTOR: ReturnActor = { type: "system", id: LOT_CHECK_ACTOR_ID, name: "Lot check" };
 export const LOT_CHECK_AUDIT_ACTOR = processActor("lot-check", "Lot check");
 
 const REJECTING: LotCheck["result"][] = ["not-found", "other-product"];
