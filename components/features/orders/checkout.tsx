@@ -93,7 +93,7 @@ export function CheckoutView({
   liveQuotes?: boolean;
   /** Xendit is set up: prepaid Orders are paid online instead of by uploading a proof. */
   onlinePayments?: boolean;
-  /** Cash on Delivery is offered; switched off for now (owner's decision, 2026-12-06). */
+  /** Cash on Delivery is offered (on again since the owner's decision of 2026-12-08). */
   codEnabled?: boolean;
 }) {
   const router = useRouter();

@@ -133,7 +133,7 @@ export async function placeOrder(input: unknown): Promise<PlacedOrder> {
   if (!parsed.addressId) {
     throw new Error("Choose an Address for Delivery.");
   }
-  // Cash on Delivery is hidden for now: a stale page or a hand-made request asking for it is refused.
+  // While Cash on Delivery is switched off, a stale page or a hand-made request asking for it is refused.
   if (parsed.paymentMethod === "cash-on-delivery" && !COD_ENABLED) throw new Error(COD_OFF_MESSAGE);
   // The page can be stale: the shop may have switched this method off since checkout opened.
   if (isPrepaid(parsed.paymentMethod) && !(await fetchPaymentAvailability())[parsed.paymentMethod]) {

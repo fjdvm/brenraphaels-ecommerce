@@ -87,7 +87,7 @@ The courier cost of a Delivery Order. When Lalamove is set up it is the live quo
 _Avoid_: Shipping fee, quote
 
 **Payment method**:
-How a Customer will pay for an Order: Cash on Delivery, settled in cash when the Order arrives and confirmed by the shop first; or GCash, Maya or bank transfer, paid online through Xendit at checkout with no Staff confirmation (pay first, ADR-0011). Without Xendit only Cash on Delivery is offered: there is no manual way to pay. Cash on Delivery is hidden, not retired (owner's decision, 2026-12-06): `COD_ENABLED` in `lib/orders/cod.ts` is off, so checkout lists only GCash, Maya and bank (one column, Xendit only) and placing a COD Order is refused; Orders already placed as COD keep showing as they are.
+How a Customer will pay for an Order: Cash on Delivery, settled in cash when the Order arrives and confirmed by the shop first; or GCash, Maya or bank transfer, paid online through Xendit at checkout with no Staff confirmation (pay first, ADR-0011). Without Xendit only Cash on Delivery is offered: there is no manual way to pay. Cash on Delivery was hidden on 2026-12-06 and is offered again (owner's decision, 2026-12-08): `COD_ENABLED` in `lib/orders/cod.ts` is on, so checkout lists Cash on Delivery (items of ₱1,000 or less) beside GCash, Maya and bank. Switching it off hides it again and refuses new COD Orders. Cash on Delivery Returns stay switched off (`COD_RETURNS_ENABLED` in `lib/returns/return-rules.ts`).
 _Avoid_: Payment type
 
 **Payment proof**:
