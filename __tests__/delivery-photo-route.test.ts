@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { customers, orders } from "../lib/db/schema";
+import { customers, orderLalamoveBookings, orders } from "../lib/db/schema";
 import { createTestDatabase } from "./helpers/test-database";
 import { uniqueContactNumber } from "./helpers/contact-number";
 
@@ -77,4 +77,27 @@ test("a gateway failure or an unusable address is a 502, not a redirect", async 
   gateway.mockResolvedValueOnce(Response.json({ id: "file-1", url: "http://files.test/insecure" }));
   expect((await get(id)).status).toBe(502);
   expect((await get("abc")).status).toBe(400);
+});
+
+async function lalamoveDelivered(customerId: string, status: "delivered" | "received" | "dispatched", podImageUrl: string | null) {
+  const [row] = await db.insert(orders).values({ customerId, status, fulfillmentMethod: "delivery", courier: "Lalamove",
+    paymentMethod: "cash-on-delivery", subtotalInCentavos: 10000 }).returning();
+  await db.insert(orderLalamoveBookings).values({ id: `LL-${row.id}`, orderId: row.id, status: status === "dispatched" ? "ON_GOING" : "COMPLETED",
+    priceInCentavos: 12800, podImageUrl, bookedById: "s1", bookedByName: "Ana Reyes" });
+  return row.id;
+}
+
+test("an Order Lalamove delivered sends its owner to Lalamove's proof of delivery, without the gateway", async () => {
+  const response = await get(await lalamoveDelivered("c1", "delivered", "https://pod.lalamove.test/sig.png"));
+  expect(response.status).toBe(302);
+  expect(response.headers.get("Location")).toBe("https://pod.lalamove.test/sig.png");
+  expect((await get(await lalamoveDelivered("c1", "received", "https://pod.lalamove.test/2.png"))).headers.get("Location")).toBe("https://pod.lalamove.test/2.png");
+  expect(gateway).not.toHaveBeenCalled();
+});
+
+test("Lalamove's proof is never shown before delivery, to another Customer, or when it is not https", async () => {
+  expect((await get(await lalamoveDelivered("c1", "dispatched", "https://pod.lalamove.test/sig.png"))).status).toBe(404);
+  expect((await get(await lalamoveDelivered("c2", "delivered", "https://pod.lalamove.test/sig.png"))).status).toBe(404);
+  expect((await get(await lalamoveDelivered("c1", "delivered", "http://pod.lalamove.test/sig.png"))).status).toBe(404);
+  expect((await get(await lalamoveDelivered("c1", "delivered", null))).status).toBe(404);
 });

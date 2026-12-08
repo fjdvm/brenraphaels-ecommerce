@@ -11,7 +11,7 @@ import { gatewayProductImages, productThumbnail, type ProductImageFiles, type Pr
 import { and, asc, desc, eq, inArray, isNull, isNotNull, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
-import { orderCancellations, orderCancelRequests, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products, stockOutbox } from "../db/schema";
+import { orderCancellations, orderCancelRequests, orderLalamoveBookings, failedDeliveries, addresses, cartLines, customerNotifications, customers, orderCancelledItems, orderDeliveryAddresses, orderLines, orderPaymentProofs, orders, orderXenditInvoices, productImages, products, stockOutbox } from "../db/schema";
 import { cancelRequestDeclinedEmail, cancelRequestReceivedEmail } from "../email/cancel-request-emails";
 import { courierBooking, deliveryProofLink, type CourierBooking } from "../validators/courier";
 import { fileIdField } from "../validators/file-id";
@@ -130,6 +130,8 @@ export type Order = {
   /** File id of the Delivery photo; null before delivery, for legacy Orders, or after retention removes it. */
   deliveryPhotoFileId: string | null;
   deliveryPhotoRemovedAt: Date | null;
+  /** True once Lalamove reported a proof of delivery for the delivered Order; shown to the Customer when there is no Staff photo. */
+  courierProofOfDelivery?: boolean;
   /** The courier's page proving a manual booking was delivered (owner's decision, 2026-12-06). */
   deliveryProofUrl?: string | null;
   /** The cash a Cash on Delivery Order collected, saved by Staff when completing it; null for any other Order or before it is recorded. */
@@ -322,6 +324,14 @@ export function createOrderStore<
     return { invoiceId: paid.id, channel: paid.paymentChannel, paidAt: paid.paidAt, amountInCentavos: paid.paidAmountInCentavos ?? paid.amountInCentavos };
   }
 
+  /** Only a delivered Order's latest booking counts; an older, cancelled booking never proves this delivery. */
+  async function hasCourierProof(row: typeof orders.$inferSelect): Promise<boolean> {
+    if (row.courier !== "Lalamove" || (row.status !== "delivered" && row.status !== "received")) return false;
+    const [booking] = await db.select({ podImageUrl: orderLalamoveBookings.podImageUrl }).from(orderLalamoveBookings)
+      .where(eq(orderLalamoveBookings.orderId, row.id)).orderBy(desc(orderLalamoveBookings.createdAt)).limit(1);
+    return Boolean(booking?.podImageUrl);
+  }
+
   async function toOrder(row: typeof orders.$inferSelect, lines: OrderLine[]): Promise<Order> {
     let paymentProofRejection: Order["paymentProofRejection"] = null;
     if (row.paymentProofRejectedAt) {
@@ -366,6 +376,7 @@ export function createOrderStore<
       onlinePayment: row.paidById === "xendit" ? await onlinePaymentOf(row.id) : null,
       deliveryPhotoFileId: row.deliveryPhotoFileId,
       deliveryPhotoRemovedAt: row.deliveryPhotoRemovedAt,
+      courierProofOfDelivery: await hasCourierProof(row),
       deliveryProofUrl: row.deliveryProofUrl,
       codCollected: row.codCollectedAmountInCentavos !== null && row.codCollectedAt ? { amountInCentavos: row.codCollectedAmountInCentavos, at: row.codCollectedAt } : null,
       courier: row.courier === null ? null : {

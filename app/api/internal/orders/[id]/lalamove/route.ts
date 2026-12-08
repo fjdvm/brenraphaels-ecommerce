@@ -5,12 +5,16 @@ import { getDatabase } from "@/lib/db";
 import { verifyCreomsCredential } from "@/lib/orders/creoms-credential";
 import { applyLalamoveEvent, bookLalamove, LalamoveBookingError, lalamoveDetails } from "@/lib/orders/lalamove-booking";
 import { scheduleLalamoveEffects } from "@/lib/orders/lalamove-event-effects";
+import { textField } from "@/lib/validators/fields";
 import { staffAttribution } from "@/lib/validators/staff";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-const body = staffAttribution.strict();
+/** Staff's optional note to the rider, shown under "Note to drivers" in Lalamove. */
+const body = staffAttribution.extend({
+  note: textField("Note to the rider", { min: 1, max: 200, pattern: /^[^<>]*$/u, patternMessage: "Note to the rider cannot contain angle brackets", rejectInvisible: true }).optional(),
+}).strict();
 
 /**
  * CREOMS books a Lalamove rider for a packed Delivery Order. Answers with the booking's share link, which CREOMS then
@@ -24,8 +28,8 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
   if (!config) return Response.json({ error: "Lalamove booking is not set up. Book in the Lalamove app and paste the link." }, { status: 503 });
 
   try {
-    const staff = body.parse(await request.json());
-    const booking = await bookLalamove(getDatabase(), createLalamoveClient(config), orderId, staff);
+    const { note, ...staff } = body.parse(await request.json());
+    const booking = await bookLalamove(getDatabase(), createLalamoveClient(config), orderId, staff, note);
     return Response.json(booking);
   } catch (error) {
     if (error instanceof ZodError) return Response.json({ error: error.issues[0].message }, { status: 400 });

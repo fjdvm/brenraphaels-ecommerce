@@ -1,6 +1,8 @@
 
 import { createHmac, randomUUID } from "node:crypto";
 
+import { isLalamoveSandbox, sandboxRider } from "./sandbox-riders";
+
 /**
  * Lalamove API v3 for the Philippines market. Every request is signed with HMAC-SHA256 over
  * `<time>\r\n<METHOD>\r\n<path>\r\n\r\n<body>`. Only the storefront holds the keys; CREOMS books through
@@ -155,8 +157,10 @@ export function createLalamoveClient(config: LalamoveConfig, fetcher: Fetch = fe
       }>("GET", `/v3/orders/${encodeURIComponent(orderId)}/drivers/${encodeURIComponent(driverId)}`);
       const lat = toNumber(data.coordinates?.lat);
       const lng = toNumber(data.coordinates?.lng);
+      // Sandbox gives every booking the same test driver; show one of the stand-in riders instead.
+      const standIn = isLalamoveSandbox(config.baseUrl) ? sandboxRider(orderId) : null;
       return {
-        name: data.name ?? null, phone: data.phone ?? null, plate: data.plateNumber ?? null,
+        name: standIn?.name ?? data.name ?? null, phone: standIn?.phone ?? data.phone ?? null, plate: standIn?.plate ?? data.plateNumber ?? null,
         photo: data.photo && /^https:\/\//.test(data.photo) ? data.photo : null,
         location: lat !== null && lng !== null ? { lat, lng, updatedAt: toDate(data.coordinates?.updatedAt) } : null,
       };
