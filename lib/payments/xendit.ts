@@ -153,7 +153,8 @@ const toMoneyBack = (raw: RawMoneyBack): XenditRefund => ({
 });
 
 export class XenditError extends Error {
-  constructor(message: string, readonly status?: number) {
+  /** Xendit's HTTP status and `error_code` (such as RATE_LIMIT_EXCEEDED), when Xendit answered with an error. */
+  constructor(message: string, readonly status?: number, readonly code?: string) {
     super(message);
     this.name = "XenditError";
   }
@@ -224,7 +225,7 @@ export function createXenditClient(config: XenditConfig, fetcher: typeof fetch =
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const json = (await response.json().catch(() => ({}))) as T & { message?: string; error_code?: string };
-    if (!response.ok) throw new XenditError(json.message || json.error_code || `Xendit answered ${response.status}.`, response.status);
+    if (!response.ok) throw new XenditError(json.message || json.error_code || `Xendit answered ${response.status}.`, response.status, json.error_code);
     return json;
   }
 
@@ -273,14 +274,18 @@ export function createXenditClient(config: XenditConfig, fetcher: typeof fetch =
       return toInvoice(await call<RawInvoice>("GET", `/v2/invoices/${encodeURIComponent(id)}`));
     },
 
-    /** Newest first, created in [from, to); stops at MAX_TRANSACTIONS and says whether more were left. */
+    /**
+     * Created in [from, to), in Xendit's own order (by created date); stops at MAX_TRANSACTIONS and says whether more
+     * were left. Only parameters Xendit's List Transactions documents are sent: it has `created[gte]` and
+     * `created[lte]` (no `created[lt]`) and no sort parameters, so the end is sent as `to` minus one millisecond.
+     */
     async listTransactions(range: { from?: Date; to?: Date } = {}): Promise<{ transactions: XenditTransaction[]; truncated: boolean }> {
       const transactions: XenditTransaction[] = [];
       let afterId: string | undefined;
       for (;;) {
-        const query = new URLSearchParams({ limit: String(TRANSACTIONS_PAGE), sort_by: "created", sort_order: "desc" });
+        const query = new URLSearchParams({ limit: String(TRANSACTIONS_PAGE) });
         if (range.from) query.set("created[gte]", range.from.toISOString());
-        if (range.to) query.set("created[lt]", range.to.toISOString());
+        if (range.to) query.set("created[lte]", new Date(range.to.getTime() - 1).toISOString());
         if (afterId) query.set("after_id", afterId);
         const page = await call<{ data?: RawTransaction[]; has_more?: boolean }>("GET", `/transactions?${query}`);
         const data = page.data ?? [];

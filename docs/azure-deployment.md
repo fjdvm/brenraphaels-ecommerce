@@ -95,6 +95,24 @@ fallbacks for gateway, image, cron and CREOMS settings. Set the canonical public
 URL and process settings as above. An unset required secret fails before Azure is
 changed; optional values are never sent as empty Azure secrets.
 
+## Xendit dashboard webhooks
+
+Xendit sends each kind of event only to the URL saved for it in the Xendit
+dashboard (Settings → Webhooks). Test mode and live mode keep separate lists, so
+set all three again when switching to live keys. Every one is checked with the
+same `XENDIT_WEBHOOK_TOKEN` (the dashboard's callback verification token).
+
+| Dashboard row | URL | What breaks without it |
+| --- | --- | --- |
+| Invoices (invoice paid / expired) | `https://shop.buildwrite.me/api/webhooks/xendit` | Paid Orders stay unpaid and no receipt is emailed. |
+| Refund (Refund Status) | `https://shop.buildwrite.me/api/webhooks/xendit/refunds` | Refunds stay Pending in CREOMS. |
+| Payouts / Disbursement | `https://shop.buildwrite.me/api/webhooks/xendit/refunds` | Bank and Cash on Delivery refunds paid by payout stay Pending. |
+
+Press **Test and save** on each row; the storefront answers 200 to Xendit's
+sample. An event that fired while its URL was empty shows **URL Not Set** in
+Webhook Logs and is not delivered by **Resend Webhooks**. Settle each of those
+refunds with **Check with Xendit** on CREOMS Transactions instead.
+
 ## Verify and roll back
 
 The app runs 1–2 replicas, each 0.5 vCPU / 1 GiB, HTTPS ingress to port 3000.

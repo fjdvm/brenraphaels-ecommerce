@@ -38,7 +38,9 @@ test("CREOMS reads the Xendit ledger and balance through the storefront, which h
   ]);
   const ledgerUrl = new URL(fetcher.mock.calls.find(([u]) => String(u).includes("/transactions"))![0] as string);
   expect(ledgerUrl.searchParams.get("created[gte]")).toBe("2026-11-01T00:00:00.000Z");
-  expect(ledgerUrl.searchParams.get("created[lt]")).toBe("2026-12-01T00:00:00.000Z");
+  // Only parameters Xendit documents: created[lte] (no created[lt]) and no sort parameters.
+  expect(ledgerUrl.searchParams.get("created[lte]")).toBe("2026-11-30T23:59:59.999Z");
+  expect([...ledgerUrl.searchParams.keys()].sort()).toEqual(["created[gte]", "created[lte]", "limit"]);
 });
 
 test("follows Xendit's pages and stops at the cap", async () => {
@@ -58,4 +60,18 @@ test("refuses a missing or wrong-scope credential and bad dates, and says so whe
   expect((await call()).status).toBe(502);
   vi.stubEnv("XENDIT_SECRET_KEY", "");
   expect((await call()).status).toBe(503);
+});
+
+test("passes Xendit's status and error code back with the 502, so CREOMS can tell a rate limit from an outage", async () => {
+  stubXendit((url) => url.pathname === "/balance" ? Response.json({ balance: 0 })
+    : Response.json({ error_code: "RATE_LIMIT_EXCEEDED", message: "Too many requests" }, { status: 429 }));
+  const limited = await call();
+  expect(limited.status).toBe(502);
+  expect(await limited.json()).toEqual({ error: "Xendit could not be reached.", xenditStatus: 429, xenditCode: "RATE_LIMIT_EXCEEDED" });
+
+  stubXendit(() => Response.json({ message: "Something unexpected happened" }, { status: 500 }));
+  expect(await (await call()).json()).toEqual({ error: "Xendit could not be reached.", xenditStatus: 500 });
+
+  stubXendit(() => { throw new TypeError("fetch failed"); });
+  expect(await (await call()).json()).toEqual({ error: "Xendit could not be reached." });
 });

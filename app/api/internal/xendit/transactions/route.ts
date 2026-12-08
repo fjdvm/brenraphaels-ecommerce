@@ -1,5 +1,5 @@
 import { creomsXenditCredential, verifyCreomsCredential } from "@/lib/orders/creoms-credential";
-import { createXenditClient, isTestMode, xenditConfig } from "@/lib/payments/xendit";
+import { createXenditClient, isTestMode, XenditError, xenditConfig } from "@/lib/payments/xendit";
 
 export const runtime = "nodejs";
 
@@ -13,6 +13,8 @@ const parseDate = (value: string | null) => {
  * The shop's Xendit ledger and cash balance, for CREOMS's Transactions page. CREOMS holds no Xendit key, so it
  * asks here. Read-only; read when Staff open the page or change the period, never cached and never polled.
  * `?from=` and `?to=` (ISO dates) limit the transactions; the balance is always the live one.
+ * When Xendit answers with an error, its HTTP status and `error_code` go back with the 502, so CREOMS can tell a rate
+ * limit (429) from a refused key (401/403) or a fault on Xendit's side (5xx). Neither carries anything secret.
  */
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" };
@@ -32,6 +34,7 @@ export async function GET(request: Request) {
     return Response.json({ transactions, truncated, balanceInCentavos, testMode: isTestMode(config) }, { headers });
   } catch (error) {
     console.error("The Xendit ledger could not be read for CREOMS", error);
-    return Response.json({ error: "Xendit could not be reached." }, { status: 502, headers });
+    const cause = error instanceof XenditError && error.status ? { xenditStatus: error.status, ...(error.code ? { xenditCode: error.code } : {}) } : {};
+    return Response.json({ error: "Xendit could not be reached.", ...cause }, { status: 502, headers });
   }
 }
