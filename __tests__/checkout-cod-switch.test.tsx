@@ -28,14 +28,17 @@ const cart = {
 const home = { id: 1, label: "Home", street: "1 Rizal St", barangay: "San Roque", city: "Antipolo", province: "Rizal", postalCode: "1870", country: "Philippines", isDefault: true };
 const work = { ...home, id: 2, label: "Work", isDefault: false, street: "2 Sumulong Hwy" };
 const view = (props: Partial<Parameters<typeof CheckoutView>[0]> = {}) =>
-  render(<CheckoutView cart={cart} addresses={[home, work]} onlinePayments {...props} />);
+  render(<CheckoutView cart={cart} addresses={[home, work]} onlinePayments codEnabled={false} {...props} />);
 
-describe("Cash on Delivery is hidden at checkout (2026-12-06)", () => {
-  test("the shop has it switched off", () => {
-    expect(COD_ENABLED).toBe(false);
+describe("Cash on Delivery at checkout", () => {
+  test("the shop has it switched on again (2026-12-08), and checkout offers it first", () => {
+    expect(COD_ENABLED).toBe(true);
+    render(<CheckoutView cart={cart} addresses={[home, work]} onlinePayments />);
+    expect((screen.getByLabelText(/Cash on Delivery/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByLabelText("GCash")).toBeTruthy();
   });
 
-  test("no COD choice or note, and an online method is chosen from the start", () => {
+  test("switched off, there is no COD choice or note, and an online method is chosen from the start", () => {
     view();
     expect(screen.queryByLabelText(/Cash on Delivery/)).toBeNull();
     expect(screen.queryByTestId("cod-note")).toBeNull();
