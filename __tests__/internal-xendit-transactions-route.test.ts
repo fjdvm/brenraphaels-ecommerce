@@ -67,11 +67,25 @@ test("passes Xendit's status and error code back with the 502, so CREOMS can tel
     : Response.json({ error_code: "RATE_LIMIT_EXCEEDED", message: "Too many requests" }, { status: 429 }));
   const limited = await call();
   expect(limited.status).toBe(502);
-  expect(await limited.json()).toEqual({ error: "Xendit could not be reached.", xenditStatus: 429, xenditCode: "RATE_LIMIT_EXCEEDED" });
+  expect(await limited.json()).toEqual({ error: "Xendit could not be reached.", xenditStatus: 429, xenditCode: "RATE_LIMIT_EXCEEDED", balanceInCentavos: 0, testMode: true });
 
   stubXendit(() => Response.json({ message: "Something unexpected happened" }, { status: 500 }));
   expect(await (await call()).json()).toEqual({ error: "Xendit could not be reached.", xenditStatus: 500 });
 
   stubXendit(() => { throw new TypeError("fetch failed"); });
   expect(await (await call()).json()).toEqual({ error: "Xendit could not be reached." });
+});
+
+test("sends Xendit's balance with the 502 when only the transaction list fails", async () => {
+  stubXendit((url) => url.pathname === "/balance" ? Response.json({ balance: 1003116.06 })
+    : Response.json({ error_code: "SERVER_ERROR", message: "Something unexpected happened" }, { status: 500 }));
+  const response = await call();
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({
+    error: "Xendit could not be reached.", xenditStatus: 500, xenditCode: "SERVER_ERROR", balanceInCentavos: 100311606, testMode: true,
+  });
+
+  // The balance failing alone sends no balance.
+  stubXendit((url) => url.pathname === "/balance" ? Response.json({ message: "down" }, { status: 503 }) : Response.json({ has_more: false, data: [] }));
+  expect(await (await call()).json()).toEqual({ error: "Xendit could not be reached.", xenditStatus: 503 });
 });

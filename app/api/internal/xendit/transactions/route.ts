@@ -14,7 +14,8 @@ const parseDate = (value: string | null) => {
  * asks here. Read-only; read when Staff open the page or change the period, never cached and never polled.
  * `?from=` and `?to=` (ISO dates) limit the transactions; the balance is always the live one.
  * When Xendit answers with an error, its HTTP status and `error_code` go back with the 502, so CREOMS can tell a rate
- * limit (429) from a refused key (401/403) or a fault on Xendit's side (5xx). Neither carries anything secret.
+ * limit (429) from a refused key (401/403) or a fault on Xendit's side (5xx). Neither carries anything secret. When
+ * only the list fails, the balance goes back with the 502 too.
  */
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" };
@@ -29,12 +30,15 @@ export async function GET(request: Request) {
   const config = xenditConfig();
   if (!config) return Response.json({ error: "Online payment is not set up on the storefront." }, { status: 503, headers });
   const xendit = createXenditClient(config);
-  try {
-    const [{ transactions, truncated }, balanceInCentavos] = await Promise.all([xendit.listTransactions({ from, to }), xendit.getBalance()]);
-    return Response.json({ transactions, truncated, balanceInCentavos, testMode: isTestMode(config) }, { headers });
-  } catch (error) {
-    console.error("The Xendit ledger could not be read for CREOMS", error);
-    const cause = error instanceof XenditError && error.status ? { xenditStatus: error.status, ...(error.code ? { xenditCode: error.code } : {}) } : {};
-    return Response.json({ error: "Xendit could not be reached.", ...cause }, { status: 502, headers });
+  const testMode = isTestMode(config);
+  const [list, balance] = await Promise.allSettled([xendit.listTransactions({ from, to }), xendit.getBalance()]);
+  if (list.status === "fulfilled" && balance.status === "fulfilled") {
+    return Response.json({ ...list.value, balanceInCentavos: balance.value, testMode }, { headers });
   }
+  const error = list.status === "rejected" ? list.reason : (balance as PromiseRejectedResult).reason;
+  console.error("The Xendit ledger could not be read for CREOMS", error);
+  const cause = error instanceof XenditError && error.status ? { xenditStatus: error.status, ...(error.code ? { xenditCode: error.code } : {}) } : {};
+  // Xendit's balance can answer while its transaction list fails: send it, so CREOMS keeps the balance current.
+  const kept = balance.status === "fulfilled" ? { balanceInCentavos: balance.value, testMode } : {};
+  return Response.json({ error: "Xendit could not be reached.", ...cause, ...kept }, { status: 502, headers });
 }
