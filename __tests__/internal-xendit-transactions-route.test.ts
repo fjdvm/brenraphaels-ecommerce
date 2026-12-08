@@ -38,7 +38,9 @@ test("CREOMS reads the Xendit ledger and balance through the storefront, which h
   ]);
   const ledgerUrl = new URL(fetcher.mock.calls.find(([u]) => String(u).includes("/transactions"))![0] as string);
   expect(ledgerUrl.searchParams.get("created[gte]")).toBe("2026-11-01T00:00:00.000Z");
-  expect(ledgerUrl.searchParams.get("created[lt]")).toBe("2026-12-01T00:00:00.000Z");
+  // Only parameters Xendit documents: created[lte] (no created[lt]) and no sort parameters.
+  expect(ledgerUrl.searchParams.get("created[lte]")).toBe("2026-11-30T23:59:59.999Z");
+  expect([...ledgerUrl.searchParams.keys()].sort()).toEqual(["created[gte]", "created[lte]", "limit"]);
 });
 
 test("follows Xendit's pages and stops at the cap", async () => {
