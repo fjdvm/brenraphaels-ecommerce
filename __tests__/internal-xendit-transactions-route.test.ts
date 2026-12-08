@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { creomsXenditCredential, mintCreomsCredential } from "../lib/orders/creoms-credential";
-import { MAX_TRANSACTIONS } from "../lib/payments/xendit";
+import { MAX_TRANSACTIONS, TRANSACTION_TYPES } from "../lib/payments/xendit";
 
 const secret = "x".repeat(40);
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -88,4 +88,49 @@ test("sends Xendit's balance with the 502 when only the transaction list fails",
   // The balance failing alone sends no balance.
   stubXendit((url) => url.pathname === "/balance" ? Response.json({ message: "down" }, { status: 503 }) : Response.json({ has_more: false, data: [] }));
   expect(await (await call()).json()).toEqual({ error: "Xendit could not be reached.", xenditStatus: 503 });
+});
+
+test("when Xendit's whole list fails on its side, lists each type on its own and leaves out only the type that fails", async () => {
+  // Xendit's test account since 2026-12-08: any list holding one of two PAYMENT records answers 500.
+  const fetcher = stubXendit((url) => {
+    if (url.pathname === "/balance") return Response.json({ balance: 1003116.06 });
+    const type = url.searchParams.get("types");
+    if (!type || type === "PAYMENT") return Response.json({ error_code: "SERVER_ERROR", message: "Something unexpected happened" }, { status: 500 });
+    if (type === "TOPUP") return Response.json({ has_more: false, data: [raw("txn_top", { type: "TOPUP", reference_id: "topupactivity-1", created: "2026-11-02T00:00:00Z" })] });
+    if (type === "REFUND") return Response.json({ has_more: false, data: [raw("txn_ref", { type: "REFUND", created: "2026-11-03T00:00:00Z" })] });
+    return Response.json({ has_more: false, data: [] });
+  });
+  const response = await call("?from=2026-11-01T00:00:00.000Z&to=2026-12-01T00:00:00.000Z");
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({ balanceInCentavos: 100311606, truncated: false, paymentsUnlisted: true, unlistedTypes: ["PAYMENT"] });
+  // Newest first, across types.
+  expect(body.transactions.map((t: { id: string }) => t.id)).toEqual(["txn_ref", "txn_top"]);
+
+  const listUrls = fetcher.mock.calls.map(([u]) => new URL(u as string)).filter((u) => u.pathname === "/transactions");
+  // One call for the whole list, then one per type; each carries one type and the same period.
+  expect(listUrls).toHaveLength(1 + TRANSACTION_TYPES.length);
+  expect(listUrls.slice(1).map((u) => u.searchParams.getAll("types"))).toEqual(TRANSACTION_TYPES.map((t) => [t]));
+  expect(listUrls.every((u) => u.searchParams.get("created[gte]") === "2026-11-01T00:00:00.000Z")).toBe(true);
+});
+
+test("a healthy list reads once and says nothing is unlisted", async () => {
+  const fetcher = stubXendit((url) => url.pathname === "/balance" ? Response.json({ balance: 0 }) : Response.json({ has_more: false, data: [raw("txn_1")] }));
+  const body = await (await call()).json();
+  expect(body).toMatchObject({ paymentsUnlisted: false, unlistedTypes: [] });
+  expect(fetcher.mock.calls.filter(([u]) => new URL(u as string).pathname === "/transactions")).toHaveLength(1);
+});
+
+test("a rate limit or refused key while listing by type still fails the whole read", async () => {
+  for (const [status, code] of [[429, "RATE_LIMIT_EXCEEDED"], [401, "INVALID_API_KEY"]] as const) {
+    stubXendit((url) => {
+      if (url.pathname === "/balance") return Response.json({ balance: 0 });
+      if (url.searchParams.get("types") === "REFUND") return Response.json({ error_code: code }, { status });
+      if (!url.searchParams.get("types") || url.searchParams.get("types") === "PAYMENT") return Response.json({ error_code: "SERVER_ERROR" }, { status: 500 });
+      return Response.json({ has_more: false, data: [] });
+    });
+    const response = await call();
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ xenditStatus: status, xenditCode: code });
+  }
 });

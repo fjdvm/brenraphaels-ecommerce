@@ -16,6 +16,8 @@ const parseDate = (value: string | null) => {
  * When Xendit answers with an error, its HTTP status and `error_code` go back with the 502, so CREOMS can tell a rate
  * limit (429) from a refused key (401/403) or a fault on Xendit's side (5xx). Neither carries anything secret. When
  * only the list fails, the balance goes back with the 502 too.
+ * When Xendit's whole list fails on its side, the client lists each type on its own; the 200 then names the types
+ * Xendit could not list (`unlistedTypes`, and `paymentsUnlisted` for PAYMENT), so CREOMS can say what is missing.
  */
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" };

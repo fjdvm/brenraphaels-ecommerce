@@ -36,6 +36,27 @@ export type XenditTransaction = {
 export const MAX_TRANSACTIONS = 500;
 const TRANSACTIONS_PAGE = 50;
 
+/**
+ * Every `types` value Xendit's List Transactions filters by (checked one by one on 2026-12-08). Its validation message
+ * also names REMITTANCE_COLLECTION, but filtering by it answers 400 "invalid transaction type to filter".
+ */
+export const TRANSACTION_TYPES = [
+  "PAYMENT", "TOPUP", "REFUND", "DISBURSEMENT", "BATCH_DISBURSEMENT", "WITHDRAWAL", "TRANSFER", "TRANSFER_IN",
+  "TRANSFER_OUT", "PLATFORM_FEE", "CASHBACK", "REMITTANCE", "REMITTANCE_PAYOUT", "IN_PERSON_PAYMENT", "CONVERSION", "OTHER",
+] as const;
+
+export type XenditTransactionList = {
+  transactions: XenditTransaction[];
+  truncated: boolean;
+  /** Xendit could not list its PAYMENT lines (a fault on its side); online payments come from the shop's own records. */
+  paymentsUnlisted: boolean;
+  /** Every type Xendit could not list on its side, so left out of `transactions`. */
+  unlistedTypes: string[];
+};
+
+/** A fault on Xendit's side (5xx), as opposed to a rate limit, a refused key or no answer at all. */
+const xenditFault = (error: unknown) => error instanceof XenditError && (error.status ?? 0) >= 500;
+
 type RawTransaction = {
   id: string; type: string; status: string; amount: number; currency: string; cashflow?: string;
   channel_code?: string | null; channel_category?: string | null; reference_id?: string | null; created: string;
@@ -278,22 +299,61 @@ export function createXenditClient(config: XenditConfig, fetcher: typeof fetch =
      * Created in [from, to), in Xendit's own order (by created date); stops at MAX_TRANSACTIONS and says whether more
      * were left. Only parameters Xendit's List Transactions documents are sent: it has `created[gte]` and
      * `created[lte]` (no `created[lt]`) and no sort parameters, so the end is sent as `to` minus one millisecond.
+     *
+     * Xendit's list answers 500 for any period holding a record it cannot read on its side (two PAYMENT records in the
+     * test account since 2026-12-08), while every type listed on its own still answers. So when the whole list fails
+     * on Xendit's side, each type is listed on its own, one call after another (Xendit reads only the first `types`
+     * value): a type that still fails on Xendit's side is left out and named in `unlistedTypes`, so the rest of the
+     * ledger still syncs. A rate limit or a refused key still fails the whole read, as does every type failing.
      */
-    async listTransactions(range: { from?: Date; to?: Date } = {}): Promise<{ transactions: XenditTransaction[]; truncated: boolean }> {
-      const transactions: XenditTransaction[] = [];
-      let afterId: string | undefined;
-      for (;;) {
-        const query = new URLSearchParams({ limit: String(TRANSACTIONS_PAGE) });
-        if (range.from) query.set("created[gte]", range.from.toISOString());
-        if (range.to) query.set("created[lte]", new Date(range.to.getTime() - 1).toISOString());
-        if (afterId) query.set("after_id", afterId);
-        const page = await call<{ data?: RawTransaction[]; has_more?: boolean }>("GET", `/transactions?${query}`);
-        const data = page.data ?? [];
-        transactions.push(...data.map(toTransaction));
-        if (!page.has_more || data.length === 0) return { transactions, truncated: false };
-        if (transactions.length >= MAX_TRANSACTIONS) return { transactions: transactions.slice(0, MAX_TRANSACTIONS), truncated: true };
-        afterId = data[data.length - 1].id;
+    async listTransactions(range: { from?: Date; to?: Date } = {}): Promise<XenditTransactionList> {
+      async function listPages(type?: string): Promise<{ transactions: XenditTransaction[]; truncated: boolean }> {
+        const transactions: XenditTransaction[] = [];
+        let afterId: string | undefined;
+        for (;;) {
+          const query = new URLSearchParams({ limit: String(TRANSACTIONS_PAGE) });
+          if (type) query.set("types", type);
+          if (range.from) query.set("created[gte]", range.from.toISOString());
+          if (range.to) query.set("created[lte]", new Date(range.to.getTime() - 1).toISOString());
+          if (afterId) query.set("after_id", afterId);
+          const page = await call<{ data?: RawTransaction[]; has_more?: boolean }>("GET", `/transactions?${query}`);
+          const data = page.data ?? [];
+          transactions.push(...data.map(toTransaction));
+          if (!page.has_more || data.length === 0) return { transactions, truncated: false };
+          if (transactions.length >= MAX_TRANSACTIONS) return { transactions: transactions.slice(0, MAX_TRANSACTIONS), truncated: true };
+          afterId = data[data.length - 1].id;
+        }
       }
+
+      let firstError: unknown;
+      try {
+        return { ...(await listPages()), paymentsUnlisted: false, unlistedTypes: [] };
+      } catch (error) {
+        if (!xenditFault(error)) throw error;
+        firstError = error;
+      }
+
+      const transactions: XenditTransaction[] = [];
+      const unlistedTypes: string[] = [];
+      let truncated = false;
+      for (const type of TRANSACTION_TYPES) {
+        try {
+          const listed = await listPages(type);
+          transactions.push(...listed.transactions);
+          truncated ||= listed.truncated;
+        } catch (error) {
+          if (!xenditFault(error)) throw error;
+          unlistedTypes.push(type);
+        }
+      }
+      if (unlistedTypes.length === TRANSACTION_TYPES.length) throw firstError;
+      transactions.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
+      return {
+        transactions: transactions.slice(0, MAX_TRANSACTIONS),
+        truncated: truncated || transactions.length > MAX_TRANSACTIONS,
+        paymentsUnlisted: unlistedTypes.includes("PAYMENT"),
+        unlistedTypes,
+      };
     },
 
     /** One transaction in full: fee, net amount, settlement and the Payments API ids. */
