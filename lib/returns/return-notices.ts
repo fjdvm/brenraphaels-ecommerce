@@ -14,12 +14,13 @@ type ReturnRow = typeof orderReturns.$inferSelect;
 const noticeStatuses = ["requested", "approved", "declined", "goods received", "refunded", "replaced"] as const;
 
 /** One message, worded once for both the email and the in-app Notification. */
-export function returnNoticeContent(record: ReturnRow, siteUrl: string) {
+export function returnNoticeContent(record: ReturnRow & { reopened?: boolean }, siteUrl: string) {
   const number = `RMA-${record.id}`;
   const link = `${siteUrl.replace(/\/$/, "")}/profile/orders?order=${record.orderId}`;
   const button = { label: "View your refund request", link };
   switch (record.status) {
     case "requested":
+      if (record.reopened) return { title: `Refund request ${number} is being reviewed again`, body: `Our team is checking your refund request ${number} again. We'll let you know the outcome.`, button };
       return { title: `Refund request ${number} received`, body: `We've received your refund request ${number}. Our team will review it and let you know.`, button };
     case "approved": {
       const resolution = record.finalResolution ?? record.preferredResolution;
@@ -62,7 +63,7 @@ const gatewaySenders: ReturnNoticeSenders = { email: (e) => sendAppEmail(e), not
  * committed and never throws, so a mail failure cannot undo or hide the decision; failures are logged.
  */
 export async function notifyReturnChange<TQueryResult extends PgQueryResultHKT, TSchema extends Record<string, unknown>>(
-  db: PgDatabase<TQueryResult, TSchema>, record: ReturnRow, senders: ReturnNoticeSenders = gatewaySenders,
+  db: PgDatabase<TQueryResult, TSchema>, record: ReturnRow & { reopened?: boolean }, senders: ReturnNoticeSenders = gatewaySenders,
 ): Promise<void> {
   if (!(noticeStatuses as readonly string[]).includes(record.status)) return;
   try {

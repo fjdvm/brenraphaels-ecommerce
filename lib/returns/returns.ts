@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
@@ -18,6 +18,13 @@ const actorSchema = z.object({
   id: staffAttribution.shape.staffId,
   name: staffAttribution.shape.staffName,
 }).strict();
+/** Reopen for review: the note a Manager gives when sending a Return the Lot check rejected back to Pending Review. */
+export const reopenNoteField = multilineTextField("Note", {
+  max: 1000, pattern: /^[^<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/u,
+  patternMessage: "Note cannot contain angle brackets or control characters",
+});
+const reopenDecisionSchema = z.object({ status: z.literal("requested"), reopenNote: reopenNoteField }).strict();
+
 export const returnDecisionSchema = z.discriminatedUnion("status", [z.object({
   status: z.literal("approved"),
   /** Returns are refund-only (owner's decision, 2026-12-06); `replacement` is refused. */
@@ -40,7 +47,15 @@ export const returnDecisionSchema = z.discriminatedUnion("status", [z.object({
     patternMessage: "Decline reason cannot contain angle brackets or control characters",
   }) }).strict(),
   z.object({ status: z.literal("cancelled") }).strict(),
+  /**
+   * Reopen for review: a Manager sends a Return the Lot check rejected back to Pending Review, with a note saying why
+   * (owner's request, 2026-12-08). Only a Lot-check rejection reopens; a person's rejection stays final.
+   */
+  reopenDecisionSchema,
 ]);
+
+/** The Lot check's own id in the history, so a reopen can tell its rejection from a person's. */
+export const LOT_CHECK_ACTOR_ID = "lot-check";
 
 export class ReturnTransitionError extends Error {}
 
@@ -62,8 +77,17 @@ export function createReturnStore<
       if (!current) throw new ReturnTransitionError("Return not found.");
       const [order] = await tx.select().from(orders).where(eq(orders.id, current.orderId)).for("update");
       if (actor.type === "customer" && actor.id !== order.customerId) throw new ReturnTransitionError("Return not found.");
+      let lotCheckRejected = false;
+      if (decision.status === "requested" && current.status === "declined") {
+        const [lastDecline] = await tx.select({ actorType: orderReturnHistory.actorType, actorId: orderReturnHistory.actorId })
+          .from(orderReturnHistory).where(and(eq(orderReturnHistory.returnId, id), eq(orderReturnHistory.status, "declined")))
+          .orderBy(desc(orderReturnHistory.occurredAt), desc(orderReturnHistory.id)).limit(1);
+        lotCheckRejected = lastDecline?.actorType === "system" && lastDecline.actorId === LOT_CHECK_ACTOR_ID;
+        if (actor.type === "staff" && !lotCheckRejected) throw new ReturnTransitionError("Only a Return the Lot check rejected can be reopened.");
+      }
       const allowed = (actor.type === "customer" && decision.status === "cancelled" && current.status === "requested") ||
-        (actor.type === "system" && decision.status === "declined" && current.status === "requested") || (actor.type === "staff" && (
+        (actor.type === "system" && decision.status === "declined" && current.status === "requested") ||
+        (actor.type === "staff" && decision.status === "requested" && current.status === "declined" && lotCheckRejected) || (actor.type === "staff" && (
         ((decision.status === "approved" || decision.status === "declined") && current.status === "requested") ||
         (decision.status === "goods received" && current.status === "approved" && current.goodsRequired === true) ||
         (decision.status === "refunded" &&
@@ -102,18 +126,23 @@ export function createReturnStore<
           refundAmountInCentavos: decision.refundAmountInCentavos, refundPaidMethod: decision.refundPaidMethod, refundPaidOn: decision.refundedOn, refundReference: decision.refundReference,
           ...(deliveryFee > 0 ? { refundDeliveryFeeInCentavos: deliveryFee, refundDeliveryFeeReason: decision.deliveryFeeReason } : {}) } : {}),
         ...(decision.status === "declined" ? { declineReason: decision.declineReason } : {}),
+        ...(decision.status === "requested" ? { declineReason: null } : {}),
       }).where(eq(orderReturns.id, id)).returning();
-      await tx.insert(orderReturnHistory).values({ returnId: id, status: updated.status, actorType: actor.type,
+      const reopened = decision.status === "requested";
+      const [history] = await tx.insert(orderReturnHistory).values({ returnId: id, status: updated.status, actorType: actor.type,
         actorId: actor.id, actorName: actor.name, occurredAt: at,
-        note: decision.status === "declined" ? decision.declineReason : null });
-      const content = returnNoticeContent(updated, "");
+        note: decision.status === "declined" ? decision.declineReason : decision.status === "requested" ? decision.reopenNote : null })
+        .returning({ id: orderReturnHistory.id });
+      const content = returnNoticeContent({ ...updated, reopened }, "");
+      // A reopen is its own notice; the first Requested notice already used `return.requested:<id>`.
+      const kind = reopened ? "reopened" : updated.status.replace(" ", "-");
       if (content) await tx.insert(customerNotifications).values({
-        idempotencyKey: `return.${updated.status.replace(" ", "-")}:${id}`,
+        idempotencyKey: reopened ? `return.reopened:${id}:${history.id}` : `return.${kind}:${id}`,
         orderId: updated.orderId, customerId: order.customerId,
-        type: `return.${updated.status.replace(" ", "-")}`,
+        type: `return.${kind}`,
         title: content.title, body: content.body, link: content.button.link,
       }).onConflictDoNothing();
-      return { ...updated, number: formatReturnNumber(id), customerId: order.customerId, actedBy: { ...actor, at } };
+      return { ...updated, reopened, number: formatReturnNumber(id), customerId: order.customerId, actedBy: { ...actor, at } };
     });
   }
   return { transition };
