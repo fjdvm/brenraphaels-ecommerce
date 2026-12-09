@@ -26,7 +26,7 @@ export function returnStateOf(returns: readonly { status: string }[] | undefined
   return null;
 }
 
-export type TrackerStep = { label: string; state: "done" | "current" | "upcoming" };
+export type TrackerStep = { label: string; state: "done" | "current" | "upcoming" | "failed" };
 export type OrderBadge = { text: string; tone: "lavender" | "neutral" | "warning" };
 
 /**
@@ -34,7 +34,7 @@ export type OrderBadge = { text: string; tone: "lavender" | "neutral" | "warning
  * Worked out from the status, the payment method and an open failed delivery; never stored.
  */
 export type OrderPhase = "to-pay" | "to-ship" | "to-receive" | "delivered" | "completed" | "failed" | "cancelled";
-/** A chip on My orders: Ongoing (every phase still moving), a phase, To rate (completed and not yet rated), Returns, or All. */
+/** A chip on My orders: Ongoing (every phase still moving, a failed delivery aside), a phase, To rate (completed and not yet rated), Returns, or All. */
 export type OrderTab = "ongoing" | OrderPhase | "to-rate" | "returns" | "all";
 
 export const ORDER_PHASE_LABELS: Record<OrderPhase, string> = {
@@ -62,8 +62,8 @@ export const ORDER_TABS: { id: OrderTab; label: string }[] = [
   { id: "all", label: "All" },
 ];
 
-/** The phases an Order is still moving through: Ongoing lists them all, a failed delivery included. */
-export const ONGOING_PHASES: readonly OrderPhase[] = ["to-pay", "to-ship", "to-receive", "delivered", "failed"];
+/** The phases an Order is still moving through: Ongoing lists them all. A failed delivery lists only under Failed. */
+export const ONGOING_PHASES: readonly OrderPhase[] = ["to-pay", "to-ship", "to-receive", "delivered"];
 
 /**
  * To pay: not yet cleared to ship. A GCash, Maya or bank Order until it is paid; a Cash on Delivery Order until
@@ -112,11 +112,10 @@ export function isToRate(order: Pick<OrderView, "status">, rated: boolean) {
   return isCompletedOrReceived(order.status) && !rated;
 }
 
-const stageByPhase: Record<Exclude<OrderPhase, "cancelled">, number> = {
+const stageByPhase: Record<Exclude<OrderPhase, "cancelled" | "failed">, number> = {
   "to-pay": 0,
   "to-ship": 1,
   "to-receive": 2,
-  failed: 2,
   delivered: 3,
   completed: 3,
 };
@@ -125,6 +124,10 @@ const stageByPhase: Record<Exclude<OrderPhase, "cancelled">, number> = {
 export function orderTrackerSteps(order: OrderView, failedOpen = false): TrackerStep[] | null {
   const phase = orderPhaseOf(order, failedOpen);
   if (phase === "cancelled") return null;
+  // A failed delivery: the rider got as far as To receive, and the last stop reads Failed instead of Completed.
+  if (phase === "failed") {
+    return ["To pay", "To ship", "To receive", "Failed"].map((label, index) => ({ label, state: index < 3 ? "done" : "failed" }));
+  }
   // The last stop reads Delivered while the Order is in the Delivered phase (window or a Return still open).
   const labels = ["To pay", "To ship", order.fulfillmentMethod === "pickup" ? "Ready for pickup" : "To receive", phase === "delivered" ? "Delivered" : "Completed"];
   const stage = stageByPhase[phase];

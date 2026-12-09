@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { HandoffCard, type HandoffPhase } from "./handoff-card";
 import { trackedFetch } from "@/lib/loading-bar/store";
 import { announceRateLimit, noticeFromResponse, type RateLimitNotice } from "@/lib/rate-limit/notice";
+import { Spinner } from "@/components/ui/spinner";
 
 const chipStyle = "border border-line px-3 py-1.5 text-xs tracking-[0.35px] text-primary hover:bg-lavender-soft rounded-full";
 
@@ -171,7 +172,7 @@ export function AssistantChat({ pageOrderId }: { pageOrderId?: number }) {
           message.from === "customer" ? (
             <div className="flex flex-col items-end gap-1" key={message.id}>
               <p className="max-w-[85%] bg-primary px-4 py-3 text-sm leading-[1.5] tracking-[0.35px] text-white">{message.text}</p>
-              {message.status === "sending" ? <span className="text-xs text-muted">sending...</span> : null}
+              {message.status === "sending" ? <span className="inline-flex items-center gap-1 text-xs text-muted"><Spinner className="size-3" />sending...</span> : null}
             </div>
           ) : (
             <div className="flex flex-col gap-3.5" key={message.id}>

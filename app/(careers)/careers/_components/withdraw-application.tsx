@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 
 import { withdrawApplicationAction } from "@/app/(careers)/careers/(portal)/applications/actions";
 import { runWithToast } from "./action-toast";
+import { Spinner } from "@/components/ui/spinner";
 
 /** A quiet text button that asks before withdrawing, with progress and the result in the shared card. */
 export function WithdrawApplication({ referenceNumber }: { referenceNumber: string }) {
@@ -34,7 +35,7 @@ export function WithdrawApplication({ referenceNumber }: { referenceNumber: stri
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger disabled={pending} aria-busy={pending} className="self-start text-sm font-medium tracking-[0.35px] text-muted underline-offset-4 hover:text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-60">{pending ? "Withdrawing…" : "Withdraw application"}</DialogTrigger>
+      <DialogTrigger disabled={pending} aria-busy={pending} className="self-start text-sm font-medium tracking-[0.35px] text-muted underline-offset-4 hover:text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-60 inline-flex items-center gap-1.5">{pending ? <Spinner /> : null}{pending ? "Withdrawing…" : "Withdraw application"}</DialogTrigger>
       <DialogContent className=" p-8 sm:p-10">
         <DialogTitle className="font-serif text-2xl text-primary">Withdraw this application?</DialogTitle>
         <DialogDescription className="mt-3 text-sm leading-[1.5] tracking-[0.35px] text-body">
@@ -46,8 +47,9 @@ export function WithdrawApplication({ referenceNumber }: { referenceNumber: stri
             type="submit"
             disabled={pending}
             aria-busy={pending}
-            className="rounded-full bg-primary px-6 py-2.5 text-sm font-medium tracking-[0.45px] text-white disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-medium tracking-[0.45px] text-white disabled:cursor-not-allowed disabled:opacity-60"
           >
+            {pending ? <Spinner /> : null}
             {pending ? "Withdrawing…" : "Withdraw application"}
           </button>
         </form>

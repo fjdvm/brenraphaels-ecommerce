@@ -78,7 +78,7 @@ export function ForgotPasswordForm() {
         </div>
         <TurnstileWidget resetKey={state} />
         {state.message ? <AuthError>{state.message}</AuthError> : null}
-        <Button variant="pill" size="pill-lg" className="w-full" disabled={pending} type="submit">
+        <Button variant="pill" size="pill-lg" className="w-full" loading={pending} type="submit">
           {pending ? "Sending…" : "Send reset link"}
           {pending ? null : <ArrowRight aria-hidden className="size-5" />}
         </Button>

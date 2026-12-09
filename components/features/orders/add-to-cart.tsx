@@ -140,7 +140,7 @@ export function AddToCart({
         size="pill-lg"
         className="w-full"
         onClick={handleBuyNow}
-        disabled={pending}
+        loading={pending}
       >
         {pending ? "Adding…" : "Buy now"}
       </Button>

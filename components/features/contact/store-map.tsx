@@ -7,6 +7,7 @@ import type { CircleMarker, Map as LeafletMap, Polyline } from "leaflet";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { storeLocation } from "@/lib/site/store-info";
 import { cn } from "@/lib/utils";
 
@@ -136,8 +137,8 @@ export function StoreMap({ place, className }: { place: string; className?: stri
             Open in Maps
           </a>
         ) : null}
-        <Button disabled={busy} onClick={showRoute} size="pill-sm" type="button" variant="pill">
-          {status === "ready" ? <LocateFixed aria-hidden className="size-4" /> : <Navigation aria-hidden className="size-4" />}
+        <Button aria-busy={busy || undefined} disabled={busy} onClick={showRoute} size="pill-sm" type="button" variant="pill">
+          {busy ? <Spinner /> : status === "ready" ? <LocateFixed aria-hidden className="size-4" /> : <Navigation aria-hidden className="size-4" />}
           {status === "locating" ? "Locating…" : status === "routing" ? "Planning route…" : "Directions from my location"}
         </Button>
       </div>

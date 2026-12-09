@@ -182,7 +182,7 @@ export function OpenTicketForm({
         <Button asChild size="link-sm" variant="link">
           <Link className="px-3 text-lg font-normal" href="/support">Cancel</Link>
         </Button>
-        <Button disabled={pending || state.created} onClick={review} size="pill-lg" type="button" variant="pill">
+        <Button loading={pending || state.created} onClick={review} size="pill-lg" type="button" variant="pill">
           {pending || state.created ? "Opening…" : "Open ticket"}
           <ArrowRight aria-hidden className="size-5" />
         </Button>

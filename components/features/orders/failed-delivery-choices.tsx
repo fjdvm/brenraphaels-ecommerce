@@ -77,7 +77,7 @@ export function FailedDeliveryChoices({
           </DialogDescription>
           <div className="mt-8 flex flex-col-reverse justify-center gap-3 sm:flex-row">
             <Button disabled={pending} onClick={() => setConfirming(false)} size="lg" type="button" variant="outline">Go back</Button>
-            <Button disabled={pending} onClick={confirm} size="lg" type="button">{pending ? "Requesting…" : "Yes, request refund"}</Button>
+            <Button loading={pending} onClick={confirm} size="lg" type="button">{pending ? "Requesting…" : "Yes, request refund"}</Button>
           </div>
         </DialogContent>
       </Dialog>

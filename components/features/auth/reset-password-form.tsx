@@ -98,7 +98,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
         {state.status === "failed" ? (
           <AuthError>Something went wrong on our side. Please try again.</AuthError>
         ) : null}
-        <Button variant="pill" size="pill-lg" className="w-full" disabled={pending} type="submit">
+        <Button variant="pill" size="pill-lg" className="w-full" loading={pending} type="submit">
           {pending ? "Saving…" : "Set new password"}
           {pending ? null : <ArrowRight aria-hidden className="size-5" />}
         </Button>

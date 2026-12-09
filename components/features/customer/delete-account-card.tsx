@@ -72,7 +72,7 @@ export function DeleteAccountCard() {
             <Button disabled={pending} onClick={() => setOpen(false)} size="lg" type="button" variant="outline">
               Keep my account
             </Button>
-            <Button aria-busy={pending} disabled={pending || blockers.length > 0} onClick={confirm} size="lg" type="button">
+            <Button disabled={blockers.length > 0} loading={pending} onClick={confirm} size="lg" type="button">
               {pending ? "Deleting…" : "Delete my account"}
             </Button>
           </div>

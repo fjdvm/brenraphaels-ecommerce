@@ -24,6 +24,7 @@ import type { CustomerAddress } from "@/lib/customer/visitor";
 import { cn } from "@/lib/utils";
 import { sanitizePostalCodeInput, sanitizeStreetInput } from "./input-sanitizers";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { Spinner } from "@/components/ui/spinner";
 
 const initialProfileAddressState: ProfileAddressState = {};
 
@@ -175,14 +176,16 @@ function AddressCard({
         </button>
         <form action={deleteAction}>
           <input name="addressId" type="hidden" value={address.id} />
-          <button className="font-medium text-primary hover:underline disabled:opacity-50" disabled={deletePending} type="submit">
+          <button aria-busy={deletePending || undefined} className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline disabled:opacity-50" disabled={deletePending} type="submit">
+            {deletePending ? <Spinner /> : null}
             {deletePending ? "Deleting…" : "Delete"}
           </button>
         </form>
         {address.isDefault ? null : (
           <form action={defaultAction}>
             <input name="addressId" type="hidden" value={address.id} />
-            <button className="font-medium text-primary hover:underline disabled:opacity-50" disabled={defaultPending} type="submit">
+            <button aria-busy={defaultPending || undefined} className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline disabled:opacity-50" disabled={defaultPending} type="submit">
+              {defaultPending ? <Spinner /> : null}
               {defaultPending ? "Setting…" : "Set as default"}
             </button>
           </form>
@@ -320,7 +323,7 @@ function AddressForm({
         <Button onClick={onCancel} size="pill-sm" type="button" variant="link">
           Cancel
         </Button>
-        <Button disabled={pending} size="pill-lg" type="submit" variant="pill">
+        <Button loading={pending} size="pill-lg" type="submit" variant="pill">
           {pending ? "Saving…" : "Save address"}
         </Button>
       </div>

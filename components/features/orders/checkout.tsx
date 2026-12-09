@@ -546,7 +546,7 @@ function AddAddressForm({ onAdded }: { onAdded: (id: number) => void }) {
         <Input aria-describedby={postalError ? "postalCode-checkout-error" : undefined} aria-invalid={Boolean(postalError)} autoComplete="postal-code" id="postalCode-checkout" inputMode="numeric" maxLength={4} name="postalCode" onChange={(event) => setPostalCode(event.target.value)} onInput={sanitizePostalCodeInput} required value={postalCode} />
         {postalError ? <p className="mt-1 text-sm text-red-700" id="postalCode-checkout-error" role="alert">{postalError}</p> : null}
       </div>
-      <Button className="sm:col-span-2" disabled={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button>
+      <Button className="sm:col-span-2" loading={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button>
     </form>
   );
 }

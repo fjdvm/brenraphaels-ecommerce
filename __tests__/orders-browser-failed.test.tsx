@@ -26,6 +26,28 @@ const renderFailed = (cancellation: CancellationStatus | null = null, failedDeli
   render(<OrdersBrowser orders={[{ order: order("dispatched"), feedback: null, returnInProgress: false, failedDelivery, cancellation }]} />);
 
 describe("a failed unreachable delivery on My orders", () => {
+  test("lists only under Failed, never under Ongoing", () => {
+    renderFailed();
+    expect(screen.getByRole("button", { name: /^Failed/ }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /^Ongoing/ }));
+    expect(screen.getByRole("status").textContent).toBe("No orders in this view.");
+  });
+
+  test("the tracker's last stop reads Failed with an exclamation mark, To receive done", () => {
+    renderFailed();
+    const steps = within(screen.getByRole("list", { name: "Order progress" })).getAllByRole("listitem");
+    expect(steps.map((step) => step.textContent)).toEqual(["To pay", "To ship", "To receive", "!Failed"]);
+    expect(steps[3].getAttribute("aria-current")).toBe("step");
+    expect(screen.getByTestId("failed-step-icon").textContent).toBe("!");
+  });
+
+  test("shows Request refund and Raise a ticket instead of the rider card", () => {
+    render(<OrdersBrowser orders={[{ order: order("dispatched", { courier: { name: "Lalamove", trackingUrl: "https://lalamove.example/track" } } as Partial<Order>), feedback: null, returnInProgress: false, failedDelivery: unreachable, cancellation: null }]} />);
+    expect(screen.queryByText("Your rider is on the way")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Track Order/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Request refund" })).toBeTruthy();
+  });
+
   test("offers Request refund and a Raise a ticket link to the Order", () => {
     renderFailed();
     expect(screen.getByRole("button", { name: "Request refund" })).toBeTruthy();

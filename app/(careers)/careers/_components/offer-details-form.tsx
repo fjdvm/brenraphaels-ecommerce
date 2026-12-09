@@ -12,6 +12,7 @@ import { manilaToday } from "@/lib/careers/application-offer";
 
 import { Field, fieldProps } from "./field";
 import { GovernmentIdInput } from "./government-id-input";
+import { Spinner } from "@/components/ui/spinner";
 
 type Errors = Partial<Record<keyof OfferDetails, string>>;
 
@@ -104,7 +105,8 @@ export function OfferDetailsForm({ referenceNumber, initial }: { referenceNumber
           </div>
         </fieldset>
         <div className="flex flex-wrap items-center gap-4">
-          <button type="submit" disabled={pending} aria-busy={pending} className="rounded-full bg-primary px-9 py-3.5 text-base tracking-[0.45px] text-white disabled:cursor-not-allowed disabled:opacity-60">
+          <button type="submit" disabled={pending} aria-busy={pending} className="inline-flex items-center gap-2 rounded-full bg-primary px-9 py-3.5 text-base tracking-[0.45px] text-white disabled:cursor-not-allowed disabled:opacity-60">
+            {pending ? <Spinner /> : null}
             {pending ? "Saving…" : "Save details"}
           </button>
           {status ? <p role="status" className={`text-sm tracking-[0.35px] ${status.kind === "error" ? "text-red-700" : "text-success"}`}>{status.message}</p> : null}

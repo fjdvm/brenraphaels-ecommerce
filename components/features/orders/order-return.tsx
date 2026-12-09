@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 
 import { ReturnRequestForm } from "@/components/features/orders/return-request-form";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { announceChange } from "@/lib/live/tab-sync";
 import { cancelReturn } from "@/lib/returns/return-client";
@@ -76,7 +77,7 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
             </DialogDescription>
             <div className="mt-8 flex flex-col-reverse justify-center gap-3 sm:flex-row">
               <Button disabled={pending} onClick={() => setCancelling(false)} size="lg" type="button" variant="outline">Keep request</Button>
-              <Button disabled={pending} onClick={confirmCancel} size="lg" type="button">{pending ? "Cancelling…" : "Yes, cancel request"}</Button>
+              <Button loading={pending} onClick={confirmCancel} size="lg" type="button">{pending ? "Cancelling…" : "Yes, cancel request"}</Button>
             </div>
           </DialogContent>
         </Dialog>
@@ -97,7 +98,7 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
   return (
     <>
       {sending ? (
-        <p className="text-sm font-medium text-primary" role="status">Refund requested. Sending…</p>
+        <p className="inline-flex items-center gap-1.5 text-sm font-medium text-primary" role="status"><Spinner />Refund requested. Sending…</p>
       ) : (
         <>
           <span className="text-xs tracking-[0.35px] text-muted">{window.timeLeft}</span>

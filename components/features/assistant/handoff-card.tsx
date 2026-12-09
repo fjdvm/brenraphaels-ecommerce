@@ -1,11 +1,12 @@
 "use client";
 
-import { Loader2, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { errorText, handoffSendFailed, handoffSentSchema, type HandoffReply } from "@/lib/assistant/panel";
 import { maxSummaryLength } from "@/lib/assistant/policy";
+import { Spinner } from "@/components/ui/spinner";
 import { trackedFetch } from "@/lib/loading-bar/store";
 
 export type HandoffPhase =
@@ -34,7 +35,7 @@ export function HandoffCard({ chatId, phase, onCancel, onSent }: {
   if (phase.kind === "preparing") {
     return (
       <div aria-busy="true" aria-label="Preparing your note for our team" className="ml-[42px] flex w-[310px] max-w-full items-center gap-2.5 border border-accent bg-lavender-soft p-4 text-xs tracking-[0.35px] text-body" role="status">
-        <Loader2 aria-hidden className="size-4 animate-spin text-primary" />
+        <Spinner className="text-primary" />
         Writing a short note for our team…
       </div>
     );
@@ -103,7 +104,8 @@ export function HandoffCard({ chatId, phase, onCancel, onSent }: {
       )}
       {error ? <p className="text-xs text-red-700" role="alert">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <button className={`${buttonStyle} bg-primary text-white`} disabled={sending || !trimmed} onClick={send} type="button">
+        <button aria-busy={sending || undefined} className={`${buttonStyle} inline-flex items-center gap-2 bg-primary text-white`} disabled={sending || !trimmed} onClick={send} type="button">
+          {sending ? <Spinner /> : null}
           {sending ? "Sending…" : "Send to our team"}
         </button>
         {!editing && !dropped ? (

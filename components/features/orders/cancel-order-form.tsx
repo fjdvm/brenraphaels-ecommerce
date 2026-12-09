@@ -88,7 +88,7 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
             ? "You haven't paid yet, so you can cancel this order straight away."
             : "You can ask to cancel until we start packing; a manager reviews every request."}</p>
         {waiting ? (
-          <Button aria-busy={withdrawing} disabled={withdrawing} onClick={withdraw} size="pill-sm" type="button" variant="pill-outline">{withdrawing ? "Withdrawing…" : "Withdraw request"}</Button>
+          <Button loading={withdrawing} onClick={withdraw} size="pill-sm" type="button" variant="pill-outline">{withdrawing ? "Withdrawing…" : "Withdraw request"}</Button>
         ) : (
           <Button onClick={() => { setWithdrawn(false); setReopenedAfter(state); setOpen(true); }} size="pill-sm" type="button" variant="pill-outline">{instant ? "Cancel order" : "Request cancellation"}</Button>
         )}
@@ -118,7 +118,7 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
             {state.message ? <p className="mt-3 text-sm text-red-700" role="alert">{state.message}</p> : null}
             <div className="mt-6 flex flex-col-reverse justify-end gap-3 sm:flex-row">
               <Button disabled={pending} onClick={() => setOpen(false)} size="lg" type="button" variant="outline">Keep my order</Button>
-              <Button aria-busy={pending} disabled={pending || !reason} size="lg" type="submit">{pending ? (instant ? "Cancelling…" : "Sending…") : (instant ? "Cancel order" : "Send request")}</Button>
+              <Button disabled={!reason} loading={pending} size="lg" type="submit">{pending ? (instant ? "Cancelling…" : "Sending…") : (instant ? "Cancel order" : "Send request")}</Button>
             </div>
           </form>
         </DialogContent>

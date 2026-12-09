@@ -57,7 +57,7 @@ export function CustomerNameForm({
             Your name has been saved.
           </p>
         ) : null}
-        <Button disabled={pending} size="pill-sm" type="submit" variant="pill">
+        <Button loading={pending} size="pill-sm" type="submit" variant="pill">
           {pending ? "Saving…" : "Save changes"}
         </Button>
       </div>
