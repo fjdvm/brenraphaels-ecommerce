@@ -31,6 +31,7 @@ import type { ConnectLive, LiveConnection } from "@/lib/support/live";
 import { validateTicketAttachment } from "@/lib/support/ticket-attachment";
 import { parseReplyBody } from "@/lib/support/ticket-message";
 import { cn } from "@/lib/utils";
+import { Spinner } from "@/components/ui/spinner";
 
 type OptimisticMessage = TicketMessage & {
   pending?: boolean;
@@ -399,7 +400,7 @@ export function TicketThread({
                         )}
                       >
                         {threadMessage.pending ? (
-                          "sending…"
+                          <span className="inline-flex items-center gap-1"><Spinner className="size-3" />sending…</span>
                         ) : (
                           <time
                             dateTime={threadMessage.createdAt.toISOString()}

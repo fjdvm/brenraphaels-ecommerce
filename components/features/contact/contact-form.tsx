@@ -167,7 +167,7 @@ export function ContactForm() {
               for faster help.
             </span>
           </p>
-          <Button variant="pill" size="pill-lg" disabled={pending} type="submit">
+          <Button variant="pill" size="pill-lg" loading={pending} type="submit">
             {pending ? "Sending…" : "Send message"}
             {pending ? null : <ArrowRight aria-hidden className="size-5" />}
           </Button>

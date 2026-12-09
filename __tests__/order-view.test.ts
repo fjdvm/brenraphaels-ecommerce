@@ -35,8 +35,17 @@ describe("orderTrackerSteps", () => {
     expect(orderTrackerSteps(order({ status: "paid", paymentMethod: "gcash" }))?.[1].state).toBe("current");
   });
 
-  test("a failed delivery stays on To receive", () => {
-    expect(orderTrackerSteps(order({ fulfillmentMethod: "delivery", status: "dispatched" }), true)?.[2].state).toBe("current");
+  test("a failed delivery passes To receive and ends on Failed instead of Completed", () => {
+    expect(orderTrackerSteps(order({ fulfillmentMethod: "delivery", status: "dispatched" }), true)).toEqual([
+      { label: "To pay", state: "done" },
+      { label: "To ship", state: "done" },
+      { label: "To receive", state: "done" },
+      { label: "Failed", state: "failed" },
+    ]);
+  });
+
+  test("a failed delivery is not Ongoing", () => {
+    expect(ONGOING_PHASES).not.toContain("failed");
   });
 
   test("completes every step once delivered", () => {

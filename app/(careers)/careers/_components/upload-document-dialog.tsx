@@ -9,6 +9,7 @@ import { documentUploadedMessage, formatMegabytes, progressLabel, xhrTransport, 
 import { DOCUMENT_ACCEPT, DOCUMENT_FORMATS, DOCUMENT_MAX_SIZE_MB, documentFileProblem } from "@/lib/validators/document";
 import { cn } from "@/lib/utils";
 import { runWithToast } from "./action-toast";
+import { Spinner } from "@/components/ui/spinner";
 
 type UploadDocumentDialogProps = {
   open: boolean;
@@ -214,7 +215,8 @@ export function UploadDocumentDialog({ open, onOpenChange, documentName, dueLabe
           <div className="flex items-center justify-end gap-2.5 border-t border-line px-5 pt-[18px] sm:px-8 sm:pb-6">
             <p className="hidden flex-1 text-xs tracking-[0.35px] text-muted sm:block">Our team checks it within 1 working day.</p>
             <button type="button" onClick={() => close(false)} className={cn(smallButton, "border border-primary text-primary")}>Cancel</button>
-            <button type="button" disabled={!file || uploading} onClick={() => void submit()} className={cn(smallButton, "bg-primary text-white")}>
+            <button type="button" disabled={!file || uploading} onClick={() => void submit()} aria-busy={uploading || undefined} className={cn(smallButton, "inline-flex items-center gap-2 bg-primary text-white")}>
+              {uploading ? <Spinner /> : null}
               {uploading ? "Uploading…" : failed ? "Retry" : "Submit document"}
             </button>
           </div>

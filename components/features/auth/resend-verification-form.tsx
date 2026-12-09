@@ -41,7 +41,7 @@ export function ResendVerificationForm({
         required
       />
       <TurnstileWidget resetKey={state} />
-      <Button className="w-full" disabled={pending} type="submit">
+      <Button className="w-full" loading={pending} type="submit">
         {pending ? "Sending…" : "Send a new verification email"}
       </Button>
       {state.message ? (

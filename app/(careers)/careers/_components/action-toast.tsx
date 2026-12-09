@@ -1,8 +1,9 @@
 "use client";
 
-import { AlertCircle, Bell, Check, X } from "lucide-react";
+import { AlertCircle, Check, X } from "lucide-react";
 import { useCallback } from "react";
 import { Toaster, toast } from "sonner";
+import { Spinner } from "@/components/ui/spinner";
 
 /** What an action reports back: success, or a message to show with Retry. */
 /** `cancelled`: the person stopped it themselves, so the card just goes away. */
@@ -29,7 +30,7 @@ export function ActionToastCard({ state, onDismiss }: { state: CardState; onDism
     <div role="status" className="relative w-[calc(100vw-32px)] max-w-[380px] overflow-hidden bg-ink text-white shadow-[0_12px_16px_rgba(43,26,69,0.25)] sm:w-auto sm:min-w-[300px]">
       <div className="flex items-center gap-3 py-3.5 pl-3.5 pr-4">
         <span aria-hidden className={`grid size-7 shrink-0 place-items-center text-white ${state.phase === "error" ? "bg-red-600" : "bg-primary"}`}>
-          {state.phase === "success" ? <Check className="size-3.5" /> : state.phase === "error" ? <AlertCircle className="size-3.5" /> : <Bell className="size-3.5" />}
+          {state.phase === "success" ? <Check className="size-3.5" /> : state.phase === "error" ? <AlertCircle className="size-3.5" /> : <Spinner className="size-3.5" />}
         </span>
         <p className="text-sm font-medium tracking-[0.35px]">{state.text}</p>
         {state.phase === "error" ? (

@@ -227,7 +227,7 @@ export function FeedbackForm() {
         )}
         <Button
           type="submit"
-          disabled={submitting}
+          loading={submitting}
           className="justify-self-end"
         >
           {submitting ? "Submitting…" : "Submit feedback"}

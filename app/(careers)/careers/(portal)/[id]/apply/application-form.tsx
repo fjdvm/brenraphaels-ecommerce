@@ -8,6 +8,7 @@ import { runWithToast } from "@/app/(careers)/careers/_components/action-toast";
 import { submitApplicationAction, type ApplicationActionState } from "./actions";
 import type { ApplicantProfile } from "@/lib/careers/profile";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { Spinner } from "@/components/ui/spinner";
 
 type Document = { id: number; name: string };
 
@@ -55,6 +56,6 @@ export function ApplicationForm({ jobPostingId, title, email, profile, requiredD
     {requiredDocuments.length > 0 && documents.length === 0 ? <p className="text-sm text-error">Upload the required Documents on your Applicant profile before submitting.</p> : null}
     <label className="flex gap-3 text-sm text-on-surface"><input required name="privacyConsent" value="yes" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> <span>I consent to Bren Raphael&apos;s using my profile and selected Documents to process this Application.<RequiredMark /></span></label>
     {state.message ? <p role="alert" className="text-sm text-error">{state.message}</p> : null}
-    <button type="submit" disabled={busy || pending || (requiredDocuments.length > 0 && documents.length === 0)} aria-busy={busy || pending} className="justify-self-start bg-primary px-5 py-3 font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-60">{busy || pending ? "Submitting…" : "Submit Application"}</button>
+    <button type="submit" disabled={busy || pending || (requiredDocuments.length > 0 && documents.length === 0)} aria-busy={busy || pending} className="inline-flex items-center gap-2 justify-self-start bg-primary px-5 py-3 font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-60">{busy || pending ? <Spinner /> : null}{busy || pending ? "Submitting…" : "Submit Application"}</button>
   </form>;
 }

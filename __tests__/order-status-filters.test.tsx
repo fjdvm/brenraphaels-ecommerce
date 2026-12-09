@@ -31,10 +31,11 @@ describe("My orders filter", () => {
     expect(shown()).toEqual(["Order #7", "Order #6", "Order #5", "Order #4"]);
   });
 
-  test("Ongoing holds every Order still moving, a failed delivery included", () => {
+  test("a failed delivery lists only under Failed, and the page opens there when nothing else is ongoing", () => {
     const failed = { ...entries([[2, "dispatched"]])[0], failedDelivery: { message: "We will call you.", reason: "Wrong address" } };
     render(<OrdersBrowser orders={[failed, ...entries([[1, "delivered"]])]} />);
-    expect(chips("Filter orders")[0]).toBe("Ongoing1");
+    expect(chips("Filter orders")[0]).toBe("Ongoing");
+    expect(screen.getByRole("button", { name: /^Failed/ }).getAttribute("aria-pressed")).toBe("true");
     expect(shown()).toEqual(["Order #2"]);
   });
 

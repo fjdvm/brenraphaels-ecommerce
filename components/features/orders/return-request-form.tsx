@@ -151,7 +151,7 @@ export function ReturnRequestForm({
             {message ? <p className={errorClass} role="alert">{message}</p> : null}
             <div className="flex flex-col-reverse justify-center gap-3 sm:flex-row">
               <Button disabled={sending} onClick={() => setStep("form")} size="lg" type="button" variant="outline">Go back</Button>
-              <Button disabled={sending} onClick={send} size="lg" type="button">{sending ? "Sending…" : "Yes, send request"}</Button>
+              <Button loading={sending} onClick={send} size="lg" type="button">{sending ? "Sending…" : "Yes, send request"}</Button>
             </div>
           </div>
         ) : (

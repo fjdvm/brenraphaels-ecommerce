@@ -67,9 +67,13 @@ function onTab(entry: OrderWithFeedback, tab: OrderTab) {
   return phaseOf(entry) === tab;
 }
 
-/** Ongoing first; a linked Order opens under its own phase (To rate when it still waits for a rating). */
-function firstTab(linked: OrderWithFeedback | undefined): OrderTab {
+/**
+ * Ongoing first, or Failed when nothing is ongoing but a delivery failed (a failed delivery lists only under Failed);
+ * a linked Order opens under its own phase (To rate when it still waits for a rating).
+ */
+function firstTab(linked: OrderWithFeedback | undefined, entries: OrderWithFeedback[]): OrderTab {
   if (linked) return onTab(linked, "to-rate") ? "to-rate" : phaseOf(linked);
+  if (!entries.some((entry) => onTab(entry, "ongoing")) && entries.some((entry) => onTab(entry, "failed"))) return "failed";
   return "ongoing";
 }
 
@@ -88,7 +92,7 @@ export function OrdersBrowser({ orders: entries, returns = [], focusOrderId, can
   // Each Order's Returns decide whether it is still Delivered or already Completed (owner's decision, 2026-12-09).
   const orders = entries.map((entry) => ({ ...entry, order: { ...entry.order, returnState: returnStateOf(returnsByOrder.get(entry.order.id)) } }));
   // The earliest open phase first; a linked Order (?order=) opens under its own chip, on the page that holds it.
-  const [filter, setFilter] = useState<OrderTab>(() => firstTab(orders.find(({ order }) => order.id === focusOrderId)));
+  const [filter, setFilter] = useState<OrderTab>(() => firstTab(orders.find(({ order }) => order.id === focusOrderId), orders));
   const [page, setPage] = useState(() => {
     const linked = orders.find(({ order }) => order.id === focusOrderId);
     if (!linked) return 1;
@@ -330,13 +334,10 @@ function OrderDetails({
           ) : null}
         </section>
       ) : null}
-      {failedDelivery !== null && isUnreachable(failedDelivery.reason) ? (
-        <FailedDeliveryChoices cancellation={cancellation} deliveryFeeInCentavos={order.deliveryFeeInCentavos ?? 0} orderId={order.id} refundInCentavos={(order.totalInCentavos ?? total) - (order.deliveryFeeInCentavos ?? 0)} />
-      ) : null}
       {steps ? (
         <ol aria-label="Order progress" className="flex">
           {steps.map((step, index) => (
-            <li aria-current={step.state === "current" ? "step" : undefined} className="flex min-w-0 flex-1 flex-col items-center gap-2" key={step.label}>
+            <li aria-current={step.state === "current" || step.state === "failed" ? "step" : undefined} className="flex min-w-0 flex-1 flex-col items-center gap-2" key={step.label}>
               <div className="flex w-full items-center">
                 <span className={cn("h-0.5 flex-1", index === 0 ? "bg-transparent" : steps[index - 1].state === "done" ? "bg-primary" : "bg-line")} />
                 <span
@@ -345,16 +346,18 @@ function OrderDetails({
                     step.state === "done" && "bg-primary text-white",
                     step.state === "current" && "border-[6px] border-primary bg-white",
                     step.state === "upcoming" && "border-2 border-line bg-white",
+                    step.state === "failed" && "bg-warning text-white",
                   )}
                 >
                   {step.state === "done" ? <Check aria-hidden className="size-3.5" strokeWidth={3} /> : null}
+                  {step.state === "failed" ? <span aria-hidden className="text-sm font-bold leading-none" data-testid="failed-step-icon">!</span> : null}
                 </span>
                 <span className={cn("h-0.5 flex-1", index === steps.length - 1 ? "bg-transparent" : step.state === "done" ? "bg-primary" : "bg-line")} />
               </div>
               <span
                 className={cn(
                   "text-center text-xs tracking-[0.35px]",
-                  step.state === "current" ? "text-sm font-medium text-primary" : step.state === "done" ? "text-ink" : "text-muted",
+                  step.state === "current" ? "text-sm font-medium text-primary" : step.state === "failed" ? "text-sm font-medium text-warning" : step.state === "done" ? "text-ink" : "text-muted",
                 )}
               >
                 {step.label}
@@ -403,7 +406,11 @@ function OrderDetails({
       {feePending ? <p className="text-right text-xs text-warning">{FEE_TO_FOLLOW_SHORT}</p> : null}
       {freeDelivery && order.status === "placed" ? <p className="text-right text-xs text-warning">{FREE_DELIVERY_CONFIRMATION_NOTICE}</p> : null}
 
-      {order.courier && order.status === "dispatched" ? <TrackDelivery orderId={order.id} courier={order.courier} /> : null}
+      {/* A failed delivery: the rider card gives way to what the Customer can do next. */}
+      {order.courier && order.status === "dispatched" && failedDelivery === null ? <TrackDelivery orderId={order.id} courier={order.courier} /> : null}
+      {failedDelivery !== null && isUnreachable(failedDelivery.reason) ? (
+        <FailedDeliveryChoices cancellation={cancellation} deliveryFeeInCentavos={order.deliveryFeeInCentavos ?? 0} orderId={order.id} refundInCentavos={(order.totalInCentavos ?? total) - (order.deliveryFeeInCentavos ?? 0)} />
+      ) : null}
 
       {order.status === "delivered" || order.status === "received" ? <DeliveryPhoto fileId={order.deliveryPhotoFileId} courierProof={Boolean(order.courierProofOfDelivery)} removedAt={order.deliveryPhotoRemovedAt} orderId={order.id} /> : null}
 

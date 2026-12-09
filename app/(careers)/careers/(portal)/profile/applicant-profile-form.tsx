@@ -23,6 +23,7 @@ import { ResumeSuggest, SuggestedTag, suggestedTag as suggestedTagText } from ".
 import { profileStrength } from "./profile-strength";
 import { runWithToast } from "../../_components/action-toast";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { Spinner } from "@/components/ui/spinner";
 
 type Document = { id: number; name: string; contentType: string; size: number };
 type Education = ApplicantProfile["education"][number] & Suggested;
@@ -216,7 +217,7 @@ function Documents({ profileSaved, documents }: { profileSaved: boolean; documen
           )}
         >
           <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-primary">
-            <Upload className="size-5" strokeWidth={1.5} />
+            {pending ? <Spinner className="size-5" /> : <Upload className="size-5" strokeWidth={1.5} />}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium tracking-[0.35px] text-primary">

@@ -4,6 +4,7 @@ import { LocateFixed } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { LocateError, locateAddress, type LocatedAddress } from "@/lib/address/locate";
 import { trackedFetch } from "@/lib/loading-bar/store";
 
@@ -42,8 +43,8 @@ export function UseMyLocation({
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button disabled={locating} onClick={click} size="pill-sm" type="button" variant="pill-outline">
-        <LocateFixed aria-hidden className="size-4" />
+      <Button aria-busy={locating || undefined} disabled={locating} onClick={click} size="pill-sm" type="button" variant="pill-outline">
+        {locating ? <Spinner /> : <LocateFixed aria-hidden className="size-4" />}
         {locating ? "Locating…" : "Use my location"}
       </Button>
       <p aria-live="polite" className="text-xs leading-normal tracking-[0.35px] text-body">{message}</p>

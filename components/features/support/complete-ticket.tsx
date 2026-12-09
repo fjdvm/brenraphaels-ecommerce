@@ -68,7 +68,7 @@ export function CompleteTicket({ ticketId, label, outline = false }: { ticketId:
       ) : null}
       {message ? <p className="text-sm text-red-700" role="alert">{message}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={pending} onClick={confirm} size="pill-sm" type="button">
+        <Button loading={pending} onClick={confirm} size="pill-sm" type="button">
           {pending ? "Confirming…" : stars > 0 ? "Send rating and confirm" : "Skip and confirm"}
         </Button>
         <Button disabled={pending} onClick={() => setOpen(false)} size="pill-sm" type="button" variant="pill-outline">

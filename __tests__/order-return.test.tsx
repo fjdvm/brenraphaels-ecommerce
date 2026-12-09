@@ -348,6 +348,7 @@ describe("Optimistic request", () => {
   test("shows the Return as requested the moment the Customer confirms, before the server answers", async () => {
     await submit(() => new Promise<Response>(() => {}));
     expect((await screen.findByRole("status")).textContent).toBe("Refund requested. Sending…");
+    expect(within(screen.getByRole("status")).getByTestId("spinner")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

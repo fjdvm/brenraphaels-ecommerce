@@ -114,7 +114,7 @@ export function ProductQuickOrder({
               const size = availableSizes.find((candidate) => candidate.id === sizeId);
               if (size) commit(size, intent);
             }}
-            disabled={pending}
+            loading={pending}
           >
             {pending ? "Adding…" : intent === "buy" ? "Buy Now" : "Add to Cart"}
           </Button>

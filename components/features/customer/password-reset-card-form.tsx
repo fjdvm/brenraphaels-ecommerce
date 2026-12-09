@@ -27,7 +27,7 @@ export function PasswordResetCardForm({ email }: { email: string }) {
             Check your email for the reset link.
           </p>
         ) : null}
-        <Button disabled={pending} size="pill-sm" type="submit" variant="pill-outline">
+        <Button loading={pending} size="pill-sm" type="submit" variant="pill-outline">
           {pending ? "Sending…" : "Email me a reset link"}
         </Button>
       </div>

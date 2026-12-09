@@ -111,7 +111,7 @@ export function OrderFeedbackForm({ orderId, feedback }: { orderId: number; feed
         </label>
       </fieldset>
       {state.message ? <p className="mt-3 text-sm text-red-700" role="alert">{state.message}</p> : null}
-      <Button className="mt-4" disabled={pending} type="submit">{pending ? "Submitting…" : "Submit Feedback"}</Button>
+      <Button className="mt-4" loading={pending} type="submit">{pending ? "Submitting…" : "Submit Feedback"}</Button>
 
       <Dialog onOpenChange={setConfirming} open={confirming}>
         <DialogContent className="text-center">

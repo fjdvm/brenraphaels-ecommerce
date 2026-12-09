@@ -6,6 +6,7 @@ import type { Map as LeafletMap, Marker } from "leaflet";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { storeLocation } from "@/lib/site/store-info";
 
 export type Pin = { lat: number; lng: number };
@@ -106,8 +107,8 @@ export function DeliveryPinMap({ pin, onPinChange, searchText }: { pin: Pin | nu
         <p aria-live="polite" className="min-w-0 flex-1 text-xs leading-normal tracking-[0.35px] text-body">
           {message ?? "Drag the pin, or tap the map, to mark your exact delivery spot."}
         </p>
-        <Button disabled={locating} onClick={locateMe} size="pill-sm" type="button" variant="pill-outline">
-          <LocateFixed aria-hidden className="size-4" />
+        <Button aria-busy={locating || undefined} disabled={locating} onClick={locateMe} size="pill-sm" type="button" variant="pill-outline">
+          {locating ? <Spinner /> : <LocateFixed aria-hidden className="size-4" />}
           {locating ? "Locating…" : "Choose my location"}
         </Button>
       </div>
