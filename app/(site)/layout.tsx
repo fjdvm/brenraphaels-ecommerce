@@ -1,3 +1,4 @@
+import { formatPeso } from "@/lib/catalog/currency";
 import { Suspense } from "react";
 
 import { StorefrontToaster } from "@/components/shared/storefront-toast";
@@ -23,7 +24,7 @@ import { freeShippingThreshold } from "@/lib/site/store-info";
 import { unreadInboxCount } from "@/lib/notifications/inbox";
 
 /** While the saved amount loads, the banner shows the shop's standing amount, so it never jumps or goes blank. */
-const freeShippingFallback = `₱${freeShippingThreshold.toLocaleString("en-PH")}`;
+const freeShippingFallback = formatPeso(freeShippingThreshold * 100);
 const desktopSessionClass = "flex items-center gap-5";
 const mobileSessionClass = "flex flex-col gap-3 text-sm font-semibold text-on-surface";
 

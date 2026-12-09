@@ -1,7 +1,6 @@
+const pesos = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Centavos shown as pesos, always with 2 decimals: "₱219.00", "₱2,500.00" (owner's rule, 2026-12-09). */
 export function formatPeso(amountInCentavos: number) {
-  return new Intl.NumberFormat("en-PH", {
-    style: "currency",
-    currency: "PHP",
-    minimumFractionDigits: 0,
-  }).format(amountInCentavos / 100);
+  return pesos.format(amountInCentavos / 100);
 }

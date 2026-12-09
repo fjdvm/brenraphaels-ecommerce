@@ -46,7 +46,7 @@ export function dueDateLabel(dueDate: string | null | undefined) {
 
 export const toBeConfirmed = "To be confirmed";
 
-const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 2 });
+const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function formatMonthlyPay(amount: number | null | undefined) {
   return typeof amount === "number" && Number.isFinite(amount) ? peso.format(amount).replace(/ /g, "") : toBeConfirmed;

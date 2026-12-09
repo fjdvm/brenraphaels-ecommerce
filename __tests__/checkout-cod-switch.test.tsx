@@ -106,11 +106,11 @@ describe("the delivery quote", () => {
     actions.quoteCheckoutDelivery.mockImplementation(async ({ addressId }: { addressId: number }) => ({ ok: true, priceInCentavos: addressId === 1 ? 9_900 : 12_000, expiresAt: later() }));
     view({ liveQuotes: true });
     fireEvent.click(screen.getByRole("button", { name: "Drop pin" }));
-    await screen.findAllByText("₱99");
+    await screen.findAllByText("₱99.00");
     fireEvent.click(screen.getByLabelText(/^Work/));
-    await screen.findAllByText("₱120");
+    await screen.findAllByText("₱120.00");
     fireEvent.click(screen.getByLabelText(/^Home/));
-    expect(screen.getAllByText("₱99").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("₱99.00").length).toBeGreaterThan(0);
     expect(screen.queryByText("Getting a quote…")).toBeNull();
     expect(actions.quoteCheckoutDelivery).toHaveBeenCalledTimes(2);
   });
@@ -119,7 +119,7 @@ describe("the delivery quote", () => {
     actions.quoteCheckoutDelivery.mockResolvedValue({ ok: true, priceInCentavos: 9_900, expiresAt: new Date(Date.now() + 10_000).toISOString() });
     view({ liveQuotes: true });
     fireEvent.click(screen.getByRole("button", { name: "Drop pin" }));
-    await screen.findAllByText("₱99");
+    await screen.findAllByText("₱99.00");
     fireEvent.click(screen.getByRole("button", { name: "Drop pin" }));
     await waitFor(() => expect(actions.quoteCheckoutDelivery).toHaveBeenCalledTimes(2));
   });
@@ -130,7 +130,7 @@ describe("the delivery quote", () => {
     fireEvent.click(screen.getByRole("button", { name: "Drop pin" }));
     await screen.findAllByText(/couldn't get a delivery fee for your pin/);
     fireEvent.click(screen.getByRole("button", { name: "Drop pin" }));
-    await screen.findAllByText("₱99");
+    await screen.findAllByText("₱99.00");
     expect(actions.quoteCheckoutDelivery).toHaveBeenCalledTimes(2);
   });
 });

@@ -35,7 +35,7 @@ describe("Catalog", () => {
   });
 
   test("formats a Size price in Philippine pesos", () => {
-    expect(formatPeso(21900)).toBe("₱219");
+    expect(formatPeso(21900)).toBe("₱219.00");
   });
 
   test("lists every Product with its image and the price range of the Sizes for sale", async () => {

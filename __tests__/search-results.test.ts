@@ -24,7 +24,7 @@ describe("search results", () => {
   test("shows size labels and the price range", () => {
     const result = toSearchResult(product("A", [size("250g", true, 50), size("500g", true, 50)]));
     expect(result.meta).toBe("250g · 500g");
-    expect(result.price).toBe("₱219 – ₱399");
+    expect(result.price).toBe("₱219.00 – ₱399.00");
   });
   test("matches every word and returns nothing for an empty query", () => {
     const all = [

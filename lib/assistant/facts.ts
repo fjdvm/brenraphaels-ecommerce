@@ -1,3 +1,4 @@
+import { formatPeso } from "@/lib/catalog/currency";
 import { storeSchedule, closedDay, address } from "../site/store-info";
 import { deliveryFeeRange } from "./policy";
 import type { QuestionKind } from "./policy";
@@ -68,12 +69,12 @@ export function orderCard(order: AssistantOrder, now: Date): Card {
   return { title: `Order #${order.id}`, lines };
 }
 
-export const deliveryFeeText = `Delivery fees usually fall between ₱${deliveryFeeRange.fromPesos} and ₱${deliveryFeeRange.toPesos}, depending on the location. A teammate confirms the fee before your order is packed.`;
+export const deliveryFeeText = `Delivery fees usually fall between ${formatPeso(deliveryFeeRange.fromPesos * 100)} and ${formatPeso(deliveryFeeRange.toPesos * 100)}, depending on the location. A teammate confirms the fee before your order is packed.`;
 
 export const shopInfoText = `Pickup is at our store: ${address}. Hours: ${storeSchedule.map((row) => `${row.days} ${row.hours}`).join("; ")}. ${closedDay}.`;
 
 export const shopRulesText =
-  `You can cancel an order before it is dispatched. A GCash order that is not paid within 24 hours is cancelled. You can request a refund within 24 hours of delivery on an order paid online. Delivery is free for orders over ₱2,500. We accept GCash, Maya${COD_ENABLED ? ", bank transfer and cash on delivery" : " and bank transfer, all paid online"}. GCash, Maya and bank orders are paid on Xendit's secure page right after checkout.`;
+  `You can cancel an order before it is dispatched. A GCash order that is not paid within 24 hours is cancelled. You can request a refund within 24 hours of delivery on an order paid online. Delivery is free for orders over ${formatPeso(250000)}. We accept GCash, Maya${COD_ENABLED ? ", bank transfer and cash on delivery" : " and bank transfer, all paid online"}. GCash, Maya and bank orders are paid on Xendit's secure page right after checkout.`;
 
 /** Fixed shop facts for the kinds that need no Order. */
 export function shopFact(kind: QuestionKind): string | undefined {

@@ -24,6 +24,9 @@ const handoffPromise = new RegExp([
  * Returns the first problem, or undefined when the answer is consistent.
  */
 /** Models and Intl write a time as "3:45 PM" with a no-break or narrow no-break space; to the Customer it is the same text. */
+/** "₱2,500.00", "PHP 2500" or "₱2,500." as whole centavos. */
+const pesoValue = (amount: string) => Math.round(Number(amount.replace(/[^\d.]/g, "").replace(/\.$/, "")) * 100);
+
 const normalise = (value: string) => value.replace(/[\s\u00a0\u202f]+/g, " ");
 
 export function factCheck(answer: string, facts: { text: string; orderId?: number; status?: string; kind?: "answer" | "handoff" }): string | undefined {
@@ -31,7 +34,12 @@ export function factCheck(answer: string, facts: { text: string; orderId?: numbe
   if (!text) return "empty answer";
   if (text.length > 900) return "answer too long";
   const known = normalise(facts.text).toLowerCase();
-  for (const pattern of [monthDate, numericDate, clock, url, peso]) {
+  // A peso amount counts by its value, so "₱2,500" in an answer matches "₱2,500.00" in the records (every amount shows 2 decimals).
+  const knownPesos = new Set((known.match(peso) ?? []).map(pesoValue));
+  for (const match of text.match(peso) ?? []) {
+    if (!knownPesos.has(pesoValue(match))) return `not in the records: ${match}`;
+  }
+  for (const pattern of [monthDate, numericDate, clock, url]) {
     for (const match of text.match(pattern) ?? []) {
       if (!known.includes(match.replace(/[.,]$/, "").toLowerCase())) return `not in the records: ${match}`;
     }
