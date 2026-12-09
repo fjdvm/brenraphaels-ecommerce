@@ -30,18 +30,21 @@ export const CANCEL_REASONS = ["I entered the wrong address", "I ordered by mist
  * asks or withdraws, the refresh redraws it. A click from a stale tab is refused by the server and the page refreshes.
  */
 export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = null }: { orderId: number; mode: CustomerCancelMode | null; defaultOpen?: boolean; request?: CancelRequestView | null }) {
-  const [state, action, pending] = useActionState(cancelOrder, initialState);
+  // The answer is handled here, before React applies it: the server sends the refreshed page with it, and the card is
+  // redrawn for the new request in the same render, so an effect on this form would never run.
+  const [state, action, pending] = useActionState(async (previous: OrderCancellationState, formData: FormData) => {
+    const result = await cancelOrder(previous, formData);
+    if (result.stale && result.message) staleNotices.set(orderId, result.message);
+    if ((result.requested && !result.stale) || result.cancelled) announceChange({ kind: "order", id: orderId });
+    return result;
+  }, initialState);
   useReportLoading(pending);
   const [open, setOpen] = useState(defaultOpen);
   const router = useRouter();
   // Tell the other tabs once something changed, and refresh this one when it turned out to be stale.
   useEffect(() => {
-    if (state.requested || state.cancelled) announceChange({ kind: "order", id: orderId });
-    if (state.stale) {
-      if (state.message) staleNotices.set(orderId, state.message);
-      router.refresh();
-    }
-  }, [state, orderId, router]);
+    if (state.stale) router.refresh();
+  }, [state, router]);
   // Read once when the refreshed form mounts, then forgotten so it shows only this once.
   const [carriedNotice] = useState(() => staleNotices.get(orderId) ?? null);
   useEffect(() => { staleNotices.delete(orderId); }, [orderId]);
