@@ -1,9 +1,10 @@
+import { formatPeso } from "@/lib/catalog/currency";
 import { loadFreeDeliveryThreshold } from "@/lib/orders/free-delivery-threshold";
 import { freeShippingThreshold } from "@/lib/site/store-info";
 
-/** "₱4,000" for 400000 centavos; cents only when there are some. */
+/** "₱4,000.00" for 400000 centavos: every amount shows its 2 decimals. */
 export function formatFreeShippingAmount(centavos: number): string {
-  return `₱${(centavos / 100).toLocaleString("en-PH", { minimumFractionDigits: centavos % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  return formatPeso(centavos);
 }
 
 /**

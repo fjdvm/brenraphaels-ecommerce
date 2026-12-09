@@ -12,19 +12,19 @@ const base = { orderId: 7, amountInCentavos: 35500, destinationMethod: "gcash" a
 
 test("the three refund emails say where the money goes", () => {
   const started = renderRefundEmail("refund-started", base);
-  expect(started.subject).toBe("Your ₱355 refund for Order #7 is on its way");
-  expect(started.text.split("\n")[0]).toBe("₱355 is on its way back to your GCash.");
+  expect(started.subject).toBe("Your ₱355.00 refund for Order #7 is on its way");
+  expect(started.text.split("\n")[0]).toBe("₱355.00 is on its way back to your GCash.");
   const sent = renderRefundEmail("refund-sent", { ...base, destinationMethod: "bank-transfer" });
   expect(sent.subject).toBe("Your refund for Order #7 has been sent");
-  expect(sent.text.split("\n")[0]).toBe("Your refund of ₱355 has been sent to your bank account.");
+  expect(sent.text.split("\n")[0]).toBe("Your refund of ₱355.00 has been sent to your bank account.");
   const need = renderRefundEmail("refund-need-account", { ...base, destinationMethod: null });
-  expect(need.subject).toBe("Tell us where to send your ₱355 refund");
+  expect(need.subject).toBe("Tell us where to send your ₱355.00 refund");
   expect(need.text).toContain(base.link);
 });
 
 test("a refund that kept the delivery fee says so, and why, in plain words", () => {
   const kept = { ...base, amountInCentavos: 38000, deliveryFeeKept: { amountInCentavos: 12000, reason: "Customer not home" } };
-  const note = "The delivery fee of ₱120 is not refunded: the rider made the trip, but no one was home to receive the Order.";
+  const note = "The delivery fee of ₱120.00 is not refunded: the rider made the trip, but no one was home to receive the Order.";
   for (const kind of ["refund-started", "refund-sent", "refund-need-account"] as const) {
     expect(renderRefundEmail(kind, kept).text).toContain(note);
   }

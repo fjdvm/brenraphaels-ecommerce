@@ -352,7 +352,7 @@ describe("shop questions", () => {
     const complete = fakeModel("It is usually between ₱100 and ₱300. A teammate confirms the fee.");
     const reply = await answerOrderQuestion({ customerId: "jane", message: "How much is the delivery fee?" }, deps(complete));
     expect(reply.outcome).toBe("answered");
-    expect(reply.card?.lines[0].value).toMatch(/between ₱100 and ₱300.*teammate confirms/i);
+    expect(reply.card?.lines[0].value).toMatch(/between ₱100.00 and ₱300.00.*teammate confirms/i);
 
     const wrong = await answerOrderQuestion({ customerId: "jane", message: "How much is the delivery fee?" }, deps(fakeModel("It is ₱80.")));
     expect(wrong).toMatchObject({ outcome: "fallback", reason: "fact_check_failed" });

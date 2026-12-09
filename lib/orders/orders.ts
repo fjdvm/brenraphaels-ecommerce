@@ -1,3 +1,4 @@
+import { formatPeso } from "@/lib/catalog/currency";
 import { customerCancelMode, PACKING_STARTED } from "./customer-cancellable";
 import { CANCEL_REQUEST_FROZEN, CancelRequestError } from "./cancel-requests";
 import { after } from "next/server";
@@ -653,7 +654,7 @@ export function createOrderStore<
         });
       }
       const content = input.status === "confirmed" && updatedOrder.fulfillmentMethod === "delivery"
-        ? { type: "order.delivery-fee", title: `Delivery fee quoted for Order #${orderId}`, body: `Your Delivery fee is ₱${((updatedOrder.deliveryFeeInCentavos ?? 0) / 100).toFixed(2)}. View your confirmed Order.` }
+        ? { type: "order.delivery-fee", title: `Delivery fee quoted for Order #${orderId}`, body: `Your Delivery fee is ${formatPeso(updatedOrder.deliveryFeeInCentavos ?? 0)}. View your confirmed Order.` }
         : input.status === "ready for pickup"
           ? { type: "order.ready-for-pickup", title: `Order #${orderId} is ready for pickup`, body: "Your Order is ready for pickup. View your Order for details." }
         : input.status === "dispatched"

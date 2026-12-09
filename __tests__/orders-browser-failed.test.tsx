@@ -38,7 +38,7 @@ describe("a failed unreachable delivery on My orders", () => {
     renderFailed();
     fireEvent.click(screen.getByRole("button", { name: "Request refund" }));
     const dialog = screen.getByRole("dialog");
-    expect(dialog.textContent).toContain("We'll refund ₱200 (your delivery fee of ₱144 is kept because the rider couldn't reach you). A manager reviews it first.");
+    expect(dialog.textContent).toContain("We'll refund ₱200.00 (your delivery fee of ₱144.00 is kept because the rider couldn't reach you). A manager reviews it first.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Yes, request refund" }));
     await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Requesting…" })).toBeTruthy());
     expect(requestRefund).toHaveBeenCalledWith(5084);

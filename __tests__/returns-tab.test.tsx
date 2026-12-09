@@ -100,8 +100,8 @@ describe("Returns tab", () => {
     openReturnsTab();
 
     const record = within(screen.getByTestId("refund-record-4"));
-    expect(record.getByText("Delivery fee").nextSibling?.textContent).toBe("₱50");
-    expect(record.getByText("Refund amount").nextSibling?.textContent).toBe("₱259");
+    expect(record.getByText("Delivery fee").nextSibling?.textContent).toBe("₱50.00");
+    expect(record.getByText("Refund amount").nextSibling?.textContent).toBe("₱259.00");
     expect(record.getByText("GCash")).toBeTruthy();
     expect(record.getByText("Nov 18, 2026")).toBeTruthy();
     expect(record.getByText("GC-2026-0001")).toBeTruthy();
