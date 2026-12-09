@@ -5,6 +5,7 @@ import PrivacyPage from "@/app/(site)/privacy/page";
 import ReturnsPage from "@/app/(site)/returns/page";
 import TermsPage from "@/app/(site)/terms/page";
 import { faqGroups } from "@/lib/faq/faqs";
+import { COD_ENABLED } from "@/lib/orders/cod";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
@@ -25,7 +26,10 @@ describe("customer policy pages follow the current workflow", () => {
     expect(answer("Can I cancel my order?")).toMatch(/packing has started/i);
     expect(answer("Shipping & Delivery")).toMatch(/Metro Manila \(NCR\) and Rizal/);
     expect(answer("Shipping & Delivery")).not.toMatch(/how close you are/);
-    expect(answer("What if my delivery fails?")).toMatch(/Request refund or Raise a ticket/);
+    expect(answer("What if my delivery fails?")).toMatch(/Request refund/);
+    expect(answer("What if my delivery fails?")).toMatch(/receiver's side/);
+    expect(answer("Shipping & Delivery")).toMatch(/cannot come back to our warehouse/);
+    if (COD_ENABLED) expect(answer("Payment Methods")).toMatch(/rider pays for your order up front/);
     expect(answer("What if my order arrives damaged or spoiled?")).toMatch(/lot code/);
     // The Cart limit is a CREOMS setting, so the FAQ never states a number.
     expect(answer("How many of one item can I order?")).toMatch(/set by our team/);
