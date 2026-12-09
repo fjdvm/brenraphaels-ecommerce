@@ -5,9 +5,8 @@ import { cartLines, cartMerges, productImages, products, sizes } from "../db/sch
 import { gatewayProductImages, productThumbnail, type ProductImageFiles, type ProductImageReference } from "../catalog/product-images";
 import { readStockLeft } from "../catalog/stock-labels";
 import { gatewayShopStock, type ShopStock } from "./stock";
-import { cartLineQuantityLimit } from "./quantity";
-
-export { cartLineQuantityLimit } from "./quantity";
+import { loadCartLineQuantityLimit } from "./cart-limit";
+import { overLimitReason } from "./quantity";
 
 export type VisitorCartLine = { sizeId: number; quantity: number };
 
@@ -28,6 +27,8 @@ export type CartLine = {
   blockedReason?: string;
   /** True when the reason is about stock (none left or too few), so checkout names the item. */
   blockedByStock?: boolean;
+  /** True when the line holds more than the Cart limit (lowered after it was added), so checkout names the item. */
+  blockedByLimit?: boolean;
 };
 
 export type Cart = { lines: CartLine[]; subtotalInCentavos: number };
@@ -50,17 +51,26 @@ export type CartStore = {
   ): Promise<Cart>;
 };
 
-function cappedQuantity(quantity: number) {
+function cappedQuantity(quantity: number, limit: number) {
   if (!Number.isInteger(quantity) || quantity < 1) {
     throw new Error("Cart quantity must be a positive whole number.");
   }
-  return Math.min(quantity, cartLineQuantityLimit);
+  return Math.min(quantity, limit);
 }
 
 export function createCartStore<
   TQueryResult extends PgQueryResultHKT,
   TSchema extends Record<string, unknown>,
->(db: PgDatabase<TQueryResult, TSchema>, files: ProductImageFiles = gatewayProductImages(), stock: ShopStock = gatewayShopStock()): CartStore {
+>(
+  db: PgDatabase<TQueryResult, TSchema>,
+  files: ProductImageFiles = gatewayProductImages(),
+  stock: ShopStock = gatewayShopStock(),
+  /** The Cart limit. Pass it inside a transaction; otherwise it is read once from CREOMS's setting when first needed. */
+  quantityLimit?: number,
+): CartStore {
+  let limitRead: Promise<number> | undefined;
+  const limit = () => quantityLimit !== undefined ? Promise.resolve(quantityLimit) : (limitRead ??= loadCartLineQuantityLimit(db));
+
   async function get(customerId: string): Promise<Cart> {
     const lines = await db
       .select({
@@ -80,14 +90,17 @@ export function createCartStore<
       .where(eq(cartLines.customerId, customerId))
       .orderBy(asc(cartLines.id));
 
-    const left = await readStockLeft(lines.map(({ sizeId }) => sizeId), stock);
+    const [left, most] = await Promise.all([readStockLeft(lines.map(({ sizeId }) => sizeId), stock), limit()]);
     return {
       lines: await Promise.all(lines.map(async ({ image, ...line }) => {
         const remaining = left.get(line.sizeId) ?? null;
+        // A lowered Cart limit never cuts a line down: the Customer lowers it before checking out.
+        const overLimit = line.quantity > most;
         const blockedReason = remaining === 0 ? "Sold out. Remove it to check out."
           : remaining !== null && line.quantity > remaining ? `Only ${remaining} left. Lower the quantity to check out.`
-          : !line.available ? "This Size is currently unavailable." : undefined;
-        return { ...line, available: blockedReason === undefined, left: remaining, blockedReason, blockedByStock: remaining !== null && (remaining === 0 || line.quantity > remaining), imageUrl: await productThumbnail(image, files) };
+          : !line.available ? "This Size is currently unavailable."
+          : overLimit ? overLimitReason(most) : undefined;
+        return { ...line, available: blockedReason === undefined, left: remaining, blockedReason, blockedByStock: remaining !== null && (remaining === 0 || line.quantity > remaining), blockedByLimit: overLimit || undefined, imageUrl: await productThumbnail(image, files) };
       })),
       subtotalInCentavos: lines.reduce(
         (subtotal, line) => subtotal + line.priceInCentavos * line.quantity,
@@ -105,7 +118,8 @@ export function createCartStore<
   }
 
   async function addLine(customerId: string, sizeId: number, quantity: number): Promise<void> {
-    const amount = cappedQuantity(quantity);
+    const most = await limit();
+    const amount = cappedQuantity(quantity, most);
     const [size] = await db.select().from(sizes).where(eq(sizes.id, sizeId));
     if (!size || !size.available || size.discontinued) {
       throw new Error("This Size is unavailable.");
@@ -119,7 +133,8 @@ export function createCartStore<
     if (existing) {
       await db
         .update(cartLines)
-        .set({ quantity: Math.min(existing.quantity + amount, cartLineQuantityLimit) })
+        // Never above the limit, and never below what the line already holds (a lowered limit does not cut it down).
+        .set({ quantity: Math.max(existing.quantity, Math.min(existing.quantity + amount, most)) })
         .where(eq(cartLines.id, existing.id));
     } else {
       await db.insert(cartLines).values({ customerId, sizeId, quantity: amount });
@@ -134,7 +149,7 @@ export function createCartStore<
   async function updateLine(customerId: string, lineId: number, quantity: number): Promise<Cart> {
     await db
       .update(cartLines)
-      .set({ quantity: cappedQuantity(quantity) })
+      .set({ quantity: cappedQuantity(quantity, await limit()) })
       .where(and(eq(cartLines.id, lineId), eq(cartLines.customerId, customerId)));
     return get(customerId);
   }
@@ -159,6 +174,8 @@ export function createCartStore<
       throw new Error("A Visitor Cart needs an identifier to merge.");
     }
 
+    // Read before the transaction: a failed read inside it would abort the merge.
+    const most = await limit();
     await db.transaction(async (transaction) => {
       const inserted = await transaction
         .insert(cartMerges)
@@ -177,7 +194,7 @@ export function createCartStore<
         return;
       }
 
-      const transactionalStore = createCartStore(transaction, files, stock);
+      const transactionalStore = createCartStore(transaction, files, stock, most);
       for (const line of lines) {
         if (Number.isInteger(line.sizeId) && Number.isInteger(line.quantity) && line.quantity > 0) {
           await transactionalStore.addLine(customerId, line.sizeId, line.quantity);

@@ -86,6 +86,18 @@ describe("Order", () => {
     await expect(store.advance(placed.id, { status: "confirmed", deliveryFeeInCentavos: 19000 })).resolves.toMatchObject({ status: "confirmed", deliveryFeeInCentavos: 19000 });
   });
 
+  test("refuses a line above the Cart limit a Manager lowered after it was added, naming the item", async () => {
+    const database = drizzle(client);
+    await createCartStore(database, undefined, undefined, 8).addSize("customer-1", await firstSizeId(), 8);
+    await client.exec(`create schema crms; create table crms.delivery_settings (singleton boolean primary key default true, cart_line_quantity_limit integer);
+      insert into crms.delivery_settings values (true, 5);`);
+    const store = createOrderStore(database);
+    await expect(store.place("customer-1", { fulfillmentMethod: "pickup", paymentMethod: "gcash" }))
+      .rejects.toThrow("Ube Jam (250g): At most 5 of each item. Lower the quantity to check out.");
+    const placed = await database.select().from(orders);
+    expect(placed).toHaveLength(0);
+  });
+
   test("a Pickup Order still has no Delivery fee", async () => {
     const database = drizzle(client);
     await database.update(sizes).set({ priceInCentavos: 900000 });

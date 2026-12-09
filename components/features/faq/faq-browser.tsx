@@ -35,7 +35,7 @@ function SearchBox({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         maxLength={100}
-        placeholder="Search questions — e.g. shelf life, GCash, pickup"
+        placeholder="Search questions — e.g. shelf life, GCash, cancel"
         className="min-w-0 flex-1 bg-transparent leading-[1.6] tracking-[0.35px] text-ink outline-none placeholder:text-muted"
       />
       <Button type="submit" variant="pill" size="pill-sm">

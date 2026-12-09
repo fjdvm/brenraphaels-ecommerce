@@ -1,6 +1,6 @@
 "use client";
 
-import { cartLineQuantityLimit } from "./quantity";
+import { MAX_CART_LINE_QUANTITY_LIMIT } from "./quantity";
 
 export const visitorCartStorageKey = "bren-raphaels-visitor-cart";
 const visitorCartIdStorageKey = "bren-raphaels-visitor-cart-id";
@@ -41,8 +41,9 @@ function isVisitorCartLine(value: unknown): value is VisitorCartLine {
     && line.quantity > 0;
 }
 
-function cap(quantity: number) {
-  return Math.min(Math.max(1, quantity), cartLineQuantityLimit);
+/** The browser does not always know the shop's Cart limit, so it caps at the highest one; the Cart page and the server cap at the real one. */
+function cap(quantity: number, limit = MAX_CART_LINE_QUANTITY_LIMIT) {
+  return Math.min(Math.max(1, quantity), limit);
 }
 
 export function readVisitorCart(): VisitorCartLine[] {
@@ -77,13 +78,13 @@ export function clearVisitorCart() {
   window.dispatchEvent(new Event(visitorCartChanged));
 }
 
-export function addVisitorCartLine(line: VisitorCartLine) {
+export function addVisitorCartLine(line: VisitorCartLine, quantityLimit?: number) {
   const lines = readVisitorCart();
   const existing = lines.find(({ sizeId }) => sizeId === line.sizeId);
   if (existing) {
-    existing.quantity = cap(existing.quantity + line.quantity);
+    existing.quantity = cap(existing.quantity + line.quantity, quantityLimit);
   } else {
-    lines.push({ ...line, quantity: cap(line.quantity) });
+    lines.push({ ...line, quantity: cap(line.quantity, quantityLimit) });
   }
   writeVisitorCart(lines);
 }

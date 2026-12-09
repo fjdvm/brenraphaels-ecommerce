@@ -17,6 +17,7 @@ import { courierBooking, deliveryProofLink, type CourierBooking } from "../valid
 import { fileIdField } from "../validators/file-id";
 import { staffAttribution } from "../validators/staff";
 import { createCartStore } from "./cart";
+import { loadCartLineQuantityLimit } from "./cart-limit";
 import { onlySizes } from "./cart-selection";
 import { codAllowed, COD_OVER_LIMIT_MESSAGE } from "./cod-limit";
 import { isInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "./delivery-area";
@@ -904,11 +905,13 @@ export function createOrderStore<
     input: PlaceOrderInput,
   ): Promise<Order> {
     // Read stock before any lock is taken, so a slow IMS never holds Customer or Cart rows. The reserve below stays authoritative.
-    const checked = onlySizes(await createCartStore(db, files, stock).get(customerId), input.sizeIds);
+    // The Cart limit is read here, outside the transaction below: a failed read inside it would abort it.
+    const quantityLimit = await loadCartLineQuantityLimit(db);
+    const checked = onlySizes(await createCartStore(db, files, stock, quantityLimit).get(customerId), input.sizeIds);
     const blocked = checked.lines.find((line) => !line.available);
     if (blocked) {
       // Say which item and why, so the Customer knows what to change.
-      throw new Error(blocked.blockedByStock
+      throw new Error(blocked.blockedByStock || blocked.blockedByLimit
         ? `${blocked.productName} (${blocked.sizeLabel}): ${blocked.blockedReason}` : "This Size is unavailable.");
     }
     // Read outside the transaction: a failed read there would abort it. Null means the rule is judged at confirmation instead.
@@ -921,11 +924,14 @@ export function createOrderStore<
       // Serialize checkouts of the same Cart before reading its current contents.
       await transaction.select({ id: customers.id }).from(customers).where(eq(customers.id, customerId)).for("update");
       await transaction.select({ id: cartLines.id }).from(cartLines).where(eq(cartLines.customerId, customerId)).for("update");
-      const transactionalCart = createCartStore(transaction, files, unread);
+      const transactionalCart = createCartStore(transaction, files, unread, quantityLimit);
       const cart = onlySizes(await transactionalCart.get(customerId), input.sizeIds);
       if (cart.lines.length === 0) {
         throw new Error("Your Cart is empty.");
       }
+      // The Cart may have changed since the check above; the limit holds on what is placed.
+      const overLimit = cart.lines.find((line) => line.blockedByLimit);
+      if (overLimit) throw new Error(`${overLimit.productName} (${overLimit.sizeLabel}): ${overLimit.blockedReason}`);
       let deliveryAddress: DeliveryAddress | null = null;
       if (input.fulfillmentMethod === "delivery") {
         if (!input.addressId) {

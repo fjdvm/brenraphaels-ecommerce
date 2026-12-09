@@ -17,6 +17,7 @@ import { productMetadata } from "@/lib/catalog/product-metadata";
 import { parseProductDescription } from "@/lib/catalog/description";
 import { currentVisitor } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
+import { loadCartLineQuantityLimit } from "@/lib/orders/cart-limit";
 import { COD_ENABLED } from "@/lib/orders/cod";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +58,7 @@ async function ProductPageContent({ params }: ProductPageProps) {
   const { slug } = await params;
   const product = await createCatalogStore(getDatabase()).findProduct(slug);
   if (!product) notFound();
-  const visitor = await currentVisitor();
+  const [visitor, quantityLimit] = await Promise.all([currentVisitor(), loadCartLineQuantityLimit()]);
   const description = parseProductDescription(product.description);
   const prices = product.sizes.map((size) => size.priceInCentavos);
 
@@ -80,6 +81,7 @@ async function ProductPageContent({ params }: ProductPageProps) {
             <AddToCart
               product={{ slug: product.slug, name: product.name, image: product.images[0]?.url, sizes: product.sizes }}
               customerHasCart={visitor.state === "customer"}
+              quantityLimit={quantityLimit}
             />
             <div className="flex flex-col gap-[18px] bg-surface-container-low p-[30px]">
               {fulfilment.map(({ icon: Icon, title, text }) => (
