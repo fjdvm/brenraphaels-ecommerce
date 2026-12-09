@@ -133,7 +133,7 @@ export const faqGroups: FaqGroup[] = [
           ],
           after: [
             "Online payments are confirmed automatically, so you never need to send us a payment screenshot. For an online payment, your total, including the delivery fee, is fixed at checkout.",
-            ...(COD_ENABLED ? ["For Cash on Delivery, we confirm the delivery fee when we confirm your order. Please prepare the exact amount for the rider."] : [])
+            ...(COD_ENABLED ? ["With Cash on Delivery, the rider pays for your order up front and collects the payment from you on delivery. That is why Cash on Delivery is limited to orders of ₱1,000 and below. We confirm the delivery fee when we confirm your order; please prepare the exact amount for the rider."] : [])
           ]
         }
       },
@@ -158,7 +158,7 @@ export const faqGroups: FaqGroup[] = [
             "We deliver within Metro Manila (NCR) and Rizal, by Lalamove, Grab or J&T Express",
             "For an online payment, the delivery fee is a live Lalamove quote for your pin, shown and fixed at checkout",
             "Orders over our free-delivery amount, shown at the top of every page, ship free",
-            "Our products are perishable, so please make sure someone can receive the delivery"
+            "Once your order is dispatched, it cannot come back to our warehouse, because our products are perishable. Please make sure someone is ready to receive it at your address"
           ]
         }
       },
@@ -180,7 +180,7 @@ export const faqGroups: FaqGroup[] = [
           bullets: [
             "If the failure was on our side or the courier's, such as damage in transit, you get a full refund.",
             "If the rider could not complete it because of the recipient, such as nobody home, a wrong address or a refused item, the items are refunded and the delivery fee is kept.",
-            "If the rider could not reach you, nothing is refunded automatically and your payment is safe. Open the order in My orders and choose Request refund or Raise a ticket.",
+            "If you paid online and the rider could not reach you, the failed delivery is on the receiver's side, since a dispatched order cannot come back to our warehouse. Nothing is refunded automatically. From the order in My orders you can still choose Request refund (the items are refunded and the delivery fee is kept), or Raise a ticket to talk with our staff about your order.",
             "If no rider can be found, we book the delivery again for you."
           ]
         }
