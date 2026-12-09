@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { customers, products, sizes } from "../lib/db/schema";
 import { listCustomerCancelRequests } from "../lib/orders/cancel-requests";
-import { createOrderStore, PackingStartedError, type OrderStore } from "../lib/orders/orders";
+import { CancelModeChangedError, createOrderStore, PackingStartedError, type OrderStore } from "../lib/orders/orders";
 import { createStockReservations } from "../lib/orders/stock-reservations";
 import { createTestDatabase } from "./helpers/test-database";
 
@@ -74,6 +74,34 @@ describe("a Customer's Cancel in To pay", () => {
     const outcome = await store.cancelByCustomer("customer-1", id, "Changed my mind");
     expect(outcome).toMatchObject({ outcome: "requested", replayed: false });
     expect(await statusOf(id)).toBe("paid");
+  });
+});
+
+describe("a Cancel from a stale tab (two tabs open)", () => {
+  test("a second request finds the first: nothing new is saved, no second notice or email", async () => {
+    const store = createOrderStore(drizzle(client)), id = await order("paid", "gcash");
+    const first = await store.cancelByCustomer("customer-1", id, "Changed my mind", "request");
+    const again = await store.cancelByCustomer("customer-1", id, "Changed my mind", "request");
+    expect(first).toMatchObject({ outcome: "requested", replayed: false });
+    expect(again).toMatchObject({ outcome: "requested", replayed: true, requestId: first.outcome === "requested" ? first.requestId : "" });
+    expect((await client.query("select 1 from order_cancel_requests where order_id=$1", [id])).rowCount).toBe(1);
+    expect((await client.query("select 1 from customer_notifications where order_id=$1", [id])).rowCount).toBe(1);
+    expect((await client.query("select 1 from stock_outbox where kind='email' and key like 'cancel-request:%'")).rowCount).toBe(1);
+  });
+
+  test("a Cancel confirmed as instant is not turned into a request once a payment landed", async () => {
+    const store = createOrderStore(drizzle(client)), id = await order("confirmed", "gcash");
+    await client.query("update orders set status='paid', paid_at=now() where id=$1", [id]);
+    await expect(store.cancelByCustomer("customer-1", id, "Changed my mind", "instant")).rejects.toBeInstanceOf(CancelModeChangedError);
+    expect((await client.query("select 1 from order_cancel_requests where order_id=$1", [id])).rowCount).toBe(0);
+    expect(await statusOf(id)).toBe("paid");
+  });
+
+  test("a stale tab cancelling an Order already cancelled changes nothing", async () => {
+    const store = createOrderStore(drizzle(client)), id = await order("placed");
+    await store.cancelByCustomer("customer-1", id, "Changed my mind", "instant");
+    await expect(store.cancelByCustomer("customer-1", id, "Changed my mind", "instant")).rejects.toThrow();
+    expect(await statusOf(id)).toBe("cancelled");
   });
 });
 

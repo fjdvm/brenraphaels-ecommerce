@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { ticketCategories, type TicketCategory } from "@/lib/support/tickets";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { announceChange } from "@/lib/live/tab-sync";
 
 const initialState: CreateTicketState = {};
 
@@ -67,7 +68,10 @@ export function OpenTicketForm({
   }
 
   useEffect(() => {
-    if (state.created && state.ticketId) router.push(`/support/${state.ticketId}`);
+    if (state.created && state.ticketId) {
+      announceChange({ kind: "ticket", id: state.ticketId });
+      router.push(`/support/${state.ticketId}`);
+    }
   }, [state.created, state.ticketId, router]);
 
   return (

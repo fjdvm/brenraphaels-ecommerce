@@ -3,11 +3,12 @@ import { ZodError } from "zod";
 import { getDatabase } from "@/lib/db";
 import { creomsReturnCredential, verifyCreomsCredential } from "@/lib/orders/creoms-credential";
 import { changeRefundDestination, RefundDestinationError } from "@/lib/returns/change-refund-destination";
+import { signalStaffOnSuccess } from "@/lib/orders/staff-signal-route";
 
 export const runtime = "nodejs";
 
 /** A Manager's change to a locked Refund destination, before money is sent. CREOMS checks the Role; the storefront keeps the data. */
-export async function POST(request: Request, context: RouteContext<"/api/internal/returns/[id]/refund-destination">) {
+async function post(request: Request, context: RouteContext<"/api/internal/returns/[id]/refund-destination">) {
   if (!verifyCreomsCredential(request.headers, new Date(), creomsReturnCredential)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await context.params;
   const returnId = Number(id);
@@ -22,3 +23,6 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
     return Response.json({ error: "The refund destination could not be confirmed. Refresh the Return before retrying." }, { status: 503 });
   }
 }
+
+/** An accepted change refreshes the open CREOMS tabs, so none of them offers it again. */
+export const POST = signalStaffOnSuccess(post);

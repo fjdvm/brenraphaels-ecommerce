@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { getDatabase } from "@/lib/db";
 import { creomsReturnCredential, verifyCreomsCredential } from "@/lib/orders/creoms-credential";
 import { createReturnLots, ReturnLotError } from "@/lib/returns/return-lots";
+import { signalStaffOnSuccess } from "@/lib/orders/staff-signal-route";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -12,7 +13,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
  * After a Manager refunds a product that cannot come back, opens the IMS Stock Write-Off for its lot. Repeating is safe.
  * An IMS refusal is saved on the items and returned as `failed`, never as an error, so the refund is never in doubt.
  */
-export async function POST(request: Request, context: RouteContext<"/api/internal/returns/[id]/ims-write-off">) {
+async function post(request: Request, context: RouteContext<"/api/internal/returns/[id]/ims-write-off">) {
   if (!verifyCreomsCredential(request.headers, new Date(), creomsReturnCredential)) return Response.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
   const { id } = await context.params;
   const returnId = Number(id);
@@ -26,3 +27,6 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
     return Response.json({ error: "The write-off could not be sent. Retry it." }, { status: 503, headers: NO_STORE });
   }
 }
+
+/** An accepted change refreshes the open CREOMS tabs, so none of them offers it again. */
+export const POST = signalStaffOnSuccess(post);

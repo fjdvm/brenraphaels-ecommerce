@@ -9,7 +9,6 @@ import { Suspense } from "react";
 import { OrderAssistant } from "@/components/features/assistant/order-assistant";
 import { AccountEmptyState } from "@/components/features/customer/account-empty-state";
 import { OrdersSkeleton } from "@/components/features/customer/skeletons";
-import { LiveOrders } from "@/components/features/orders/live-orders";
 import { OrdersBrowser } from "@/components/features/orders/orders-browser";
 import { Button } from "@/components/ui/button";
 import { PageHeading } from "@/components/ui/page-heading";
@@ -69,7 +68,6 @@ async function OrdersPageContent({ searchParams }: { searchParams: PageProps<"/p
   if (orders.length === 0) {
     return (
       <>
-        <LiveOrders />
         <AccountEmptyState title="No orders yet" description="Your past and upcoming orders will appear here.">
           <Button asChild className="mt-2" size="pill-lg" variant="pill">
             <Link href="/products">Shop now</Link>
@@ -81,7 +79,6 @@ async function OrdersPageContent({ searchParams }: { searchParams: PageProps<"/p
 
   return (
     <>
-      <LiveOrders />
       <OrderAssistant pageOrderId={focusOrderId} />
       <OrdersBrowser onlinePayments={onlinePaymentsFlag()} focusOrderId={focusOrderId} cancelFocus={actionParam === "cancel"} orders={withFeedback} returns={returns} />
     </>

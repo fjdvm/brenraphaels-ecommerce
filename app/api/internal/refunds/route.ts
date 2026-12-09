@@ -6,6 +6,7 @@ import { liveRefundDeps, NO_STORE, refundResponse, refusalResponse, refuseUnless
 import { createRefundStore, toRefundView } from "@/lib/refunds/store";
 import { getDatabase } from "@/lib/db";
 import { staffPersonNameField } from "@/lib/validators/staff";
+import { signalStaffOnSuccess } from "@/lib/orders/staff-signal-route";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -23,7 +24,7 @@ const issueInput = z.object({
  * Issues one refund after a Manager approved it in CREOMS (CREOMS checks the permission). Xendit sends the money; a
  * refusal is not an error here: the refund comes back failed with Xendit's reason, so CREOMS can show it and retry.
  */
-export async function POST(request: Request) {
+async function post(request: Request) {
   const refused = refuseUnlessCreoms(request);
   if (refused) return refused;
   const parsed = issueInput.safeParse(await request.json().catch(() => null));
@@ -52,3 +53,6 @@ export async function GET(request: Request) {
   const refunds = await createRefundStore(getDatabase()).list({ from, to });
   return Response.json({ refunds: refunds.map(toRefundView) }, { headers: NO_STORE });
 }
+
+/** An accepted change refreshes the open CREOMS tabs, so none of them offers it again. */
+export const POST = signalStaffOnSuccess(post);

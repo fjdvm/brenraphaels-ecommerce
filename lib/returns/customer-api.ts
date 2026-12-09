@@ -13,6 +13,7 @@ import { ReturnRequestError } from "./return-input";
 import { ReturnTransitionError } from "./returns";
 import { isSameOrigin } from "@/lib/security/same-origin";
 import { orderTarget, recordCustomerAudit } from "../audit/record";
+import { publishAfterResponse } from "../orders/live-events";
 
 export async function handleCustomerReturn(request: Request, idParam: string, action: "request" | "upload" | "cancel") {
   const visitor = await currentVisitor();
@@ -53,6 +54,8 @@ export async function handleCustomerReturn(request: Request, idParam: string, ac
       scheduleLotCheck(result.id);
     }
     revalidatePath("/profile/orders");
+    // The Customer's other tabs drop "Request a refund" / "Cancel" at once instead of offering it again.
+    publishAfterResponse(customerId, { type: "return.updated", orderId: String(result.orderId), returnId: String(result.id) });
     return Response.json({ id: result.id, status: result.status,
       ...(action === "request" ? { number: result.number } : {}) }, { status: action === "request" ? 201 : 200 });
   } catch (error) {

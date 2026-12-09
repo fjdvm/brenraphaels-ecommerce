@@ -13,9 +13,12 @@ type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 export const XENDIT_PAYER = { id: "xendit", name: "Xendit" } as const;
 
 export class OnlinePaymentError extends Error {
-  constructor(message: string) {
+  /** True when the Order already moved on (paid or closed, often in another tab): the page refreshes instead of retrying. */
+  readonly stale: boolean;
+  constructor(message: string, options: { stale?: boolean } = {}) {
     super(message);
     this.name = "OnlinePaymentError";
+    this.stale = options.stale ?? false;
   }
 }
 
@@ -27,6 +30,8 @@ export function amountDue(order: Pick<typeof orders.$inferSelect, "totalInCentav
 /**
  * Opens (or reuses) the Xendit invoice for a confirmed prepaid Order of this Customer and returns where to send them.
  * Reusing a still-open invoice for the same amount means a double click or a second tab never makes a second invoice.
+ * The Order row is locked while it is checked and the invoice made, so two clicks at the same moment (two tabs) wait
+ * for each other: the second finds the first one's invoice instead of opening another payment page.
  */
 export async function startOnlinePayment(
   db: Db,
@@ -34,38 +39,42 @@ export async function startOnlinePayment(
   input: { customerId: string; orderId: number; customerEmail?: string; returnUrl: string; now?: Date },
 ): Promise<{ invoiceUrl: string }> {
   const now = input.now ?? new Date();
-  const [order] = await db.select().from(orders).where(and(eq(orders.id, input.orderId), eq(orders.customerId, input.customerId)));
-  if (!order) throw new OnlinePaymentError("Order was not found.");
-  if (!isPrepaid(order.paymentMethod)) throw new OnlinePaymentError("This Order is paid in cash on delivery.");
-  if (order.status === "paid" || order.paidAt) throw new OnlinePaymentError("This Order is already paid.");
-  if (order.status !== "confirmed") {
-    throw new OnlinePaymentError(order.status === "placed" ? "The shop has not confirmed this Order yet." : "This Order can no longer be paid online.");
-  }
-  if (order.deliveryFeeQuoteRequired) throw new OnlinePaymentError("The shop is still confirming your delivery fee.");
-  const deadline = paymentDeadlineOf(order);
-  if (!deadline || deadline.getTime() - now.getTime() < 60_000) throw new OnlinePaymentError("The payment deadline for this Order has passed.");
-  const amount = amountDue(order);
-  if (amount <= 0) throw new OnlinePaymentError("This Order has nothing to pay.");
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(orders).where(and(eq(orders.id, input.orderId), eq(orders.customerId, input.customerId))).for("update");
+    if (!order) throw new OnlinePaymentError("Order was not found.");
+    if (!isPrepaid(order.paymentMethod)) throw new OnlinePaymentError("This Order is paid in cash on delivery.");
+    if (order.status === "paid" || order.paidAt) throw new OnlinePaymentError("This Order is already paid, so there is nothing more to pay.", { stale: true });
+    if (order.status !== "confirmed") {
+      throw order.status === "placed"
+        ? new OnlinePaymentError("The shop has not confirmed this Order yet.")
+        : new OnlinePaymentError("This Order can no longer be paid online.", { stale: true });
+    }
+    if (order.deliveryFeeQuoteRequired) throw new OnlinePaymentError("The shop is still confirming your delivery fee.");
+    const deadline = paymentDeadlineOf(order);
+    if (!deadline || deadline.getTime() - now.getTime() < 60_000) throw new OnlinePaymentError("The payment deadline for this Order has passed.");
+    const amount = amountDue(order);
+    if (amount <= 0) throw new OnlinePaymentError("This Order has nothing to pay.");
 
-  const existing = await db.select().from(orderXenditInvoices).where(eq(orderXenditInvoices.orderId, order.id)).orderBy(desc(orderXenditInvoices.createdAt));
-  const open = existing.find((invoice) => invoice.status === "PENDING" && invoice.amountInCentavos === amount && invoice.expiresAt > now);
-  if (open) return { invoiceUrl: open.invoiceUrl };
+    const existing = await tx.select().from(orderXenditInvoices).where(eq(orderXenditInvoices.orderId, order.id)).orderBy(desc(orderXenditInvoices.createdAt));
+    const open = existing.find((invoice) => invoice.status === "PENDING" && invoice.amountInCentavos === amount && invoice.expiresAt > now);
+    if (open) return { invoiceUrl: open.invoiceUrl };
 
-  const invoice = await client.createInvoice({
-    orderId: order.id,
-    attempt: existing.length + 1,
-    amountInCentavos: amount,
-    paymentMethod: order.paymentMethod,
-    expiresAt: deadline,
-    customerEmail: input.customerEmail,
-    returnUrl: input.returnUrl,
-    description: `Bren Raphael's Order #${order.id}`,
+    const invoice = await client.createInvoice({
+      orderId: order.id,
+      attempt: existing.length + 1,
+      amountInCentavos: amount,
+      paymentMethod: order.paymentMethod,
+      expiresAt: deadline,
+      customerEmail: input.customerEmail,
+      returnUrl: input.returnUrl,
+      description: `Bren Raphael's Order #${order.id}`,
+    });
+    await tx.insert(orderXenditInvoices).values({
+      id: invoice.id, orderId: order.id, amountInCentavos: invoice.amountInCentavos, status: invoice.status,
+      invoiceUrl: invoice.invoiceUrl, expiresAt: invoice.expiresAt,
+    }).onConflictDoNothing();
+    return { invoiceUrl: invoice.invoiceUrl };
   });
-  await db.insert(orderXenditInvoices).values({
-    id: invoice.id, orderId: order.id, amountInCentavos: invoice.amountInCentavos, status: invoice.status,
-    invoiceUrl: invoice.invoiceUrl, expiresAt: invoice.expiresAt,
-  }).onConflictDoNothing();
-  return { invoiceUrl: invoice.invoiceUrl };
 }
 
 export type InvoiceOutcome =

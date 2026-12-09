@@ -4,15 +4,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { connectOrdersLive } from "@/components/features/orders/live-socket";
+import { onTabChange } from "@/lib/live/tab-sync";
 import type { ConnectOrdersLive, OrdersLiveConnection } from "@/lib/orders/live";
 
 const firstRetryMilliseconds = 3_000;
 const longestRetryMilliseconds = 60_000;
 
 /**
- * Keeps the Customer's Orders page current. Staff moving an Order or deciding a Return sends an invalidation
- * signal; the page then refetches the saved Orders, so the card, Delivery photo and Return all come from the
- * database. Events are not replayed, so every connect, including a reconnect, refetches too.
+ * Keeps every signed-in page current (mounted once in the protected layout). Staff moving an Order or deciding a Return,
+ * and the Customer's own changes in another tab or device, send an invalidation signal; the page then refetches the saved
+ * data, so a second tab never offers an action that is already done. Events are not replayed, so every connect, including
+ * a reconnect, refetches too. Tabs of the same browser are also told at once through `onTabChange`, with no network.
  */
 export function LiveOrders({ connect = connectOrdersLive }: { connect?: ConnectOrdersLive }) {
   const router = useRouter();
@@ -20,6 +22,8 @@ export function LiveOrders({ connect = connectOrdersLive }: { connect?: ConnectO
   useEffect(() => {
     refresh.current = router.refresh;
   });
+
+  useEffect(() => onTabChange(() => refresh.current()), []);
 
   useEffect(() => {
     let stopped = false;

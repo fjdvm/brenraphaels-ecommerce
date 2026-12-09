@@ -5,7 +5,6 @@ import { Suspense } from "react";
 import { AccountEmptyState } from "@/components/features/customer/account-empty-state";
 import { DeliveriesSkeleton } from "@/components/features/customer/skeletons";
 import { DeliveryBrowser } from "@/components/features/orders/delivery-browser";
-import { LiveOrders } from "@/components/features/orders/live-orders";
 import { Button } from "@/components/ui/button";
 import { PageHeading } from "@/components/ui/page-heading";
 import { requireCustomer } from "@/lib/customer/current-visitor";
@@ -26,7 +25,6 @@ async function DeliveriesContent() {
 
   return (
     <>
-      <LiveOrders />
       {deliveries.length === 0 ? (
         <AccountEmptyState title="No deliveries on the way" description="Once your Order is out for delivery with Lalamove or Grab, you can track the rider here.">
           <Button asChild className="mt-2" size="pill-lg" variant="pill">

@@ -438,7 +438,7 @@ function OrderDetails({
       ) : null}
 
       {cancellable ? (
-        <CancelOrderForm defaultOpen={openCancel} mode={customerCancelMode(order)} orderId={order.id} request={cancelRequest} />
+        <CancelOrderForm defaultOpen={openCancel} key={`${cancelRequest?.requestId ?? "none"}:${cancelRequest?.status ?? "none"}`} mode={customerCancelMode(order)} orderId={order.id} request={cancelRequest} />
       ) : cancellation ? (
         <div className="flex flex-col gap-3">
           <RequestCancellation request={cancellation.status === "cancelled" && !cancellation.reason ? { ...cancellation, reason: order.cancelReason ?? null } : cancellation} />

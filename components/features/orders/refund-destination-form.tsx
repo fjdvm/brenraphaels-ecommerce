@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { formatPeso } from "@/lib/catalog/currency";
+import { announceChange } from "@/lib/live/tab-sync";
 import {
   refundMethodLabels, refundMethods, validateRefundDestination,
   type RefundDestination, type RefundDestinationValues, type RefundMethod,
@@ -31,6 +33,7 @@ export function RefundDestinationForm({ refundId, orderId, amountInCentavos, sav
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string>();
   const [sentTo, setSentTo] = useState<string>();
+  const router = useRouter();
   const errors = validateRefundDestination(values);
   const set = (patch: Partial<RefundDestinationValues>) => { setValues((current) => ({ ...current, ...patch })); setConfirmed(false); };
   const amount = formatPeso(amountInCentavos);
@@ -46,8 +49,11 @@ export function RefundDestinationForm({ refundId, orderId, amountInCentavos, sav
         body: JSON.stringify({ ...values, bankName: values.method === "bank-transfer" ? values.bankName : undefined, confirmed: true }),
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string };
+      // 409: the account was already given (maybe in another tab), so nothing is sent twice; show the refund as it is now.
+      if (response.status === 409) router.refresh();
       if (!response.ok) throw new Error(body.error ?? "We couldn't save your account details. Please try again.");
       setSentTo(values.method === "bank-transfer" ? "bank account" : refundMethodLabels[values.method as RefundMethod]);
+      announceChange({ kind: "refund", id: refundId });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "We couldn't save your account details. Please try again.");
     } finally {

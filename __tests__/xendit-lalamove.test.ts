@@ -151,6 +151,24 @@ describe("Paying online", () => {
     expect(xendit.createInvoice.mock.calls[0][0]).toMatchObject({ amountInCentavos: 59300, paymentMethod: "gcash" });
   });
 
+  test("two tabs clicking Pay now at the same moment open one invoice", async () => {
+    const { db, order } = await fixture();
+    const xendit = fakeXendit();
+    const input = { customerId: "c1", orderId: order.id, returnUrl: "https://shop/profile/orders" };
+    const [a, b] = await Promise.all([startOnlinePayment(db, xendit, input), startOnlinePayment(db, xendit, input)]);
+    expect(a.invoiceUrl).toBe(b.invoiceUrl);
+    expect(xendit.createInvoice).toHaveBeenCalledTimes(1);
+  });
+
+  test("a tab still showing Pay now after paying in another is refused as stale, with no new invoice", async () => {
+    const { db, order } = await fixture();
+    const xendit = fakeXendit();
+    await applyXenditInvoice(db, invoice({ externalId: `order-${order.id}` }));
+    const refused = startOnlinePayment(db, xendit, { customerId: "c1", orderId: order.id, returnUrl: "x" });
+    await expect(refused).rejects.toMatchObject({ stale: true, message: expect.stringMatching(/already paid/) });
+    expect(xendit.createInvoice).not.toHaveBeenCalled();
+  });
+
   test("refuses another Customer's Order, an unconfirmed one, and Cash on Delivery", async () => {
     const { db, order } = await fixture();
     await expect(startOnlinePayment(db, fakeXendit(), { customerId: "c2", orderId: order.id, returnUrl: "x" })).rejects.toThrow("Order was not found.");
