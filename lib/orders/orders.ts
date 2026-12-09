@@ -55,6 +55,17 @@ export class PackingStartedError extends OrderStatusUpdateError {
   }
 }
 
+/**
+ * The Order moved on since the Customer's page was drawn (a payment landed, often from another tab), so the Cancel they
+ * confirmed is not the one the server would now do. Nothing is changed; the page refreshes and shows the right choice.
+ */
+export class CancelModeChangedError extends OrderStatusUpdateError {
+  constructor() {
+    super("This order changed since you opened it, so we did not send anything. Here is its latest status.");
+    this.name = "CancelModeChangedError";
+  }
+}
+
 /** The requested status does not follow the Order lifecycle. */
 export class OrderTransitionError extends OrderStatusUpdateError {
   constructor(nextStatus: OrderStatus, currentStatus: OrderStatus) {
@@ -223,7 +234,7 @@ export type OrderStore = {
    * The Customer's Cancel, by phase: To pay cancels the Order at once; To ship opens a request a Manager decides
    * (nothing changes on the Order until then); To receive onward is refused.
    */
-  cancelByCustomer(customerId: string, orderId: number, reason: string): Promise<CustomerCancelOutcome>;
+  cancelByCustomer(customerId: string, orderId: number, reason: string, expectedMode?: "instant" | "request"): Promise<CustomerCancelOutcome>;
   /** The Customer takes back a waiting request. */
   withdrawCancel(customerId: string, orderId: number): Promise<void>;
   /** A Manager declines a waiting request with a reason; the Order is untouched. */
@@ -781,7 +792,7 @@ export function createOrderStore<
   }
 
   /** The Customer's Cancel. The phase is judged on the locked row, so a payment that lands first turns it into a request. */
-  async function cancelByCustomer(customerId: string, orderId: number, reason: string): Promise<CustomerCancelOutcome> {
+  async function cancelByCustomer(customerId: string, orderId: number, reason: string, expectedMode?: "instant" | "request"): Promise<CustomerCancelOutcome> {
     const text = reason.trim();
     if (!text) throw new Error("Tell us why you are cancelling.");
     let releaseId: string | undefined;
@@ -802,6 +813,14 @@ export function createOrderStore<
       }
       const [cancellation] = await tx.select({ id: orderCancellations.id }).from(orderCancellations).where(eq(orderCancellations.orderId, orderId));
       if (cancellation) throw new OrderTransitionError("cancelled", order.status as OrderStatus);
+      // A waiting request is answered as a replay before the mode check: the stale tab is told it is already asked.
+      if (mode === "request") {
+        const [waiting] = await tx.select({ id: orderCancelRequests.id }).from(orderCancelRequests)
+          .where(and(eq(orderCancelRequests.orderId, orderId), eq(orderCancelRequests.status, "waiting")));
+        if (waiting) return { outcome: "requested", requestId: waiting.id, replayed: true };
+      }
+      // The Customer confirmed one kind of Cancel; a different one is never done in its place.
+      if (expectedMode && mode !== expectedMode) throw new CancelModeChangedError();
       const actor = customerActor({ id: customerId, fullName: order.customerName });
 
       if (mode === "instant") {

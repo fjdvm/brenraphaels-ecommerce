@@ -27,7 +27,7 @@ test("Pay now passes the Customer's numeric Order id through and returns Xendit'
 
 test("Pay now first asks Xendit about a waiting payment, and opens no second page when it already went through", async () => {
   deps.reconcile.mockResolvedValueOnce([5073]);
-  expect(await payOrderOnline(5073)).toEqual({ ok: false, message: "Your payment already went through. Your Order is now To ship." });
+  expect(await payOrderOnline(5073)).toEqual({ ok: false, stale: true, message: "Your payment already went through. Your Order is now To ship." });
   expect(deps.reconcile).toHaveBeenCalledWith(expect.anything(), expect.anything(), { orderIds: [5073], customerId: "c1" });
   expect(deps.start).not.toHaveBeenCalled();
 });

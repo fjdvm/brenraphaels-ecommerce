@@ -9,11 +9,12 @@ import { createReturnInspections, InspectionError } from "@/lib/returns/inspecti
 import { createReturnLots } from "@/lib/returns/return-lots";
 import { orderReturnItems } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
+import { signalStaffOnSuccess } from "@/lib/orders/staff-signal-route";
 
 export const runtime = "nodejs";
 
 /** CREOMS records Staff's inspection of a Return (restocking sellable items) or a Manager-approved write-off. Repeating is safe. */
-export async function POST(request: Request, context: RouteContext<"/api/internal/returns/[id]/inspection">) {
+async function post(request: Request, context: RouteContext<"/api/internal/returns/[id]/inspection">) {
   if (!verifyCreomsCredential(request.headers, new Date(), creomsReturnCredential)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await context.params;
   const returnId = Number(id);
@@ -41,3 +42,6 @@ export async function POST(request: Request, context: RouteContext<"/api/interna
     return Response.json({ error: "The inspection could not be confirmed. Refresh the Return before retrying with the same inspection." }, { status: 503 });
   }
 }
+
+/** An accepted change refreshes the open CREOMS tabs, so none of them offers it again. */
+export const POST = signalStaffOnSuccess(post);

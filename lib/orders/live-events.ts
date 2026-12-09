@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 import { postToGateway } from "../gateway";
 
 /**
@@ -15,6 +17,21 @@ export function publishCustomerOrderEvent(
   customerId: string, event: CustomerOrderEvent, fetcher: typeof fetch = fetch,
 ): Promise<void> {
   return postToGateway("/notifications/orders/events", { customerId, event }, "Order event", fetcher);
+}
+
+/**
+ * Tells the Customer's other tabs and devices about a change once the response is sent, so none of them keeps offering an
+ * action that is already done. Never throws; outside a request (scripts, tests) it publishes straight away.
+ */
+export function publishAfterResponse(
+  customerId: string, event: CustomerOrderEvent, publish: CustomerOrderEventPublisher = publishCustomerOrderEvent,
+): void {
+  const task = () => publishAfterCommit(customerId, event, publish);
+  try {
+    after(task);
+  } catch {
+    void task();
+  }
 }
 
 /**

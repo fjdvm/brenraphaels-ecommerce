@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useState } from "react";
 
 import { cancelOrder, withdrawCancelRequest, type OrderCancellationState } from "@/app/(site)/(protected)/profile/orders/actions";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import type { CancelRequestView } from "@/lib/orders/cancel-requests";
 import { contactUsHref, type CustomerCancelMode } from "@/lib/orders/customer-cancellable";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
+import { announceChange } from "@/lib/live/tab-sync";
 
 const initialState: OrderCancellationState = {};
 export const CANCEL_REASONS = ["I entered the wrong address", "I ordered by mistake", "I want to change my order", "Other reason"] as const;
@@ -18,11 +20,22 @@ export const CANCEL_REASONS = ["I entered the wrong address", "I ordered by mist
  * since nothing was paid. To ship (`request`): it sends a request a Manager decides, so the Order stays as it is until then, and the
  * Customer can withdraw it. Once packing has started (`contact`, owner's decision 2026-12-07) there is no request: "Contact us" opens
  * a Ticket about the Order. Neither is optimistic: cancelling releases stock and emails. `defaultOpen` lets a link open the dialog.
+ * Shown from the server's `request`, never a local flag alone: the parent keys this form on the request, so when another tab
+ * asks or withdraws, the refresh redraws it. A click from a stale tab is refused by the server and the page refreshes.
  */
 export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = null }: { orderId: number; mode: CustomerCancelMode | null; defaultOpen?: boolean; request?: CancelRequestView | null }) {
   const [state, action, pending] = useActionState(cancelOrder, initialState);
   useReportLoading(pending);
   const [open, setOpen] = useState(defaultOpen);
+  const router = useRouter();
+  // Tell the other tabs once something changed, and refresh this one when it turned out to be stale.
+  useEffect(() => {
+    if (state.requested || state.cancelled) announceChange({ kind: "order", id: orderId });
+    if (state.stale) router.refresh();
+  }, [state, orderId, router]);
+  // A stale answer closes the dialog and shows why; opening it again (the page has refreshed by then) starts afresh.
+  const [reopenedAfter, setReopenedAfter] = useState<OrderCancellationState | null>(null);
+  const staleShown = state.stale === true && reopenedAfter !== state;
   const [choice, setChoice] = useState<(typeof CANCEL_REASONS)[number]>(CANCEL_REASONS[0]);
   const [other, setOther] = useState("");
   const reason = choice === "Other reason" ? other.trim() : choice;
@@ -35,7 +48,13 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
   const withdraw = () => startWithdraw(async () => {
     setWithdrawMessage(null);
     const result = await withdrawCancelRequest(orderId);
-    if (result.ok) setWithdrawn(true); else setWithdrawMessage(result.message);
+    if (result.ok) {
+      setWithdrawn(true);
+      announceChange({ kind: "order", id: orderId });
+    } else {
+      setWithdrawMessage(result.message);
+      if (result.stale) router.refresh();
+    }
   });
 
   if (state.cancelled) return <p className="text-sm font-medium text-primary" role="status">Order cancelled. Nothing was charged, and we emailed you a confirmation.</p>;
@@ -53,14 +72,15 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
         {waiting ? (
           <Button aria-busy={withdrawing} disabled={withdrawing} onClick={withdraw} size="pill-sm" type="button" variant="pill-outline">{withdrawing ? "Withdrawing…" : "Withdraw request"}</Button>
         ) : (
-          <Button onClick={() => { setWithdrawn(false); setOpen(true); }} size="pill-sm" type="button" variant="pill-outline">{instant ? "Cancel order" : "Request cancellation"}</Button>
+          <Button onClick={() => { setWithdrawn(false); setReopenedAfter(state); setOpen(true); }} size="pill-sm" type="button" variant="pill-outline">{instant ? "Cancel order" : "Request cancellation"}</Button>
         )}
       </div>
-      <Dialog onOpenChange={(next) => !pending && setOpen(next)} open={open && !waiting}>
+      <Dialog onOpenChange={(next) => !pending && setOpen(next)} open={open && !waiting && !staleShown}>
         <DialogContent>
           <form action={action}>
             <input name="orderId" type="hidden" value={orderId} />
             <input name="reason" type="hidden" value={reason} />
+            {mode === "instant" || mode === "request" ? <input name="expectedMode" type="hidden" value={mode} /> : null}
             <DialogTitle className="font-serif text-3xl leading-tight text-primary">{instant ? `Cancel order #${orderId}?` : `Ask to cancel order #${orderId}?`}</DialogTitle>
             <DialogDescription className="mt-3 leading-7 text-on-surface-variant">{instant
               ? "Tell us why you need to cancel. Your order is cancelled straight away and its items go back on sale. Nothing is charged."
@@ -86,6 +106,7 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
         </DialogContent>
       </Dialog>
       {waiting ? <p className="text-sm font-medium text-primary" role="status">Cancellation requested. A manager will review it and we will email you the decision.</p> : null}
+      {staleShown && state.message ? <p className="text-sm text-body" role="status">{state.message}</p> : null}
       {declined && !waiting ? <p className="text-sm text-body" role="status">Your last request was declined{declined.decidedByName ? ` by ${declined.decidedByName}` : ""}: {declined.declineReason}. Your order carries on.</p> : null}
       {withdrawMessage ? <p className="text-sm text-red-700" role="alert">{withdrawMessage}</p> : null}
     </div>

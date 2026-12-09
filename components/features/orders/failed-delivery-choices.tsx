@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { formatPeso } from "@/lib/catalog/currency";
 import type { CancellationStatus } from "@/lib/orders/cancellation-status";
+import { announceChange } from "@/lib/live/tab-sync";
 
 /**
  * After the rider could not reach the Customer (owner's decision, 2026-12-07) the payment stays: the Customer asks for
@@ -40,14 +41,17 @@ export function FailedDeliveryChoices({
 
   function confirm() {
     startTransition(async () => {
-      const result = await requestRefundForFailedDelivery(orderId).catch(() => ({ ok: false as const, message: "We couldn't send your refund request. Please try again." }));
+      const result: { ok: boolean; stale?: boolean; message?: string } = await requestRefundForFailedDelivery(orderId)
+        .catch(() => ({ ok: false as const, message: "We couldn't send your refund request. Please try again." }));
       if (result.ok) {
         setMessage(undefined);
         setConfirming(false);
+        announceChange({ kind: "order", id: orderId });
         router.refresh();
       } else {
         setMessage(result.message);
         setConfirming(false);
+        if (result.stale) router.refresh();
       }
     });
   }

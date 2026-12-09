@@ -7,6 +7,7 @@ import { refundCancelledOrder } from "@/lib/refunds/cancellation-refund";
 import { RefundRefused } from "@/lib/refunds/issue-refund";
 import { liveRefundDeps, NO_STORE, refundResponse, refusalResponse, refuseUnlessCreoms } from "@/lib/refunds/internal-http";
 import { staffPersonNameField } from "@/lib/validators/staff";
+import { signalStaffOnSuccess } from "@/lib/orders/staff-signal-route";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -17,7 +18,7 @@ const input = z.object({ approvedByName: staffPersonNameField("Approved by") }).
  * Starts the refund of a paid Order that was cancelled when its refund could not start then. Calling it again returns
  * the same refund, so it never refunds twice.
  */
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+async function post(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const refused = refuseUnlessCreoms(request);
   if (refused) return refused;
   const parsed = input.safeParse(await request.json().catch(() => null));
@@ -35,3 +36,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return refusalResponse(error);
   }
 }
+
+/** An accepted change refreshes the open CREOMS tabs, so none of them offers it again. */
+export const POST = signalStaffOnSuccess(post);

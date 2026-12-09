@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { CheckoutSkeleton } from "@/components/features/orders/checkout-skeleton";
-import { LiveOrders } from "@/components/features/orders/live-orders";
 import { OrderPlacedView } from "@/components/features/orders/order-placed";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
@@ -30,7 +29,6 @@ async function OrderPlacedContent({ params }: { params: PageProps<"/checkout/pla
   return (
     <>
       {/* Xendit's webhook can land after the Customer is sent back: the receipt then appears without a reload. */}
-      <LiveOrders />
       <OrderPlacedView onlinePayments={xenditConfig() ? { testMode: isTestMode(xenditConfig()) } : null} order={order} firstName={customer.firstName} pickup={pickup} />
     </>
   );

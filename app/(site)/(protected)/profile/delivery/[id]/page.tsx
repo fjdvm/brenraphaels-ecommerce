@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { DeliveryMapSkeleton } from "@/components/features/customer/skeletons";
-import { LiveOrders } from "@/components/features/orders/live-orders";
 import { BackToDeliveries, TrackOrder } from "@/components/features/orders/track-order";
 import { PageHeading } from "@/components/ui/page-heading";
 import { requireCustomer } from "@/lib/customer/current-visitor";
@@ -29,7 +28,6 @@ async function DeliveryMapContent({ params }: { params: PageProps<"/profile/deli
 
   return (
     <>
-      <LiveOrders />
       <TrackOrder delivery={delivery} />
     </>
   );

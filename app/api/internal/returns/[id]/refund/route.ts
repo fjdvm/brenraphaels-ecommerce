@@ -4,6 +4,7 @@ import { creomsReturnCredential, verifyCreomsCredential } from "@/lib/orders/cre
 import { liveRefundDeps, NO_STORE, refundResponse, refusalResponse } from "@/lib/refunds/internal-http";
 import { issueReturnRefund } from "@/lib/refunds/return-refund";
 import { staffAttribution, staffReasonField } from "@/lib/validators/staff";
+import { signalStaffOnSuccess } from "@/lib/orders/staff-signal-route";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -11,7 +12,7 @@ export const maxDuration = 30;
 const input = z.object({ ...staffAttribution.shape, deliveryFeeReason: staffReasonField("Delivery fee reason").optional() }).strict();
 
 /** A Manager refunds a Return from CREOMS: Xendit sends the money, and the Return becomes Refunded once Xendit confirms. */
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+async function post(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!verifyCreomsCredential(request.headers, new Date(), creomsReturnCredential)) {
     return Response.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
   }
@@ -26,3 +27,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return refusalResponse(error);
   }
 }
+
+/** An accepted change refreshes the open CREOMS tabs, so none of them offers it again. */
+export const POST = signalStaffOnSuccess(post);

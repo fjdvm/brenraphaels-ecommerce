@@ -4,6 +4,7 @@ import { RefundRefused } from "@/lib/refunds/issue-refund";
 import { liveRefundDeps } from "@/lib/refunds/internal-http";
 import { toRefundView } from "@/lib/refunds/store";
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
+import { publishAfterResponse } from "@/lib/orders/live-events";
 import { refundDestinationInput } from "@/lib/returns/refund-destination";
 
 export const runtime = "nodejs";
@@ -21,6 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const refund = await giveRefundDestination(liveRefundDeps(), visitor.customer.userId, id, parsed.data);
     scheduleOrdersChanged();
+    publishAfterResponse(visitor.customer.userId, { type: "order.updated", orderId: String(refund.orderId) });
     return Response.json({ refund: toRefundView(refund) }, { headers: noStore });
   } catch (error) {
     if (error instanceof RefundRefused) return Response.json({ error: error.message }, { status: error.status, headers: noStore });

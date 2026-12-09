@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { submitOrderFeedback, type OrderFeedbackState } from "@/app/(site)/(protected)/profile/orders/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { announceChange } from "@/lib/live/tab-sync";
 
 const initialState: OrderFeedbackState = {};
 
@@ -50,6 +52,12 @@ export function OrderFeedbackForm({ orderId, feedback }: { orderId: number; feed
   const [confirming, setConfirming] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const confirmed = useRef(false);
+  const router = useRouter();
+  // Rated in another tab already: the server refused, so show the saved Feedback. A new rating tells the other tabs.
+  useEffect(() => {
+    if (state.submitted) announceChange({ kind: "order", id: orderId });
+    if (state.stale) router.refresh();
+  }, [state, orderId, router]);
 
   if (feedback || state.submitted) {
     return (

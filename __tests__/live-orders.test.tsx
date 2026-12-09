@@ -32,6 +32,17 @@ afterEach(() => {
 });
 
 describe("Customer's open Orders page, live", () => {
+  test("refreshes at once when another tab of this browser changed something, with no network", async () => {
+    const { announceChange } = await import("@/lib/live/tab-sync");
+    const line = fakeLine();
+    render(<LiveOrders connect={line.connect} />);
+    refresh.mockClear();
+    announceChange({ kind: "order", id: 7 });
+    await act(async () => { await vi.runAllTimersAsync(); });
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(line.lines).toHaveLength(1);
+  });
+
   test("refetches when an Order status event arrives", () => {
     const line = fakeLine();
     render(<LiveOrders connect={line.connect} />);

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { recordManualRefund } from "@/lib/refunds/issue-refund";
 import { liveRefundDeps, NO_STORE, refundResponse, refusalResponse, refuseUnlessCreoms } from "@/lib/refunds/internal-http";
 import { staffPersonNameField, transferReferenceField } from "@/lib/validators/staff";
+import { signalStaffOnSuccess } from "@/lib/orders/staff-signal-route";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,7 @@ const manualInput = z.object({
 });
 
 /** A Manager records a refund Xendit could not send as sent by hand, with the proof and the transfer reference. */
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+async function post(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const refused = refuseUnlessCreoms(request);
   if (refused) return refused;
   const parsed = manualInput.safeParse(await request.json().catch(() => null));
@@ -25,3 +26,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return refusalResponse(error);
   }
 }
+
+/** An accepted change refreshes the open CREOMS tabs, so none of them offers it again. */
+export const POST = signalStaffOnSuccess(post);

@@ -1,29 +1,40 @@
 "use client";
 
 import { ArrowRight, ShieldCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { payOrderOnline } from "@/app/(site)/(protected)/profile/orders/actions";
 import { Button } from "@/components/ui/button";
 import { formatPeso } from "@/lib/catalog/currency";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import { announceChange } from "@/lib/live/tab-sync";
 
 /**
  * Takes the Customer to Xendit's secure page for this Order. Paying moves money, so nothing is optimistic: the button
- * spins until Xendit gives the page, and the Order turns Paid only when Xendit confirms by webhook.
+ * spins until Xendit gives the page, and the Order turns Paid only when Xendit confirms by webhook. If the Order was already
+ * paid (often in another tab), nothing opens: the page refreshes to show it, and the other tabs are told too.
  */
 export function PayOnlineButton({ orderId, amountInCentavos, deadline, method, testMode = false }: {
   orderId: number; amountInCentavos: number; deadline: string; method: string; testMode?: boolean;
 }) {
   const [isPending, startTransition] = useTrackedTransition();
   const [message, setMessage] = useState<string>();
+  const router = useRouter();
 
   function pay() {
     setMessage(undefined);
     startTransition(async () => {
       const result = await payOrderOnline(orderId);
-      if (result.ok) window.location.assign(result.invoiceUrl);
-      else setMessage(result.message);
+      if (result.ok) {
+        window.location.assign(result.invoiceUrl);
+        return;
+      }
+      setMessage(result.message);
+      if (result.stale) {
+        announceChange({ kind: "order", id: orderId });
+        router.refresh();
+      }
     });
   }
 

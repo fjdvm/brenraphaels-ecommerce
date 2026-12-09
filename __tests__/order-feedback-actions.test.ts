@@ -26,7 +26,7 @@ vi.mock("next/cache", () => ({ revalidatePath }));
 const afterTasks: (() => Promise<void>)[] = [];
 vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => { afterTasks.push(task); } }));
 vi.mock("@/lib/orders/stock-reservations", () => ({ createStockReservations: () => ({ sendPending: vi.fn() }) }));
-vi.mock("@/lib/orders/live-events", () => ({ publishAfterCommit: vi.fn(), publishCustomerOrderEvent: vi.fn() }));
+vi.mock("@/lib/orders/live-events", () => ({ publishAfterCommit: vi.fn(), publishAfterResponse: vi.fn(), publishCustomerOrderEvent: vi.fn() }));
 
 import { cancelOrder, submitOrderFeedback } from "@/app/(site)/(protected)/profile/orders/actions";
 import { OrderTransitionError } from "@/lib/orders/orders";
@@ -115,7 +115,7 @@ describe("Order actions", () => {
     cancelByCustomer.mockResolvedValueOnce({ outcome: "requested", requestId: "r1", replayed: false });
     await expect(cancelOrder({}, cancellationFormData())).resolves.toEqual({ requested: true });
 
-    expect(cancelByCustomer).toHaveBeenCalledWith("customer-1", 12, "I ordered by mistake");
+    expect(cancelByCustomer).toHaveBeenCalledWith("customer-1", 12, "I ordered by mistake", undefined);
     expect(sendOrderCancelledEmail).not.toHaveBeenCalled();
     expect(revalidatePath).toHaveBeenCalledWith("/profile/orders");
   });
@@ -133,9 +133,11 @@ describe("Order actions", () => {
     cancelByCustomer.mockRejectedValueOnce(new OrderTransitionError("cancelled", "dispatched"));
 
     await expect(cancelOrder({}, cancellationFormData())).resolves.toEqual({
-      message: "This Order is already on its way, so it can no longer be cancelled. If something is wrong when it arrives, request a refund.",
+      stale: true,
+      message: "This Order is already cancelled or on its way, so it can no longer be cancelled here. If something is wrong when it arrives, request a refund.",
     });
-    expect(revalidatePath).not.toHaveBeenCalled();
+    // A stale tab is shown the Order as it is now.
+    expect(revalidatePath).toHaveBeenCalledWith("/profile/orders");
   });
 
   test("returns a message instead of failing when the request cannot be saved", async () => {
@@ -164,7 +166,7 @@ describe("Order actions", () => {
     const messy = cancellationFormData();
     messy.set("reason", "  Changed   my\r\nmind  ");
     await cancelOrder({}, messy);
-    expect(cancelByCustomer).toHaveBeenCalledWith(expect.anything(), expect.anything(), "Changed my\nmind");
+    expect(cancelByCustomer).toHaveBeenCalledWith(expect.anything(), expect.anything(), "Changed my\nmind", undefined);
   });
 
   test("rejects a malformed Order id without attempting cancellation", async () => {

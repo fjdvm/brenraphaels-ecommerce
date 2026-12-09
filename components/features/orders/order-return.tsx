@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import { ReturnRequestForm } from "@/components/features/orders/return-request-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { announceChange } from "@/lib/live/tab-sync";
 import { cancelReturn } from "@/lib/returns/return-client";
 import type { ReturnOffer } from "@/lib/returns/return-offers";
 import { returnsOpenFor } from "@/lib/returns/return-rules";
@@ -46,9 +47,12 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
     if (result.ok) {
       setCancelled(true);
       setMessage(undefined);
+      announceChange({ kind: "return", id: offer.requested.id });
       router.refresh();
     } else {
+      // Often cancelled or reviewed already in another tab: show the reason and the Return as it is now.
       setMessage(result.message);
+      router.refresh();
     }
   }
 
@@ -112,9 +116,10 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
             setSending(false);
             setFormMounted(false);
             setRequestedNumber(number);
+            announceChange({ kind: "return", id: orderId });
             router.refresh();
           }}
-          onFailed={() => { setSending(false); setFormOpen(true); }}
+          onFailed={() => { setSending(false); setFormOpen(true); router.refresh(); }}
           open={formOpen}
           orderId={orderId}
         />

@@ -7,6 +7,7 @@ import { completeTicket } from "@/app/(site)/(protected)/support/actions";
 import { Button } from "@/components/ui/button";
 import { ratingCommentMaximumLength } from "@/lib/support/ticket-rating";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import { announceChange } from "@/lib/live/tab-sync";
 
 /**
  * Confirms a fix (or completes the Ticket) and offers an optional rating. The rating never blocks confirming:
@@ -24,6 +25,8 @@ export function CompleteTicket({ ticketId, label, outline = false }: { ticketId:
     startTransition(async () => {
       const result = await completeTicket(ticketId, stars > 0 ? { stars, comment } : undefined);
       if (!result.completed) setMessage(result.message ?? "We couldn't complete this Ticket. Please try again.");
+      // Completed here or already in another tab: the server refreshed this page; tell the other tabs too.
+      announceChange({ kind: "ticket", id: ticketId });
     });
   }
 

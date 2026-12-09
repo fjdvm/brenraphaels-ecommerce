@@ -34,6 +34,10 @@ vi.mock("@/lib/orders/receipt", async (original) => ({
   ...await original<typeof import("@/lib/orders/receipt")>(), createOrderReceiptStore: () => ({ markReceived: deps.received }),
 }));
 vi.mock("@/lib/email/order-cancelled-email", () => ({ sendOrderCancelledEmail: vi.fn() }));
+// Telling the Customer's other tabs is its own publish (customer channel), counted apart from the Staff signals here.
+vi.mock("@/lib/orders/live-events", async (original) => ({
+  ...await original<typeof import("@/lib/orders/live-events")>(), publishAfterResponse: vi.fn(),
+}));
 
 import { cancelOrder, markOrderReceived, submitOrderFeedback } from "@/app/(site)/(protected)/profile/orders/actions";
 import { createTicket, sendMessage } from "@/app/(site)/(protected)/support/actions";
