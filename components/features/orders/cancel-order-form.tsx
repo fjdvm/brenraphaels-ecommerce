@@ -13,6 +13,12 @@ import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar"
 import { announceChange } from "@/lib/live/tab-sync";
 
 const initialState: OrderCancellationState = {};
+
+/**
+ * Why a stale tab's click did nothing ("You already asked…"), kept for the Order across the refresh that follows: the refresh
+ * redraws this form (it is keyed on the request), which would otherwise drop the message the moment it appears.
+ */
+const staleNotices = new Map<number, string>();
 export const CANCEL_REASONS = ["I entered the wrong address", "I ordered by mistake", "I want to change my order", "Other reason"] as const;
 
 /**
@@ -31,8 +37,14 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
   // Tell the other tabs once something changed, and refresh this one when it turned out to be stale.
   useEffect(() => {
     if (state.requested || state.cancelled) announceChange({ kind: "order", id: orderId });
-    if (state.stale) router.refresh();
+    if (state.stale) {
+      if (state.message) staleNotices.set(orderId, state.message);
+      router.refresh();
+    }
   }, [state, orderId, router]);
+  // Read once when the refreshed form mounts, then forgotten so it shows only this once.
+  const [carriedNotice] = useState(() => staleNotices.get(orderId) ?? null);
+  useEffect(() => { staleNotices.delete(orderId); }, [orderId]);
   // A stale answer closes the dialog and shows why; opening it again (the page has refreshed by then) starts afresh.
   const [reopenedAfter, setReopenedAfter] = useState<OrderCancellationState | null>(null);
   const staleShown = state.stale === true && reopenedAfter !== state;
@@ -53,7 +65,10 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
       announceChange({ kind: "order", id: orderId });
     } else {
       setWithdrawMessage(result.message);
-      if (result.stale) router.refresh();
+      if (result.stale) {
+        staleNotices.set(orderId, result.message);
+        router.refresh();
+      }
     }
   });
 
@@ -106,6 +121,7 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
         </DialogContent>
       </Dialog>
       {waiting ? <p className="text-sm font-medium text-primary" role="status">Cancellation requested. A manager will review it and we will email you the decision.</p> : null}
+      {carriedNotice && !staleShown && !withdrawMessage ? <p className="text-sm text-body" role="status">{carriedNotice}</p> : null}
       {staleShown && state.message ? <p className="text-sm text-body" role="status">{state.message}</p> : null}
       {declined && !waiting ? <p className="text-sm text-body" role="status">Your last request was declined{declined.decidedByName ? ` by ${declined.decidedByName}` : ""}: {declined.declineReason}. Your order carries on.</p> : null}
       {withdrawMessage ? <p className="text-sm text-red-700" role="alert">{withdrawMessage}</p> : null}
