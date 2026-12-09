@@ -16,10 +16,11 @@ import type { CancellationStatus } from "@/lib/orders/cancellation-status";
 import type { CancelRequestView } from "@/lib/orders/cancel-requests";
 import { OrderFeedbackForm, type GivenFeedback } from "@/components/features/orders/order-feedback-form";
 import { OrderReceivedButton } from "@/components/features/orders/order-received-button";
+import { Button } from "@/components/ui/button";
 import { PhotoViewer } from "@/components/ui/photo-viewer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TrackDelivery } from "@/components/features/orders/track-delivery";
-import { OrderReturn } from "@/components/features/orders/order-return";
+import { DeclinedReturnNotice, OrderReturn } from "@/components/features/orders/order-return";
 import { ReturnsList } from "@/components/features/orders/returns-list";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { ListPagination } from "@/components/ui/list-pagination";
@@ -37,6 +38,8 @@ import {
   ONGOING_PHASES,
   orderBadges,
   orderPhaseOf,
+  returnStateOf,
+  type ReturnState,
   ORDER_TABS,
   orderTotalInCentavos,
   orderTrackerSteps,
@@ -51,7 +54,7 @@ import { countedReturns, returnStatusLabel } from "@/lib/returns/return-view";
 import { cn } from "@/lib/utils";
 
 export type OrderFeedbackSummary = GivenFeedback;
-export type OrderWithFeedback = { order: Order; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null; failedDelivery?: { message: string; reason: string } | null };
+export type OrderWithFeedback = { order: Order & { returnState?: ReturnState }; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null; failedDelivery?: { message: string; reason: string } | null };
 
 /** The Order's phase chip: Failed while a failed delivery waits to be rebooked. */
 const phaseOf = ({ order, failedDelivery }: OrderWithFeedback) => orderPhaseOf(order, Boolean(failedDelivery));
@@ -80,7 +83,10 @@ const badgeClass: Record<OrderBadge["tone"], string> = {
 export const ORDERS_PAGE_SIZE = 5;
 
 /** The My orders list: filter chips over expandable Order cards, a page at a time. */
-export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus = false, onlinePayments = null }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; onlinePayments?: OnlinePayments }) {
+export function OrdersBrowser({ orders: entries, returns = [], focusOrderId, cancelFocus = false, onlinePayments = null }: { orders: OrderWithFeedback[]; returns?: CustomerReturn[]; focusOrderId?: number; cancelFocus?: boolean; onlinePayments?: OnlinePayments }) {
+  const returnsByOrder = Map.groupBy(returns, ({ orderId }) => orderId);
+  // Each Order's Returns decide whether it is still Delivered or already Completed (owner's decision, 2026-12-09).
+  const orders = entries.map((entry) => ({ ...entry, order: { ...entry.order, returnState: returnStateOf(returnsByOrder.get(entry.order.id)) } }));
   // The earliest open phase first; a linked Order (?order=) opens under its own chip, on the page that holds it.
   const [filter, setFilter] = useState<OrderTab>(() => firstTab(orders.find(({ order }) => order.id === focusOrderId)));
   const [page, setPage] = useState(() => {
@@ -109,7 +115,6 @@ export function OrdersBrowser({ orders, returns = [], focusOrderId, cancelFocus 
   }, [scrollToReturn]);
 
   const counts = new Map<string, number>([["all", orders.length], ["returns", countedReturns(returns)]]);
-  const returnsByOrder = Map.groupBy(returns, ({ orderId }) => orderId);
   for (const entry of orders) {
     counts.set(phaseOf(entry), (counts.get(phaseOf(entry)) ?? 0) + 1);
     if (onTab(entry, "to-rate")) counts.set("to-rate", (counts.get("to-rate") ?? 0) + 1);
@@ -205,7 +210,7 @@ function OrderCard({
   openCancel?: boolean;
   onlinePayments: OnlinePayments;
   failedDelivery: { message: string; reason: string } | null;
-  order: Order;
+  order: OrderWithFeedback["order"];
   orderReturns: CustomerReturn[];
   onShowReturn: (id: number) => void;
   feedback: OrderFeedbackSummary | null;
@@ -289,7 +294,7 @@ function OrderDetails({
 }: {
   onlinePayments: OnlinePayments;
   failedDelivery: { message: string; reason: string } | null;
-  order: Order;
+  order: OrderWithFeedback["order"];
   feedback: OrderFeedbackSummary | null;
   cancellable: boolean;
   openCancel: boolean;
@@ -300,6 +305,8 @@ function OrderDetails({
   detailsId: string;
 }) {
   const steps = orderTrackerSteps(order, failedDelivery !== null);
+  // Completed (received, a Return that reached its end, or the window closed): only Contact us is left to do.
+  const completed = orderPhaseOf(order, failedDelivery !== null) === "completed";
   const pickup = order.fulfillmentMethod === "pickup";
   const address = order.deliveryAddress;
   const freeDelivery = !pickup && order.freeDelivery === true;
@@ -400,7 +407,7 @@ function OrderDetails({
 
       {order.status === "delivered" || order.status === "received" ? <DeliveryPhoto fileId={order.deliveryPhotoFileId} courierProof={Boolean(order.courierProofOfDelivery)} removedAt={order.deliveryPhotoRemovedAt} orderId={order.id} /> : null}
 
-      {order.status === "delivered" && order.fulfillmentMethod === "delivery" ? <MessageUsAboutOrder orderId={order.id} /> : null}
+      {order.status === "delivered" && order.fulfillmentMethod === "delivery" && !completed ? <MessageUsAboutOrder orderId={order.id} /> : null}
 
       {onlinePayments && needsPayment(order) ? (
         <PayOnlineButton
@@ -416,7 +423,14 @@ function OrderDetails({
 
       {isCompletedOrReceived(order.status) ? <OrderFeedbackForm feedback={feedback} orderId={order.id} /> : null}
 
-      {isCompleted(order.status) && (returnOffer || !returnInProgress) ? (
+      {completed ? (
+        <>
+          {returnOffer?.declined ? <DeclinedReturnNotice declined={returnOffer.declined} /> : null}
+          <div className="flex justify-end">
+            <Button asChild size="pill-sm" variant="pill-outline"><Link href={contactUsHref(order.id)}>Contact us</Link></Button>
+          </div>
+        </>
+      ) : isCompleted(order.status) && (returnOffer || !returnInProgress) ? (
         <div className="flex flex-wrap items-center justify-end gap-3">
           {returnOffer ? <OrderReturn offer={returnOffer} orderId={order.id} /> : null}
           {!returnInProgress ? <OrderReceivedButton orderId={order.id} /> : null}

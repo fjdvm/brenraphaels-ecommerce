@@ -24,6 +24,8 @@ const order = (status: OrderStatus): Order => ({
   subtotalInCentavos: 20_900,
   deliveryFeeInCentavos: null,
   createdAt: new Date("2026-10-10T06:00:00Z"),
+  // Delivered an hour ago: the Return window is open, so the Order is Delivered, not Completed.
+  deliveredAt: new Date(Date.now() - 3_600_000),
   lines: [],
   deliveryAddress: null,
   paymentProof: null,

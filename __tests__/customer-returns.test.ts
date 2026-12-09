@@ -129,7 +129,13 @@ test("unrelated lines and another Customer's Orders are refused", async () => {
   expect(files.read).not.toHaveBeenCalled();
 });
 
-test.each(["requested", "approved", "goods received", "refunded", "replaced"] as const)("%s items cannot be requested again", async (status) => {
+test.each(["refunded", "replaced"] as const)("a %s Return completes the Order: no new Return, even for other items (2026-12-09)", async (status) => {
+  const first = await service().request("customer-1", orderId, { ...request(), orderLineIds: [lineIds[0]] });
+  await db.update(orderReturns).set({ status }).where(eq(orderReturns.id, first.id));
+  await expect(service().request("customer-1", orderId, { ...request(), orderLineIds: [lineIds[1]] })).rejects.toThrow("This Order is completed");
+});
+
+test.each(["requested", "approved", "goods received"] as const)("%s items cannot be requested again", async (status) => {
   const first = await service().request("customer-1", orderId, { ...request(), orderLineIds: [lineIds[0]] });
   await db.update(orderReturns).set({ status }).where(eq(orderReturns.id, first.id));
   await expect(service().request("customer-1", orderId, request())).rejects.toThrow("already in");

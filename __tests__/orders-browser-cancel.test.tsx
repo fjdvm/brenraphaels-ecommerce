@@ -18,6 +18,8 @@ const order = (status: Order["status"]): Order => ({
   subtotalInCentavos: 20_900,
   deliveryFeeInCentavos: 100,
   createdAt: new Date("2026-10-10T06:00:00Z"),
+  // A delivered Order inside its Return window reads Delivered; a Completed one offers only Contact us.
+  deliveredAt: status === "delivered" ? new Date(Date.now() - 3_600_000) : null,
   lines: [],
   deliveryAddress: null,
   paymentProof: null,

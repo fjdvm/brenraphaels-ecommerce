@@ -6,15 +6,15 @@ import type { Order } from "@/lib/orders/orders";
 
 import table from "./fixtures/order-phases.json";
 
-type Case = { status: Order["status"]; paymentMethod: Order["paymentMethod"]; failedOpen: boolean; completedAgoHours?: number | null; extended?: boolean; phase: string };
+type Case = { status: Order["status"]; paymentMethod: Order["paymentMethod"]; failedOpen: boolean; completedAgoHours?: number | null; extended?: boolean; returnState?: "open" | "closed"; phase: string };
 const cases = table.cases as Case[];
 
 describe("the Order phase both apps share (CREOMS holds the same table)", () => {
-  test.each(cases)("$status · $paymentMethod · failed $failedOpen · ago $completedAgoHours h · extended $extended → $phase", ({ status, paymentMethod, failedOpen, completedAgoHours, extended, phase }) => {
+  test.each(cases)("$status · $paymentMethod · failed $failedOpen · ago $completedAgoHours h · extended $extended · return $returnState → $phase", ({ status, paymentMethod, failedOpen, completedAgoHours, extended, returnState, phase }) => {
     const now = Date.now();
     const at = typeof completedAgoHours === "number" ? new Date(now - completedAgoHours * 3600e3) : null;
     const dates = { deliveredAt: status === "delivered" ? at : null, collectedAt: status === "collected" ? at : null, refundWindowExtendedAt: extended ? new Date(now) : null };
-    expect(orderPhaseOf({ status, paymentMethod, ...dates }, failedOpen, now)).toBe(phase);
+    expect(orderPhaseOf({ status, paymentMethod, ...dates, returnState }, failedOpen, now)).toBe(phase);
   });
 });
 

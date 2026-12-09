@@ -81,14 +81,7 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
   }
 
   // A declined Return is final for the Order: say so, with the reason, instead of offering a new Return.
-  if (offer.declined) {
-    return (
-      <p className="basis-full bg-warning-soft p-[18px] text-sm text-warning" role="status">
-        Return {offer.declined.number} was declined, so this Order can no longer be returned.
-        {offer.declined.reason ? <><br /><span className="font-medium">Reason for decline:</span> {offer.declined.reason}</> : null}
-      </p>
-    );
-  }
+  if (offer.declined) return <DeclinedReturnNotice declined={offer.declined} />;
 
   // Returns are for Orders paid online; Cash on Delivery Returns are switched off for now (2026-12-06).
   if (!returnsOpenFor(offer.paymentMethod)) return null;
@@ -127,5 +120,15 @@ export function OrderReturn({ orderId, offer }: { orderId: number; offer: Return
         />
       ) : null}
     </>
+  );
+}
+
+/** Why the Order can no longer be returned: shown on a Delivered card and kept, read-only, once the Order is Completed. */
+export function DeclinedReturnNotice({ declined }: { declined: NonNullable<ReturnOffer["declined"]> }) {
+  return (
+    <p className="basis-full bg-warning-soft p-[18px] text-sm text-warning" role="status">
+      Return {declined.number} was declined, so this Order can no longer be returned.
+      {declined.reason ? <><br /><span className="font-medium">Reason for decline:</span> {declined.reason}</> : null}
+    </p>
   );
 }
