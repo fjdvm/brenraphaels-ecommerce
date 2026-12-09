@@ -6,7 +6,25 @@ import type { Order } from "./orders";
 
 /** The slice of an Order that decides how it is presented on the My orders page. */
 export type OrderView = Pick<Order, "fulfillmentMethod" | "paymentMethod" | "status" | "deliveryFeeInCentavos" | "paymentProof"> &
-  Partial<Pick<Order, "deliveredAt" | "collectedAt" | "refundWindowExtendedAt">>;
+  Partial<Pick<Order, "deliveredAt" | "collectedAt" | "refundWindowExtendedAt">> & { returnState?: ReturnState };
+
+/**
+ * Where the Order's Returns stand (owner's decision, 2026-12-09). Open: one waits for a decision or its refund
+ * (requested, approved, goods received), which keeps the Order Delivered past the window. Closed: one reached its end
+ * (declined, by a Manager or the Lot check; refunded; or an old replaced one), which completes the Order. Null: none, or
+ * only Returns the Customer cancelled, so the Return window decides.
+ */
+export type ReturnState = "open" | "closed" | null;
+
+const openReturnStatuses = ["requested", "approved", "goods received"];
+const closedReturnStatuses = ["declined", "refunded", "replaced"];
+
+export function returnStateOf(returns: readonly { status: string }[] | undefined): ReturnState {
+  if (!returns?.length) return null;
+  if (returns.some(({ status }) => openReturnStatuses.includes(status))) return "open";
+  if (returns.some(({ status }) => closedReturnStatuses.includes(status))) return "closed";
+  return null;
+}
 
 export type TrackerStep = { label: string; state: "done" | "current" | "upcoming" };
 export type OrderBadge = { text: string; tone: "lavender" | "neutral" | "warning" };
@@ -51,11 +69,12 @@ export const ONGOING_PHASES: readonly OrderPhase[] = ["to-pay", "to-ship", "to-r
  * To pay: not yet cleared to ship. A GCash, Maya or bank Order until it is paid; a Cash on Delivery Order until
  * Staff confirm it. To ship: paid, or Cash on Delivery confirmed, until the courier or the counter has it.
  * To receive: on the way or ready for pickup. Failed: on the way with a failed delivery not yet rebooked.
- * Delivered: delivered or collected while the Return window (24 h, 48 h once extended) is open. Completed: received,
- * or the window closed; an Order with no completion time on record reads as Completed.
+ * Delivered: delivered or collected while the Return window (24 h, 48 h once extended) is open, or while a Return is
+ * still open. Completed: received, a Return that reached its end (declined, refunded, replaced), or the window closed;
+ * an Order with no completion time on record reads as Completed. See `ReturnState`.
  */
 export function orderPhaseOf(
-  order: Pick<OrderView, "status" | "paymentMethod" | "deliveredAt" | "collectedAt" | "refundWindowExtendedAt">,
+  order: Pick<OrderView, "status" | "paymentMethod" | "deliveredAt" | "collectedAt" | "refundWindowExtendedAt" | "returnState">,
   failedOpen = false,
   now = Date.now(),
 ): OrderPhase {
@@ -64,6 +83,8 @@ export function orderPhaseOf(
       return "cancelled";
     case "delivered":
     case "collected": {
+      if (order.returnState === "open") return "delivered";
+      if (order.returnState === "closed") return "completed";
       const completedAt = order.deliveredAt ?? order.collectedAt;
       if (!completedAt) return "completed";
       const windowMs = returnWindowMs * (order.refundWindowExtendedAt ? 2 : 1);
@@ -104,7 +125,7 @@ const stageByPhase: Record<Exclude<OrderPhase, "cancelled">, number> = {
 export function orderTrackerSteps(order: OrderView, failedOpen = false): TrackerStep[] | null {
   const phase = orderPhaseOf(order, failedOpen);
   if (phase === "cancelled") return null;
-  // The last stop reads Delivered while the Return window is open and the Customer has not marked it received.
+  // The last stop reads Delivered while the Order is in the Delivered phase (window or a Return still open).
   const labels = ["To pay", "To ship", order.fulfillmentMethod === "pickup" ? "Ready for pickup" : "To receive", phase === "delivered" ? "Delivered" : "Completed"];
   const stage = stageByPhase[phase];
   return labels.map((label, index) => ({
