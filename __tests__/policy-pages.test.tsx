@@ -17,6 +17,21 @@ describe("customer policy pages follow the current workflow", () => {
     expect(all).toContain("Lalamove");
   });
 
+  it("the FAQ answers follow the current rules", () => {
+    const answer = (question: string) => JSON.stringify(faqGroups.flatMap((group) => group.faqs).find((faq) => faq.question === question)?.answer ?? null);
+    // Cancelling depends on the Order's phase: at once in To pay, a request a manager decides in To ship, a ticket once packing starts.
+    expect(answer("Can I cancel my order?")).toMatch(/cancelled at once/);
+    expect(answer("Can I cancel my order?")).toMatch(/cancel request/);
+    expect(answer("Can I cancel my order?")).toMatch(/packing has started/i);
+    expect(answer("Shipping & Delivery")).toMatch(/Metro Manila \(NCR\) and Rizal/);
+    expect(answer("Shipping & Delivery")).not.toMatch(/how close you are/);
+    expect(answer("What if my delivery fails?")).toMatch(/Request refund or Raise a ticket/);
+    expect(answer("What if my order arrives damaged or spoiled?")).toMatch(/lot code/);
+    // The Cart limit is a CREOMS setting, so the FAQ never states a number.
+    expect(answer("How many of one item can I order?")).toMatch(/set by our team/);
+    expect(answer("How many of one item can I order?")).not.toMatch(/\d/);
+  });
+
   it("states the 24-hour window, batch-code evidence and Xendit refunds on the Return policy", () => {
     const page = text(renderToStaticMarkup(<ReturnsPage />));
     expect(page).toContain("within 24 hours of delivery");

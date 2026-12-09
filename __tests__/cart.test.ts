@@ -2,10 +2,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import {
-  cartLineQuantityLimit,
-  createCartStore,
-} from "../lib/orders/cart";
+import { createCartStore } from "../lib/orders/cart";
+import { loadCartLineQuantityLimit } from "../lib/orders/cart-limit";
+import { DEFAULT_CART_LINE_QUANTITY_LIMIT as cartLineQuantityLimit } from "../lib/orders/quantity";
 import { customers, productImages, products, sizes } from "../lib/db/schema";
 import { createTestDatabase } from "./helpers/test-database";
 
@@ -173,6 +172,57 @@ describe("Cart", () => {
     await expect(store.get("customer-1")).resolves.toMatchObject({
       lines: [{ sizeId: small, quantity: 3 }],
       subtotalInCentavos: 65700,
+    });
+  });
+
+  describe("the Cart limit a Manager sets in CREOMS", () => {
+    test("caps adds, repeat adds and updates at the limit it is given", async () => {
+      const small = await sizeId("250g");
+      const store = createCartStore(drizzle(client), undefined, undefined, 3);
+      await store.addSize("customer-1", small, 2);
+      await store.addSize("customer-1", small, 2);
+      let cart = await store.get("customer-1");
+      expect(cart.lines[0]).toMatchObject({ quantity: 3, available: true });
+      await store.updateLine("customer-1", cart.lines[0].id, 9);
+      cart = await store.get("customer-1");
+      expect(cart.lines[0].quantity).toBe(3);
+    });
+
+    test("a lowered limit never cuts a line down: it blocks checkout until the Customer lowers it", async () => {
+      const small = await sizeId("250g");
+      await createCartStore(drizzle(client), undefined, undefined, 8).addSize("customer-1", small, 8);
+      const lowered = createCartStore(drizzle(client), undefined, undefined, 5);
+      await lowered.addSize("customer-1", small, 1);
+      const [line] = (await lowered.get("customer-1")).lines;
+      expect(line).toMatchObject({
+        quantity: 8, available: false, blockedByLimit: true,
+        blockedReason: "At most 5 of each item. Lower the quantity to check out.",
+      });
+      await lowered.updateLine("customer-1", line.id, 5);
+      expect((await lowered.get("customer-1")).lines[0]).toMatchObject({ quantity: 5, available: true });
+    });
+
+    test("merging a Visitor Cart holds each line to the limit", async () => {
+      const small = await sizeId("250g");
+      const store = createCartStore(drizzle(client), undefined, undefined, 4);
+      await store.mergeVisitorCart("customer-1", "visitor-cart-limit", [{ sizeId: small, quantity: 99 }]);
+      expect((await store.get("customer-1")).lines[0].quantity).toBe(4);
+    });
+
+    test("reads the saved limit, and uses 10 when the setting is missing, unset or out of range", async () => {
+      const small = await sizeId("250g");
+      const database = drizzle(client);
+      expect(await loadCartLineQuantityLimit(database)).toBe(10);
+      await client.exec(`create schema crms; create table crms.delivery_settings (singleton boolean primary key default true, cart_line_quantity_limit integer);
+        insert into crms.delivery_settings (singleton, cart_line_quantity_limit) values (true, 6);`);
+      expect(await loadCartLineQuantityLimit(database)).toBe(6);
+      const store = createCartStore(database);
+      await store.addSize("customer-1", small, 9);
+      expect((await store.get("customer-1")).lines[0].quantity).toBe(6);
+      for (const bad of ["null", "0", "100"]) {
+        await client.exec(`update crms.delivery_settings set cart_line_quantity_limit = ${bad}`);
+        expect(await loadCartLineQuantityLimit(database)).toBe(10);
+      }
     });
   });
 });

@@ -16,7 +16,7 @@ export function CareersLogo({
   inverse?: boolean;
   adaptive?: boolean;
   className?: string;
-  /** Extra classes for the logo mark image, e.g. rounding on the sign-in panel. */
+  /** Extra classes for the logo mark image. */
   markClassName?: string;
 }) {
   return (
@@ -25,7 +25,7 @@ export function CareersLogo({
       aria-label="Bren Raphael's Careers home"
       className={cn("flex w-fit items-center gap-3", className)}
     >
-      <Image src="/logo.jpeg" alt="" width={56} height={56} className={cn("size-14 object-cover", markClassName)} />
+      <Image src="/logo.jpeg" alt="" width={56} height={56} className={cn("size-14 rounded-[14px] object-cover", markClassName)} />
       <span>
         <strong
           className={cn(

@@ -37,13 +37,13 @@ test("the shop card says In stock when no Size runs low, and still shows each co
 });
 
 test("the product page shows the count of every Size", () => {
-  render(<AddToCart product={{ slug: "ube", name: "Ube", sizes }} customerHasCart={false} />);
+  render(<AddToCart product={{ slug: "ube", name: "Ube", sizes }} customerHasCart={false} quantityLimit={10} />);
   expect(screen.getByText("Only 7 left")).toBeTruthy();
   expect(screen.getByText("12 left")).toBeTruthy();
 });
 
 test("the product page shows a low count and never a sold-out Size", () => {
-  render(<AddToCart product={{ slug: "ube", name: "Ube", sizes }} customerHasCart={false} />);
+  render(<AddToCart product={{ slug: "ube", name: "Ube", sizes }} customerHasCart={false} quantityLimit={10} />);
   expect(screen.getByText("Only 7 left")).toBeTruthy();
   expect(screen.queryByText("500g")).toBeNull();
   expect(screen.queryByText(/Sold out/)).toBeNull();

@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { StockCount } from "@/components/features/catalog/stock-count";
 import { formatPeso } from "@/lib/catalog/currency";
 import { addProductSizeToCart } from "@/lib/orders/add-product-size";
-import { cartLineQuantityLimit } from "@/lib/orders/quantity";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 
 type Size = { id: number; label: string; priceInCentavos: number; available: boolean; left?: number | null };
@@ -16,9 +15,12 @@ type Size = { id: number; label: string; priceInCentavos: number; available: boo
 export function AddToCart({
   product,
   customerHasCart,
+  quantityLimit,
 }: {
   product: { slug: string; name: string; image?: string; sizes: Size[] };
   customerHasCart: boolean;
+  /** The most of one item a Cart can hold, set by a Manager in CREOMS. */
+  quantityLimit: number;
 }) {
   const router = useRouter();
   const availableSizes = useMemo(() => product.sizes.filter(({ available }) => available), [product.sizes]);
@@ -32,7 +34,7 @@ export function AddToCart({
   async function addToCart() {
     if (!selectedSize) return false;
     try {
-      await addProductSizeToCart({ customerHasCart, product, size: selectedSize, quantity });
+      await addProductSizeToCart({ customerHasCart, product, size: selectedSize, quantity, quantityLimit });
       return true;
     } catch {
       setMessage("We couldn't add that Size to your Cart. Please try again.");
@@ -56,7 +58,7 @@ export function AddToCart({
   }
 
   function changeQuantity(next: number) {
-    setQuantity(Math.min(cartLineQuantityLimit, Math.max(1, next)));
+    setQuantity(Math.min(quantityLimit, Math.max(1, next)));
   }
 
   if (availableSizes.length === 0) {
@@ -110,7 +112,7 @@ export function AddToCart({
           <button
             type="button"
             aria-label="Increase quantity"
-            disabled={quantity >= cartLineQuantityLimit}
+            disabled={quantity >= quantityLimit}
             onClick={() => changeQuantity(quantity + 1)}
             className="grid size-11 place-items-center rounded-full text-ink transition hover:bg-lavender-soft disabled:opacity-40"
           >

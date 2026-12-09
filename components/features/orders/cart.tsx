@@ -16,7 +16,6 @@ import {
   readVisitorCart,
   writeVisitorCart,
 } from "@/lib/orders/visitor-cart";
-import { cartLineQuantityLimit } from "@/lib/orders/quantity";
 import type { Cart, CartLine } from "@/lib/orders/cart";
 import { checkoutHref } from "@/lib/orders/cart-selection";
 import { setCustomerCartCount } from "@/lib/orders/customer-cart-count";
@@ -25,8 +24,9 @@ import { COD_ENABLED } from "@/lib/orders/cod";
 
 type DisplayLine = Pick<CartLine, "id" | "sizeId" | "productSlug" | "productName" | "sizeLabel" | "imageUrl" | "priceInCentavos" | "quantity" | "available" | "left" | "blockedReason">;
 
-function visitorCart(): Cart {
-  const lines = readVisitorCart().map((line) => ({ ...line, imageUrl: line.imageUrl ?? null, id: line.sizeId, available: true, left: null }));
+/** The signed-out Visitor's local Cart, each line held to the shop's Cart limit (the server holds it again when they sign in). */
+function visitorCart(quantityLimit: number): Cart {
+  const lines = readVisitorCart().map((line) => ({ ...line, quantity: Math.min(line.quantity, quantityLimit), imageUrl: line.imageUrl ?? null, id: line.sizeId, available: true, left: null }));
   return {
     lines,
     subtotalInCentavos: lines.reduce((subtotal, line) => subtotal + line.priceInCentavos * line.quantity, 0),
@@ -41,7 +41,7 @@ const unitsIn = (cart: Cart) => cart.lines.reduce((count, line) => count + line.
 /** A quantity the Customer chose that the server has not confirmed yet; null means removed. */
 type LocalChange = { quantity: number | null; version: number };
 
-export function CartView({ customerHasCart, initialCart }: { customerHasCart: boolean; initialCart: Cart }) {
+export function CartView({ customerHasCart, initialCart, quantityLimit }: { customerHasCart: boolean; initialCart: Cart; quantityLimit: number }) {
   const router = useRouter();
   const [cart, setCart] = useState<Cart>(initialCart);
   const [ready, setReady] = useState(customerHasCart);
@@ -69,7 +69,7 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
   useEffect(() => {
     if (!customerHasCart) {
       const timer = window.setTimeout(() => {
-        setCart(visitorCart());
+        setCart(visitorCart(quantityLimit));
         setReady(true);
       }, 0);
       return () => window.clearTimeout(timer);
@@ -84,7 +84,7 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
     };
     window.addEventListener("cart-merged", loadCart);
     return () => window.removeEventListener("cart-merged", loadCart);
-  }, [customerHasCart, showCart]);
+  }, [customerHasCart, quantityLimit, showCart]);
 
   /** Sends every waiting save now and resolves once all saves have landed. */
   const flushSaves = useCallback(async () => {
@@ -142,21 +142,21 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
 
   function changeQuantity(line: DisplayLine, quantity: number) {
     if (quantity < 1) return remove(line);
-    const capped = Math.min(quantity, cartLineQuantityLimit);
+    const capped = Math.min(quantity, quantityLimit);
     if (customerHasCart) return changeCustomerLine(line, capped);
 
     const next = readVisitorCart().map((visitorLine) => (
       visitorLine.sizeId === line.sizeId ? { ...visitorLine, quantity: capped } : visitorLine
     ));
     writeVisitorCart(next);
-    setCart(visitorCart());
+    setCart(visitorCart(quantityLimit));
   }
 
   function remove(line: DisplayLine) {
     if (customerHasCart) return changeCustomerLine(line, null);
 
     writeVisitorCart(readVisitorCart().filter((visitorLine) => visitorLine.sizeId !== line.sizeId));
-    setCart(visitorCart());
+    setCart(visitorCart(quantityLimit));
   }
 
   /** Checkout reads the saved Cart, so a quantity still waiting to save goes first. */
@@ -270,7 +270,7 @@ export function CartView({ customerHasCart, initialCart }: { customerHasCart: bo
                       <button
                         type="button"
                         aria-label={`Increase ${line.productName} quantity`}
-                        disabled={line.quantity >= cartLineQuantityLimit}
+                        disabled={line.quantity >= quantityLimit}
                         onClick={() => changeQuantity(line, line.quantity + 1)}
                         className="grid size-8 place-items-center rounded-full text-ink transition hover:bg-lavender-soft disabled:opacity-50"
                       >

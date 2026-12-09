@@ -37,7 +37,7 @@ const line = (id: number, overrides: Partial<CartLine> = {}): CartLine => ({
 const cartOf = (lines: CartLine[]): Cart => ({ lines, subtotalInCentavos: lines.reduce((sum, l) => sum + l.priceInCentavos * l.quantity, 0) });
 
 async function renderCart(cart: Cart) {
-  render(<CartView customerHasCart initialCart={cart} />);
+  render(<CartView customerHasCart initialCart={cart} quantityLimit={10} />);
   await act(async () => {});
 }
 const checkoutLink = () => screen.queryByRole("link", { name: "Checkout" });

@@ -19,11 +19,14 @@ export async function addProductSizeToCart({
   product,
   size,
   quantity,
+  quantityLimit,
 }: {
   customerHasCart: boolean;
   product: { slug: string; name: string; image?: string };
   size: { id: number; label: string; priceInCentavos: number };
   quantity: number;
+  /** The shop's Cart limit, when the page read it; the server always applies it for a Customer. */
+  quantityLimit?: number;
 }) {
   if (customerHasCart) {
     adjustCustomerCartCount(quantity);
@@ -44,5 +47,5 @@ export async function addProductSizeToCart({
     imageUrl: product.image,
     priceInCentavos: size.priceInCentavos,
     quantity,
-  });
+  }, quantityLimit);
 }
