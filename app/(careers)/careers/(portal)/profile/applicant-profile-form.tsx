@@ -18,7 +18,6 @@ import { Field, RequiredMark, fieldProps } from "@/app/(careers)/careers/_compon
 import { submitApplicantProfile, type ApplicantProfileActionState } from "./actions";
 import { submitApplicantDocument } from "./document-upload";
 import { DocumentList } from "../../_components/document-list";
-import { JobAlertsToggle } from "./job-alerts-toggle";
 import { ResumeSuggest, SuggestedTag, suggestedTag as suggestedTagText } from "./resume-suggest";
 import { profileStrength } from "./profile-strength";
 import { runWithToast } from "../../_components/action-toast";
@@ -392,8 +391,6 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
               {workHistory.map((item, index) => <WorkHistoryFields key={`${rowsVersion}-${index}`} item={item} index={index} errors={errors} remove={() => setWorkHistory((items) => items.filter((_, itemIndex) => itemIndex !== index))} />)}
             </section>
           </form>
-
-          <JobAlertsToggle initial={profile?.jobAlertsOptIn ?? false} profileSaved={Boolean(profile)} />
 
           <Documents profileSaved={Boolean(profile)} documents={documents} />
         </div>

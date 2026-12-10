@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, not, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { bigint, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
+import { finishedApplicationStatuses } from "./application-progress";
 import { accountCutoff, accountRetentionYears, removedEmail, REMOVED_NAME } from "./account-retention";
 import type { FileRemoval } from "./file-removal";
 import { applicantDocuments, applicantEducation, applicantProfiles, applicantWorkHistory, applications } from "./schema";
@@ -17,6 +18,11 @@ export type ErasureResult =
   | { status: "erased"; documents: number; applicationsKept: number; alreadyErased: boolean }
   | { status: "held" }
   | { status: "pending"; reason: "files" | "login" };
+
+/** An Applicant deleting their own account: refused while an Application is in progress. */
+export type SelfDeletionResult =
+  | ErasureResult
+  | { status: "blocked"; applications: { referenceNumber: string; status: string }[] };
 
 export type AccountDeletionDeps = { files: FileRemoval; removeLogin: (applicantId: string) => Promise<void>; now?: () => Date };
 export type RunResult = { deleted: number; held: number; pending: number; documents: number };
@@ -103,6 +109,27 @@ export function createAccountDeletion(db: Db, deps: AccountDeletionDeps) {
     return row?.applicantId ?? null;
   }
 
-  return { erase, findDormant, runDormant, applicantForReference, isHeld };
+  /** The Applicant's Applications that are not over yet (not Hired, Rejected, Declined, Expired or Withdrawn). */
+  async function inProgress(applicantId: string) {
+    const rows = await db.select({ referenceNumber: applications.referenceNumber, status: applications.status })
+      .from(applications).where(eq(applications.applicantId, applicantId)).orderBy(applications.createdAt);
+    return rows.filter((row) => !finishedApplicationStatuses.has(row.status));
+  }
+
+  /**
+   * Settings' Delete account. Refused while an Application is in progress; otherwise the same erase, and an account
+   * that never saved a profile (only a login) has its login removed too.
+   */
+  async function deleteOwn(applicantId: string): Promise<SelfDeletionResult> {
+    const open = await inProgress(applicantId);
+    if (open.length > 0) return { status: "blocked", applications: open };
+    const result = await erase(applicantId);
+    if (result.status === "erased" && result.alreadyErased) {
+      try { await deps.removeLogin(applicantId); } catch { return { status: "pending", reason: "login" }; }
+    }
+    return result;
+  }
+
+  return { erase, findDormant, runDormant, applicantForReference, isHeld, inProgress, deleteOwn };
 }
 export type AccountDeletion = ReturnType<typeof createAccountDeletion>;

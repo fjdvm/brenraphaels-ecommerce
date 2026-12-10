@@ -1,4 +1,4 @@
-import { FileText, MapPin, MessageCircle, MessageSquarePlus, Package, SlidersHorizontal, Truck, UserRound } from "lucide-react";
+import { FileText, MapPin, MessageCircle, MessageSquarePlus, Package, Settings, SlidersHorizontal, Truck, UserRound } from "lucide-react";
 
 /** Kept out of the `"use client"` account-menu module: a server component importing an array from there gets a client reference, not the array. */
 export const accountMenuItems = [
@@ -14,4 +14,5 @@ export const accountMenuItems = [
 export const careersAccountMenuItems = [
   { href: "/careers/profile", label: "Your profile", icon: UserRound },
   { href: "/careers/applications", label: "Your applications", icon: FileText },
+  { href: "/careers/settings", label: "Settings", icon: Settings },
 ];

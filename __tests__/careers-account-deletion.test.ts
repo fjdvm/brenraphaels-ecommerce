@@ -142,3 +142,40 @@ describe("retention period and file removal", () => {
     await expect(gatewayFileRemoval({ baseUrl: "", callerKey: "" }).remove("x")).rejects.toThrow("not configured");
   });
 });
+
+describe("an Applicant deleting their own account (Settings)", () => {
+  async function applicationWith(id: string, applicant: string, status: string) {
+    await client.query(`insert into applications (applicant_id, job_posting_id, reference_number, status, profile_snapshot, documents_snapshot, consented_at) values ($1, $2, $3, $4, '{}', '[]', now())`, [applicant, `job-${id}`, `REF-${id}`, status]);
+  }
+
+  it("is refused while an Application is in progress, listing it, and changes nothing", async () => {
+    await account("ana", "2026-11-01T00:00:00Z", ["f1"]);
+    await applicationWith("1", "ana", "Interview");
+    await applicationWith("2", "ana", "Rejected");
+    expect(await deletion().deleteOwn("ana")).toEqual({ status: "blocked", applications: [{ referenceNumber: "REF-1", status: "Interview" }] });
+    expect(removed).toEqual([]);
+    expect(logins).toEqual([]);
+    expect(await count("applicant_education", "applicant_id = 'ana'")).toBe(1);
+  });
+
+  it("erases the account when every Application is over, keeping those for HR on a blanked profile", async () => {
+    await account("ana", "2026-11-01T00:00:00Z", ["f1"]);
+    await applicationWith("1", "ana", "Hired");
+    await applicationWith("2", "ana", "Withdrawn");
+    expect(await deletion().deleteOwn("ana")).toEqual({ status: "erased", documents: 1, applicationsKept: 2, alreadyErased: false });
+    expect(removed).toEqual(["f1"]);
+    expect(logins).toEqual(["ana"]);
+    const { rows } = await client.query<{ full_name: string }>(`select full_name from applicant_profiles`);
+    expect(rows).toEqual([{ full_name: "[removed]" }]);
+  });
+
+  it("removes the login of an account that never saved a profile", async () => {
+    expect(await deletion().deleteOwn("login-only")).toMatchObject({ status: "erased", alreadyErased: true });
+    expect(logins).toEqual(["login-only"]);
+  });
+
+  it("reports pending when the login cannot be removed, so the Applicant can try again", async () => {
+    failLogin = true;
+    expect(await deletion().deleteOwn("login-only")).toEqual({ status: "pending", reason: "login" });
+  });
+});
