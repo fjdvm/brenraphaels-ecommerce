@@ -5,6 +5,8 @@ import Link from "next/link";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 
 import { AuthError, AuthSuccess, authLinkClass } from "@/components/features/auth/auth-card";
+import { AuthOrDivider, GoogleButton } from "@/components/features/auth/google-button";
+import { startApplicantGoogle } from "../google/actions";
 import { ApplicantAuthCard, ApplicantAuthHeading } from "@/components/features/careers/applicant-auth-card";
 import { buttonVariants } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field-styles";
@@ -54,6 +56,8 @@ export default function ApplicantSignUpPage() {
       <ApplicantAuthHeading title="Become an applicant">
         It takes a minute. You only need to do this once.
       </ApplicantAuthHeading>
+      <GoogleButton start={startApplicantGoogle} />
+      <AuthOrDivider />
       <form onSubmit={submit} className="flex flex-col gap-[18px] sm:gap-[22px]" noValidate>
         <div className="grid gap-[22px] sm:grid-cols-2 sm:gap-4">
           <Field id="signup-first-name" label="First name" required error={errors.firstName?.[0]}>
