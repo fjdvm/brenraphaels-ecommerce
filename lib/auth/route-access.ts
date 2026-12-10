@@ -28,6 +28,8 @@ export const signedOutPaths = new Set([
 export const signInPath = "/signin";
 export const completeProfilePath = "/complete-profile";
 export const profilePath = "/profile/settings";
+/** Where a Customer lands after signing in, unless they were on their way somewhere. */
+export const signedInLandingPath = "/profile/orders";
 /** Home with the welcome modal, where a newly Verified Customer lands. */
 export const welcomePath = "/?welcome=1";
 

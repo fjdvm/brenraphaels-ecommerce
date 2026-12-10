@@ -1,4 +1,4 @@
-import { completeProfilePath, safeReturnPath, signInPath } from "../auth/route-access";
+import { completeProfilePath, safeReturnPath, signedInLandingPath, signInPath } from "../auth/route-access";
 import type { VisitorSession, VisitorStore } from "./visitor";
 
 /** Neon Auth's side of Continue with Google. */
@@ -58,5 +58,5 @@ export async function decideGoogleLanding(
   if (await dependencies.isDeleted(session.email.toLowerCase())) return { kind: "deleted", to: `${signInPath}?error=deleted` };
   const customer = await dependencies.visitorStore.findCustomer(session.userId);
   if (!customer) return { kind: "new", userId: session.userId, to: completeProfilePath };
-  return { kind: "customer", userId: session.userId, fullName: customer.fullName, to: safeReturnPath(next) ?? "/profile" };
+  return { kind: "customer", userId: session.userId, fullName: customer.fullName, to: safeReturnPath(next) ?? signedInLandingPath };
 }

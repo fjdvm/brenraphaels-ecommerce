@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 
-import { safeReturnPath } from "@/lib/auth/route-access";
+import { safeReturnPath, signedInLandingPath } from "@/lib/auth/route-access";
 import { isDeletedCustomerEmail } from "@/lib/customer/delete-account";
 import { signInCustomer } from "@/lib/customer/sign-in";
 import { recordAccountAudit } from "@/lib/audit/record";
@@ -40,5 +40,5 @@ export async function submitSignIn(
   }
   await recordAccountAudit(email, "customer.signed_in", "success", (who) => `${who} signed in.`);
 
-  redirect(safeReturnPath(text(formData.get("next"))) ?? "/profile");
+  redirect(safeReturnPath(text(formData.get("next"))) ?? signedInLandingPath);
 }
