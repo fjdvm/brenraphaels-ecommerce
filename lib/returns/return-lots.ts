@@ -19,9 +19,16 @@ export class ReturnLotError extends Error {
 export type LotCheck = {
   orderLineId: number;
   lotCode: string | null;
-  /** found: in the shop Warehouse and holds this product; other-product: exists but holds another; not-found; unavailable: IMS could not be asked. */
-  result: "found" | "other-product" | "not-found" | "missing" | "unavailable";
+  /**
+   * found: in the shop Warehouse, holds this product, and its expiry matches the Customer's (or one of them is unknown);
+   * expiry-mismatch: found, but IMS's expiry for the lot differs from the date the Customer read off the label
+   * (owner's decision, 2026-12-11); other-product: exists but holds another; not-found; unavailable: IMS could not be asked.
+   */
+  result: "found" | "expiry-mismatch" | "other-product" | "not-found" | "missing" | "unavailable";
+  /** IMS's expiry date for the lot (YYYY-MM-DD). */
   expiryDate?: string | null;
+  /** The expiry date the Customer entered for the Return (YYYY-MM-DD); one date for the whole Return. */
+  customerExpiryDate?: string | null;
   productionDate?: string | null;
   quantityRemaining?: number;
 };
@@ -44,6 +51,11 @@ export interface ImsLots {
 
 /** IMS refused the write-off (unknown lot, another product's lot). Only the Customer enters lot codes (owner's decision, 2026-12-08). */
 export class ImsRefusal extends Error {}
+
+/** Whether the Customer's expiry date agrees with IMS's; an unknown date on either side never counts as a mismatch. */
+export function expiryMatches(customer: string | null | undefined, ims: string | null | undefined): boolean {
+  return !customer || !ims || customer.slice(0, 10) === ims.slice(0, 10);
+}
 
 export function imsLots(fetcher: typeof fetch = fetch): ImsLots {
   const base = () => required("IMS_URL").replace(/\/$/, "");
@@ -81,17 +93,20 @@ export function createReturnLots<T extends PgQueryResultHKT, S extends Record<st
   return {
     /** Whether each item's lot code exists in IMS and holds that product. Read-only; asked on demand, never cached. */
     async check(returnId: number): Promise<LotCheck[]> {
-      const { items, products } = await load(returnId);
+      const { ret, items, products } = await load(returnId);
+      const customerExpiryDate = ret.expiryDate ?? null;
       return Promise.all(items.map(async (item): Promise<LotCheck> => {
-        const base = { orderLineId: item.orderLineId, lotCode: item.lotCode };
+        const base = { orderLineId: item.orderLineId, lotCode: item.lotCode, customerExpiryDate };
         const productId = products.get(item.orderLineId);
         if (!item.lotCode) return { ...base, result: "missing" };
         if (!productId) return { ...base, result: "unavailable" };
         try {
           const found = await ims.check(item.lotCode, productId);
           if (!found.found) return { ...base, result: "not-found" };
-          return { ...base, result: found.matchesProduct ? "found" : "other-product",
-            expiryDate: found.expiryDate ?? null, productionDate: found.productionDate ?? null, quantityRemaining: found.quantityRemaining };
+          const expiryDate = found.expiryDate ? found.expiryDate.slice(0, 10) : null;
+          const result = !found.matchesProduct ? "other-product" : expiryMatches(customerExpiryDate, expiryDate) ? "found" : "expiry-mismatch";
+          return { ...base, result,
+            expiryDate, productionDate: found.productionDate ?? null, quantityRemaining: found.quantityRemaining };
         } catch { return { ...base, result: "unavailable" }; }
       }));
     },
