@@ -6,6 +6,15 @@ import { decideGoogleLanding, googleVerifierParam } from "@/lib/customer/google-
 import { createVisitorStore } from "@/lib/customer/visitor-store";
 import { getDatabase } from "@/lib/db";
 import { getVisitorSession, neonGoogleAuth, signOutVisitor } from "@/lib/neon-auth/server";
+import { siteUrl } from "@/lib/site/site-url";
+
+/**
+ * A path on the shop's public address. Behind Azure the request's own URL is the container's (http://0.0.0.0:3000),
+ * so a redirect must never be built from it.
+ */
+function onSite(path: string) {
+  return new URL(path, `${siteUrl()}/`);
+}
 
 /**
  * Where Google (through Neon Auth) sends the browser back. The first visit carries the verifier and is swapped for
@@ -13,7 +22,7 @@ import { getVisitorSession, neonGoogleAuth, signOutVisitor } from "@/lib/neon-au
  */
 export async function GET(request: NextRequest) {
   const url = request.nextUrl;
-  const failed = () => NextResponse.redirect(new URL("/signin?error=google", url));
+  const failed = () => NextResponse.redirect(onSite("/signin?error=google"));
 
   if (url.searchParams.has(googleVerifierParam)) {
     const exchanged = await neonGoogleAuth.exchange(request).catch((error: unknown) => {
@@ -21,7 +30,8 @@ export async function GET(request: NextRequest) {
       return null;
     });
     if (!exchanged) return failed();
-    const response = NextResponse.redirect(exchanged.redirectUrl);
+    // Back to this route, now with the session cookies and without the verifier.
+    const response = NextResponse.redirect(onSite(`${exchanged.redirectUrl.pathname}${exchanged.redirectUrl.search}`));
     for (const cookie of exchanged.cookies) response.headers.append("Set-Cookie", cookie);
     return response;
   }
@@ -44,5 +54,5 @@ export async function GET(request: NextRequest) {
       metadata: { method: "google" },
     });
   }
-  return NextResponse.redirect(new URL(landing.to, url));
+  return NextResponse.redirect(onSite(landing.to));
 }
