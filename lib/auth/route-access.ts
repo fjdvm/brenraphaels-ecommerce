@@ -13,6 +13,8 @@ const publicPaths = new Set([
   "/verify-email",
   "/unsubscribe",
   "/products",
+  // Google's return trip arrives before the session cookie exists; the route itself makes the session.
+  "/auth/google/callback",
 ]);
 
 /** Pages for signed-out Visitors; signed-in people are sent away server-side. */

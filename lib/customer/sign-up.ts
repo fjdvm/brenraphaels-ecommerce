@@ -192,6 +192,62 @@ function failureReason(error: unknown, recipient: string) {
   return cleaned || "Unknown error";
 }
 
+/**
+ * Sends the one welcome email a new Customer gets, and records whether it went. Used by the email sign-up and by
+ * Complete profile (a Customer who signed up with Google). A failure is logged and never fails the caller.
+ */
+export async function sendWelcomeEmailOnce(
+  customer: { customerId: string; email: string; firstName: string },
+  dependencies: {
+    store: WelcomeEmailStore;
+    send(email: string, firstName: string): Promise<void>;
+    audit?: (event: AuditEvent) => Promise<void>;
+  },
+) {
+  const { customerId, email, firstName } = customer;
+  const { store, send } = dependencies;
+  const actor = { type: "customer", id: customerId, display_name: "Customer" };
+  // One event per outcome and Customer: the key makes a retry record it once.
+  // The reason never carries an email address.
+  const recordOutcome = async (result: "sent" | "failed", reason?: string) => {
+    if (!dependencies.audit) return;
+    try {
+      await dependencies.audit({
+        source: "Ecommerce",
+        action: "customer.welcome_email_sent",
+        outcome: result === "sent" ? "success" : "failure",
+        actor,
+        subject: actor,
+        target: actor,
+        description:
+          result === "sent"
+            ? "Welcome email sent"
+            : `Welcome email failed: ${reason}`,
+        occurred_at: new Date().toISOString(),
+        idempotency_key: `welcome-email:${result}:${customerId}`,
+      });
+    } catch (error) {
+      console.error("Welcome email audit event failed", error);
+    }
+  };
+  // The claim is the idempotency key: a retry or double submit finds it taken.
+  try {
+    if (await store.claim(customerId)) {
+      try {
+        await send(email, firstName);
+        await recordOutcome("sent");
+      } catch (error) {
+        // Free the claim so a retry can still send the one email.
+        await store.release(customerId);
+        await recordOutcome("failed", failureReason(error, email));
+        throw error;
+      }
+    }
+  } catch (error) {
+    console.error("Welcome email failed", error);
+  }
+}
+
 export async function signUpCustomer(
   input: CustomerSignUp,
   dependencies: {
@@ -301,47 +357,7 @@ export async function signUpCustomer(
   }
 
   if (outcome !== "email-taken" && dependencies.welcome) {
-    const { store, send } = dependencies.welcome;
-    const customer = { type: "customer", id: login.userId, display_name: "Customer" };
-    // One event per outcome and Customer: the key makes a retry record it once.
-    // The reason never carries an email address.
-    const recordOutcome = async (result: "sent" | "failed", reason?: string) => {
-      if (!dependencies.audit) return;
-      try {
-        await dependencies.audit({
-          source: "Ecommerce",
-          action: "customer.welcome_email_sent",
-          outcome: result === "sent" ? "success" : "failure",
-          actor: customer,
-          subject: customer,
-          target: customer,
-          description:
-            result === "sent"
-              ? "Welcome email sent"
-              : `Welcome email failed: ${reason}`,
-          occurred_at: new Date().toISOString(),
-          idempotency_key: `welcome-email:${result}:${login.userId}`,
-        });
-      } catch (error) {
-        console.error("Welcome email audit event failed", error);
-      }
-    };
-    // The claim is the idempotency key: a retry or double submit finds it taken.
-    try {
-      if (await store.claim(login.userId)) {
-        try {
-          await send(email, signUp.firstName);
-          await recordOutcome("sent");
-        } catch (error) {
-          // Free the claim so a retried sign-up can still send the one email.
-          await store.release(login.userId);
-          await recordOutcome("failed", failureReason(error, email));
-          throw error;
-        }
-      }
-    } catch (error) {
-      console.error("Welcome email failed", error);
-    }
+    await sendWelcomeEmailOnce({ customerId: login.userId, email, firstName: signUp.firstName }, { ...dependencies.welcome, audit: dependencies.audit });
   }
 
   // The new Customer's id; absent when nothing was created.

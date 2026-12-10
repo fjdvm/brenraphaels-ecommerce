@@ -11,6 +11,7 @@ import {
   AuthHeading,
   authLinkClass,
 } from "@/components/features/auth/auth-card";
+import { AuthOrDivider, GoogleButton } from "@/components/features/auth/google-button";
 import { ResendVerificationForm } from "@/components/features/auth/resend-verification-form";
 import { Button } from "@/components/ui/button";
 import { fieldClass, fieldLabelClass } from "@/components/ui/field-styles";
@@ -19,10 +20,11 @@ import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { emailMaximumLength, passwordMaximumLength } from "@/lib/validators/fields";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { googleErrorMessages, type GoogleError } from "@/lib/customer/google-sign-in";
 
 const initialSignInFormState: SignInFormState = {};
 
-export function SignInForm({ next }: { next?: string }) {
+export function SignInForm({ next, googleError }: { next?: string; googleError?: GoogleError }) {
   const [state, action, pending] = useActionState(
     submitSignIn,
     initialSignInFormState,
@@ -47,6 +49,9 @@ export function SignInForm({ next }: { next?: string }) {
       <AuthHeading eyebrow="Welcome back" title="Sign in">
         Good to see you again at Bren Raphael&apos;s.
       </AuthHeading>
+      {googleError ? <AuthError>{googleErrorMessages[googleError]}</AuthError> : null}
+      <GoogleButton next={next} />
+      <AuthOrDivider />
       <form action={action} className="flex flex-col gap-[22px]">
         {next ? <input type="hidden" name="next" value={next} /> : null}
         <div className="flex flex-col gap-2">

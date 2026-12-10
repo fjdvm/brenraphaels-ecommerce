@@ -7,7 +7,7 @@ import { composeFullName } from "./sign-up-schema";
 import type { CustomerStore } from "./sign-up";
 
 export type CompleteProfileResult =
-  | { status: "completed" }
+  | { status: "completed"; firstName: string }
   /** The Customer's details were already saved, so nothing was changed. */
   | { status: "already-complete" }
   /** The email is already used by another Customer, so nothing was saved. */
@@ -59,7 +59,7 @@ export async function completeCustomerProfile(
 
   switch (saved) {
     case "saved":
-      return { status: "completed" };
+      return { status: "completed", firstName: details.firstName };
     case "already-saved":
       return { status: "already-complete" };
     case "email-taken":

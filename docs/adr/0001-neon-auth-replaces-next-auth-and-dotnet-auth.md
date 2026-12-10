@@ -6,3 +6,7 @@ The `web-shop` prototype signed Customers in with next-auth Credentials calling 
 
 - Neon Auth's user record is not extensible (only name and image can be updated), so the Contact number and Addresses live in our own tables that reference the Neon user id. We never write to `neon_auth.*`. Because login and Customer details are two separate writes, sign-up can half-fail; a signed-in person without Customer details is sent to `/complete-profile`.
 - Moving to another auth provider later means migrating credentials and sessions, not just swapping a library.
+- **Continue with Google (2026-12-11, #540).** Customers can sign in or sign up with Google through Neon Auth's Google provider. The OAuth client's ID and secret live in Neon Auth's settings, not in Azure or `.env`. Neon Auth links a Google login to the existing login with the same email, so one email is one account, with the same Neon user id and Customer, whichever way the person signed in. A Google-only account adds a password through Forgot password. The flow is a server action that asks Neon Auth for Google's URL, then `/auth/google/callback`, which swaps Neon's verifier for the session cookies and sends the person on:
+  - a new login goes to Complete profile, which sends the welcome email and tells CREOMS;
+  - an existing Customer goes where they were going;
+  - a Deleted Customer is signed out again.

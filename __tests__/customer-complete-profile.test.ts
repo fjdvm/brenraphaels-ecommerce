@@ -59,7 +59,7 @@ describe("Completing a Customer's profile", () => {
   });
 
   test("saves the Customer and their first Address as the Default address", async () => {
-    await expect(complete(validDetails)).resolves.toEqual({ status: "completed" });
+    await expect(complete(validDetails)).resolves.toEqual({ status: "completed", firstName: validDetails.firstName });
 
     expect(
       await client.query(
@@ -172,7 +172,7 @@ describe("Completing a Customer's profile", () => {
     );
     await expect(complete({ ...validDetails, postalCode: "0000" })).rejects.toThrow();
 
-    await expect(complete(validDetails)).resolves.toEqual({ status: "completed" });
+    await expect(complete(validDetails)).resolves.toEqual({ status: "completed", firstName: validDetails.firstName });
 
     expect(await client.query("select id from customers")).toMatchObject({
       rows: [{ id: "neon-user-1" }],
