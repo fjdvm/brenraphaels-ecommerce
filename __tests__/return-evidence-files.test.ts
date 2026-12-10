@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { gatewayReturnEvidence, validateReturnEvidence } from "../lib/returns/evidence-files";
+import { EVIDENCE_BUSY, gatewayReturnEvidence, validateReturnEvidence } from "../lib/returns/evidence-files";
 
 const owner = { customerId: "customer-1", orderId: 12 };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZWQAAAAASUVORK5CYII=", "base64");
@@ -70,7 +70,7 @@ test.each([{ status: "pending" }, { visibility: "public" }, { retentionType: "pe
 });
 
 test.each([{ status: "pending" }, { visibility: "public" }, { retentionType: "temporary" }, { id: "file-1" },
-  { contentType: "image/jpeg" }, { size: 1 }])("does not accept a sealed File until its confirmed metadata is correct: %j", async (overrides) => {
+  { contentType: "image/jpeg" }, { size: 0 }, { size: 5 * 1024 * 1024 + 1 }])("does not accept a sealed File until its confirmed metadata is correct: %j", async (overrides) => {
   const { files } = fixture({}, png, overrides);
   const upload = await files.prepare(owner, photoRequest);
   await expect(files.read(owner, "photo", upload.uploadToken)).rejects.toThrow();
@@ -113,4 +113,19 @@ test("enforces exact photo and video byte limits", async () => {
   expect(await validateReturnEvidence(maxVideo, "video")).toMatchObject({ mime: "video/mp4" });
   await expect(validateReturnEvidence(new Uint8Array(25 * 1024 * 1024 + 1), "video")).rejects.toThrow("25 MB");
   await expect(validateReturnEvidence(png, "video")).rejects.toThrow("MP4 or MOV");
+});
+
+test("a busy gateway (429) asks the Customer to wait, not to choose another file", async () => {
+  const send = vi.fn<typeof fetch>(async () => Response.json({ error: "rate limit exceeded" }, { status: 429 }));
+  const files = gatewayReturnEvidence({ baseUrl: "https://gateway.test", callerKey: "secret-caller-credential", fetch: send });
+  await expect(files.prepare(owner, photoRequest)).rejects.toMatchObject({ message: EVIDENCE_BUSY, status: 503 });
+  const refused = vi.fn<typeof fetch>(async () => Response.json({ error: "bad" }, { status: 400 }));
+  await expect(gatewayReturnEvidence({ baseUrl: "https://gateway.test", callerKey: "k", fetch: refused }).prepare(owner, photoRequest))
+    .rejects.toMatchObject({ message: expect.stringContaining("refused or is incomplete"), status: 400 });
+});
+
+test("a photo file-storage cleaned of its metadata (a smaller stored size) is still sealed", async () => {
+  const { files } = fixture({}, png, { size: png.length - 10 });
+  const upload = await files.prepare(owner, photoRequest);
+  await expect(files.read(owner, "photo", upload.uploadToken)).resolves.toMatchObject({ id: "sealed-file" });
 });

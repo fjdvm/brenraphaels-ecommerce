@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { customers, customerNotifications, orderCancelRequests, orders, stockOutbox, stockReservations } from "../db/schema";
 import { writeAuditEvent, type AuditEvent, type AuditIdentity } from "../audit/gateway";
+import { customerActor } from "../audit/record";
 import { sendAppEmail, type AppEmail } from "../notifications/gateway";
 import type { Cart } from "./cart";
 import { gatewayShopStock, StockRefusedError, StockUnavailableError, type ShopStock } from "./stock";
@@ -14,6 +15,23 @@ const prepaidMethods = ["gcash", "maya", "bank-transfer"];
 const pastDeadline = (now: Date) => sql`coalesce(${orders.paymentDeadlineAt}, ${orders.confirmedAt} + interval '24 hours') <= ${now.toISOString()}::timestamptz`;
 /** Unpaid and not paused: a proof Staff have yet to check (Pending Verification) pauses expiry; a rejected or absent proof does not. */
 const expirable = sql`(${orders.status} = 'confirmed' or (${orders.status} = 'awaiting payment' and (${orders.paymentProofSubmittedAt} is null or ${orders.paymentProofRejectedAt} is not null)))`;
+
+/** A stock event the gateway keeps refusing as invalid is set aside after this many attempts, never retried forever. */
+export const REJECT_AFTER_ATTEMPTS = 5;
+
+const statusOf = (error: unknown) => {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" ? status : null;
+};
+/** The service said the event itself is wrong: retrying the same event cannot help. A busy (429) or slow (408) gateway can. */
+const refusedAsInvalid = (status: number | null) => status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429;
+
+/** Earlier rows saved a Customer with no name as an empty display name, which audit-logs refuses; they go out as "Customer". */
+function deliverableAudit(event: AuditEvent): AuditEvent {
+  const named = (identity: AuditIdentity): AuditIdentity => identity.display_name?.trim()
+    ? identity : { ...identity, display_name: identity.type === "customer" ? "Customer" : identity.id };
+  return { ...event, actor: named(event.actor), target: named(event.target), ...(event.subject ? { subject: named(event.subject) } : {}) };
+}
 
 export function createStockReservations<T extends PgQueryResultHKT, S extends Record<string, unknown>>(
   db: PgDatabase<T, S>, stock: ShopStock = gatewayShopStock(),
@@ -46,7 +64,7 @@ export function createStockReservations<T extends PgQueryResultHKT, S extends Re
     const key = `${action}:${reservation.id}:${line.lineId}`;
     const event: AuditEvent = {
       source: "Ecommerce", action, outcome: "success",
-      actor: action === "order.stock_released" && line.releaseActor ? line.releaseActor : { type: "customer", id: reservation.customerId, display_name: reservation.customerName },
+      actor: action === "order.stock_released" && line.releaseActor ? line.releaseActor : customerActor({ id: reservation.customerId, fullName: reservation.customerName }),
       target: { type: "order", id: String(reservation.orderId ?? reservation.id), display_name: reservation.orderId === null ? "Unplaced checkout" : `Order #${reservation.orderId}` },
       description: `${action === "order.stock_reserved" ? "Reserved" : "Released"} ${line.quantity} of IMS Size ${line.productId}.`,
       occurred_at: new Date().toISOString(), idempotency_key: key,
@@ -185,7 +203,7 @@ export function createStockReservations<T extends PgQueryResultHKT, S extends Re
     // Independent service queues: a refused audit catalog must never block Customer email.
     for (const kind of ["email", "audit"] as const) {
     const deadline = Date.now() + 25_000;
-    const pending = await db.select().from(stockOutbox).where(and(isNull(stockOutbox.acceptedAt), eq(stockOutbox.kind, kind)))
+    const pending = await db.select().from(stockOutbox).where(and(isNull(stockOutbox.acceptedAt), isNull(stockOutbox.rejectedAt), eq(stockOutbox.kind, kind)))
       .orderBy(sql`${stockOutbox.lastAttemptAt} asc nulls first`, stockOutbox.key).limit(25);
     for (const item of pending) {
       if (Date.now() >= deadline) break;
@@ -195,10 +213,20 @@ export function createStockReservations<T extends PgQueryResultHKT, S extends Re
           const [reservation] = await db.select().from(stockReservations).where(eq(stockReservations.orderId, item.orderId));
           if (reservation && reservation.state !== "released") continue;
         }
-        if (item.kind === "audit") await dependencies.audit(item.payload as AuditEvent);
+        if (item.kind === "audit") await dependencies.audit(deliverableAudit(item.payload as AuditEvent));
         else await dependencies.email({ ...item.payload as AppEmail, idempotencyKey: item.key });
-        await db.update(stockOutbox).set({ acceptedAt: new Date() }).where(eq(stockOutbox.key, item.key));
-      } catch (error) { console.error("Stock event will be retried", error); }
+        await db.update(stockOutbox).set({ acceptedAt: new Date(), lastError: null }).where(eq(stockOutbox.key, item.key));
+      } catch (error) {
+        const status = statusOf(error);
+        const message = (error instanceof Error ? error.message : String(error)).slice(0, 300);
+        const rejected = refusedAsInvalid(status) && item.attempts + 1 >= REJECT_AFTER_ATTEMPTS;
+        await db.update(stockOutbox).set({ attempts: item.attempts + 1, lastError: message, ...(rejected ? { rejectedAt: new Date() } : {}) })
+          .where(eq(stockOutbox.key, item.key));
+        if (rejected) console.error("A stock event was set aside after the gateway kept refusing it", { key: item.key, error: message });
+        else console.error("Stock event will be retried", error);
+        // The gateway gives the storefront one request budget for everything (file uploads too): a 429 ends the run at once.
+        if (status === 429) break;
+      }
     }
     }
   }

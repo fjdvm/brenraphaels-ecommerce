@@ -69,5 +69,5 @@ export const evidenceUploadInput = z.object({
 });
 
 export class ReturnRequestError extends Error {
-  constructor(message: string, public readonly status: 400 | 404 | 409 = 409) { super(message); }
+  constructor(message: string, public readonly status: 400 | 404 | 409 | 503 = 409) { super(message); }
 }
