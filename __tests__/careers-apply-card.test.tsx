@@ -79,6 +79,21 @@ describe("Apply card", () => {
     expect(markup).toContain("Health certificate");
   });
 
+  test("sends a current Employee to the Portal instead of the form, without the required Documents", () => {
+    const markup = ready({ access: { kind: "employee", portalUrl: "https://portal.example/login" } });
+    expect(markup).toContain("You already work with us");
+    expect(markup).toContain("Go to Portal");
+    expect(markup).toContain('href="https://portal.example/login"');
+    expect(markup).not.toContain("<form");
+    expect(markup).not.toContain("Health certificate");
+  });
+
+  test("still explains it to a current Employee when the Portal link is not configured", () => {
+    const markup = ready({ access: { kind: "employee", portalUrl: null } });
+    expect(markup).toContain("You already work with us");
+    expect(markup).not.toContain("Go to Portal");
+  });
+
   test("sends unverified or profile-less Applicants to finish the step first", () => {
     const unverified = ready({ access: { kind: "unverified" } });
     expect(unverified).toContain('href="/careers/verify-email"');

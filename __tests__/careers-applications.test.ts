@@ -9,6 +9,7 @@ import {
   syncApplicationProfileSnapshots,
   withdrawApplication,
 } from "../lib/careers/applications";
+import { currentEmployeeMessage } from "../lib/careers/current-employee";
 
 let client: PGlite;
 
@@ -46,6 +47,7 @@ function dependencies(overrides: Record<string, unknown> = {}) {
     applications: createApplicationStore(drizzle(client)),
     makeReferenceNumber: vi.fn().mockReturnValue("BR-20260928-0001"),
     sendConfirmationEmail: vi.fn().mockResolvedValue(undefined),
+    isCurrentEmployee: vi.fn().mockResolvedValue(false),
     enqueueDelivery: vi.fn().mockResolvedValue(undefined), // Legacy delivery boundary must stay unused.
     ...overrides,
   };
@@ -65,6 +67,16 @@ describe("Application submission", () => {
     ]);
     expect(input.sendConfirmationEmail).toHaveBeenCalledWith("jane@example.com", expect.objectContaining({ referenceNumber: "BR-20260928-0001", jobTitle: "Pastry Chef" }));
     expect(input.enqueueDelivery).not.toHaveBeenCalled();
+  });
+
+  test("refuses a current Employee of Bren Raphael's, checking the signed-in email, and saves nothing", async () => {
+    const input = dependencies({ isCurrentEmployee: vi.fn().mockResolvedValue(true) });
+
+    await expect(submitApplication({ jobPostingId: "ats-1", documentIds: [7], consent: true }, input)).rejects.toThrow(currentEmployeeMessage);
+
+    expect(input.isCurrentEmployee).toHaveBeenCalledWith("jane@example.com");
+    expect((await client.query("select 1 from applications")).rows).toHaveLength(0);
+    expect(input.sendConfirmationEmail).not.toHaveBeenCalled();
   });
 
   test("blocks unverified, incomplete, missing-document, duplicate, and non-consenting submissions locally", async () => {
