@@ -58,8 +58,8 @@ describe("where Google lands a Customer", () => {
   test("an existing Customer (linked by email) goes where they were going, never off-site", async () => {
     const deps = { visitorStore: store({ fullName: "Jane Doe" }), isDeleted: async () => false };
     await expect(decideGoogleLanding(session, "/cart", deps)).resolves.toMatchObject({ kind: "customer", userId: "user-1", to: "/cart" });
-    await expect(decideGoogleLanding(session, "//evil.example", deps)).resolves.toMatchObject({ to: "/profile" });
-    await expect(decideGoogleLanding(session, "/signin", deps)).resolves.toMatchObject({ to: "/profile" });
+    await expect(decideGoogleLanding(session, "//evil.example", deps)).resolves.toMatchObject({ to: "/profile/orders" });
+    await expect(decideGoogleLanding(session, "/signin", deps)).resolves.toMatchObject({ to: "/profile/orders" });
   });
 
   test("the callback and error URLs keep only a safe next", () => {
