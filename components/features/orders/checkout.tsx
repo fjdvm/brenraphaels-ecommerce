@@ -71,7 +71,7 @@ const quoteKey = (addressId: number, pin: Pin, sizeIds?: number[]) =>
 const initialAddressState: CheckoutAddressState = {};
 
 export function CheckoutView({
-  cart,
+  cart: liveCart,
   sizeIds,
   addresses,
   freeDeliveryThresholdInCentavos = null,
@@ -98,6 +98,16 @@ export function CheckoutView({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTrackedTransition();
+  // Placing the Order empties the Cart, and the action's refresh would swap the checkout for "Your cart is empty"
+  // while the browser is still leaving. From the confirm on, the page keeps the Cart it had and shows Redirecting.
+  const [leaving, setLeaving] = useState<{ cart: Cart; payFirst: boolean; url?: string } | null>(null);
+  const cart = leaving?.cart ?? liveCart;
+  // Back from Xendit can restore this page from the browser's cache: show the live page again, not the old screen.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) setLeaving(null); };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
   const [message, setMessage] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   // Delivery is automatic: the Customer is not asked how to get the Order.
@@ -155,6 +165,8 @@ export function CheckoutView({
 
   function submitOrder() {
     setMessage(undefined);
+    setLeaving({ cart: liveCart, payFirst });
+    setConfirming(false);
     startTransition(async () => {
       try {
         const { orderId, invoiceUrl } = await placeOrder({
@@ -165,9 +177,12 @@ export function CheckoutView({
           ...(sizeIds ? { sizeIds } : {}),
         });
         // Xendit's page is another site; the spinner stays until the browser leaves.
-        if (invoiceUrl) window.location.assign(invoiceUrl);
-        else router.push(`/checkout/placed/${orderId}`);
+        if (invoiceUrl) {
+          setLeaving((current) => current && { ...current, url: invoiceUrl });
+          window.location.assign(invoiceUrl);
+        } else router.push(`/checkout/placed/${orderId}`);
       } catch (error) {
+        setLeaving(null);
         setConfirming(false);
         setMessage(error instanceof Error ? error.message : "We couldn't place your Order. Please try again.");
       }
@@ -381,7 +396,29 @@ export function CheckoutView({
           </div>
         </DialogContent>
       </Dialog>
+      {/* Over the checkout, not instead of it: nothing on the page is taken down while the browser leaves. */}
+      {leaving ? <LeavingCheckout payFirst={leaving.payFirst} url={leaving.url} /> : null}
     </section>
+  );
+}
+
+/** The only thing on screen between confirming and Xendit's page (or the placed page): never the empty Cart or an error. */
+function LeavingCheckout({ payFirst, url }: { payFirst: boolean; url?: string }) {
+  return (
+    <div role="status" aria-live="polite" data-testid="leaving-checkout" className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-5 bg-surface px-5 text-center">
+      <Loader2 aria-hidden className="size-10 animate-spin text-primary" />
+      <h1 className="font-serif text-3xl leading-[1.2] text-primary sm:text-4xl">
+        {payFirst ? "Redirecting you to secure payment…" : "Placing your Order…"}
+      </h1>
+      <p className="max-w-[420px] leading-relaxed tracking-wide text-body">
+        {payFirst ? "Taking you to Xendit's secure page to pay. Please don't close this page." : "Please don't close this page."}
+      </p>
+      {url ? (
+        <Button asChild variant="link" size="link-sm">
+          <a href={url}>Not moving? Open the payment page</a>
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
