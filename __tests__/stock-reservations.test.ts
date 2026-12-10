@@ -357,3 +357,48 @@ test("a proof waiting for Staff pauses expiry; a rejected proof does not, and ex
   await maintenance.drain();
   expect(stock.remaining(stock.productForSize(first.id))).toBe(50);
 });
+
+test("a stock event the gateway keeps refusing as invalid is set aside after 5 tries; a 429 ends the run at once", async () => {
+  const { db, store, maintenance, scheduled } = await fixture();
+  await store.place("jane", { fulfillmentMethod: "pickup", paymentMethod: "cash-on-delivery" });
+  await Promise.all(scheduled);
+  await maintenance.drain();
+  const queued = await db.select().from(stockOutbox).where(eq(stockOutbox.kind, "audit"));
+  expect(queued.length).toBeGreaterThanOrEqual(2);
+  const [bad] = queued.map(row => row.key).sort();
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { GatewayRefusal } = await import("../lib/gateway");
+
+  // Busy: the first attempt gets 429 and nothing else is sent in that run.
+  const busy = vi.fn(async () => { throw new GatewayRefusal("audit event", 429, "rate limit exceeded"); });
+  await maintenance.sendPending({ audit: busy, email: async () => {} });
+  expect(busy).toHaveBeenCalledTimes(1);
+
+  // Invalid: the bad row is refused five times, then never sent again; the others are delivered.
+  const sent: string[] = [];
+  const audit = vi.fn(async (event: import("../lib/audit/gateway").AuditEvent) => {
+    if (event.idempotency_key === bad) throw new GatewayRefusal("audit event", 400, "Invalid Audit Event");
+    sent.push(event.idempotency_key!);
+  });
+  for (let run = 0; run < 7; run++) await maintenance.sendPending({ audit, email: async () => {} });
+  const badCalls = audit.mock.calls.filter(([event]) => event.idempotency_key === bad).length;
+  const [row] = await db.select().from(stockOutbox).where(eq(stockOutbox.key, bad));
+  // Five tries in all (the busy run's try counts too), then it is never sent again.
+  expect(row).toMatchObject({ attempts: 5, acceptedAt: null, lastError: expect.stringContaining("400 Invalid Audit Event") });
+  await maintenance.sendPending({ audit, email: async () => {} });
+  expect(audit.mock.calls.filter(([event]) => event.idempotency_key === bad)).toHaveLength(badCalls);
+  expect(row.rejectedAt).toBeInstanceOf(Date);
+  expect(sent.sort()).toEqual(queued.map(r => r.key).filter(key => key !== bad).sort());
+  error.mockRestore();
+});
+
+test("an older stock event saved with an empty Customer name goes out as \"Customer\"", async () => {
+  const { db, maintenance } = await fixture();
+  await db.insert(stockOutbox).values({ key: "order.stock_reserved:r1:l1", kind: "audit", payload: {
+    source: "Ecommerce", action: "order.stock_reserved", outcome: "success", actor: { type: "customer", id: "jane", display_name: "" },
+    target: { type: "order", id: "1", display_name: "Order #1" }, description: "Reserved 1 of IMS Size 2.", occurred_at: new Date().toISOString(),
+    idempotency_key: "order.stock_reserved:r1:l1" } });
+  const events: import("../lib/audit/gateway").AuditEvent[] = [];
+  await maintenance.sendPending({ audit: async event => { events.push(event); }, email: async () => {} });
+  expect(events[0].actor).toEqual({ type: "customer", id: "jane", display_name: "Customer" });
+});

@@ -732,6 +732,10 @@ export const stockOutbox = pgTable("stock_outbox", {
   payload: jsonb("payload").$type<import("../audit/gateway").AuditEvent | import("../notifications/gateway").AppEmail>().notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+  /** Refusals so far; a row the service keeps refusing as invalid is set aside (`rejectedAt`) instead of retried forever. */
+  attempts: integer("attempts").notNull().default(0),
+  lastError: text("last_error"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
 });
 
 /** Staff-owned failed attempts, preserved for COD checks even after rebooking. */

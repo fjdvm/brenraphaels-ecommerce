@@ -33,6 +33,8 @@ export async function validateReturnEvidence(bytes: Uint8Array, role: EvidenceRo
 }
 
 /** Direct browser uploads avoid routing up to 40 MB through a storefront Function. */
+export const EVIDENCE_BUSY = "Uploads are busy right now. Wait a minute and try again.";
+
 export function gatewayReturnEvidence({ baseUrl = process.env.API_GATEWAY_URL, callerKey = process.env.API_GATEWAY_CALLER_KEY,
   fetch: send = fetch, now = () => Date.now() }: { baseUrl?: string; callerKey?: string; fetch?: typeof fetch; now?: () => number } = {}): ReturnEvidenceFiles {
   function sign(payload: string) {
@@ -44,6 +46,8 @@ export function gatewayReturnEvidence({ baseUrl = process.env.API_GATEWAY_URL, c
     const response = await send(`${baseUrl.replace(/\/$/, "")}/files${path}`, { ...init,
       headers: { Authorization: `Bearer ${callerKey}`, "Content-Type": "application/json" }, cache: "no-store", redirect: "error" });
     if (!response.ok) {
+      // A busy gateway is not a bad file: the Customer only needs to wait, not choose another photo or video.
+      if (response.status === 429) throw new ReturnRequestError(EVIDENCE_BUSY, 503);
       if (response.status >= 400 && response.status < 500) throw new ReturnRequestError("Evidence upload was refused or is incomplete. Upload a JPG/PNG photo or MP4/MOV video again.", 400);
       throw new Error(`Return file-storage request failed: ${response.status}`);
     }
@@ -102,7 +106,10 @@ export function gatewayReturnEvidence({ baseUrl = process.env.API_GATEWAY_URL, c
       if (!put.ok) throw new Error(`Sealing Return evidence failed: ${put.status}`);
       const confirmed = await call(`/${encodeURIComponent(sealedId)}/confirm`, { method: "POST" });
       if (confirmed.id !== sealedId || confirmed.status !== "active" || confirmed.visibility !== "private" || confirmed.retentionType !== "permanent" ||
-        confirmed.contentType !== detected.mime || confirmed.size !== bytes.length) throw invalid();
+        // file-storage re-encodes pictures without their metadata at confirm (file-storage#39), so a photo's stored size
+        // can differ from what was sent; a video is stored as sent.
+        confirmed.contentType !== detected.mime || !Number.isInteger(confirmed.size) || confirmed.size <= 0 ||
+        (role === "video" ? confirmed.size !== bytes.length : confirmed.size > evidenceLimits[role])) throw invalid();
       return { id: sealedId, bytes };
     },
   };

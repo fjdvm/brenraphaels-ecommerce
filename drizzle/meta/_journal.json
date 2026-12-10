@@ -631,6 +631,13 @@
       "when": 1798388280000,
       "tag": "0089_return_history_system_actor",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1798388340000,
+      "tag": "0090_stock_outbox_rejection",
+      "breakpoints": true
     }
   ]
 }
