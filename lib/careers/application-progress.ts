@@ -2,6 +2,8 @@ import type { ApplicationStatus } from "./applications";
 
 const steps = ["Received", "Screening", "Interview", "Offer", "Hired"] as const;
 const closedStatuses = new Set(["Rejected", "Declined", "Expired", "Withdrawn"]);
+/** Applications that are over: closed, or Hired. Any other status is still in progress. */
+export const finishedApplicationStatuses: ReadonlySet<string> = new Set([...closedStatuses, "Hired"]);
 
 export const applicationProgressStepCount = steps.length;
 
