@@ -8,6 +8,7 @@ import type { ApplicantProfile, ApplicantProfileStore } from "./profile";
 import { hasForfeitedOffer, isOfferForfeited, forfeitedOfferMessage } from "./offer-forfeit";
 import { readCurrentStartDate } from "./offer-start-date";
 import { applications, jobPostings } from "./schema";
+import { currentEmployeeMessage } from "./current-employee";
 
 export type ApplicationStatus = "Received" | "Withdrawn" | "Hired" | "Declined" | "Expired" | "Rejected" | string;
 export type ApplicationDocument = { id: number; name: string; contentType: string; size: number; requiredFor: string };
@@ -307,10 +308,13 @@ type SubmissionDependencies = {
   applications: ApplicationStore;
   makeReferenceNumber(): string;
   sendConfirmationEmail(recipient: string, application: { referenceNumber: string; jobTitle: string }): Promise<void>;
+  /** Whether the email belongs to a current Employee of Bren Raphael's, who can browse Careers but not apply. */
+  isCurrentEmployee(email: string): Promise<boolean>;
 };
 
 export async function submitApplication(input: { jobPostingId: string; documentIds: number[]; consent: boolean }, dependencies: SubmissionDependencies) {
   if (!dependencies.identity.verified) throw new Error("Verify your email before applying.");
+  if (await dependencies.isCurrentEmployee(dependencies.identity.email)) throw new Error(currentEmployeeMessage);
   const [profile, posting, availableDocuments, existing] = await Promise.all([
     dependencies.profile.find(dependencies.identity.userId),
     dependencies.postings.findOpen(input.jobPostingId),

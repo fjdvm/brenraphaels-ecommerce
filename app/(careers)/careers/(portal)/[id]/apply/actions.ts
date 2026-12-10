@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { createApplicationStore, submitApplication } from "@/lib/careers/applications";
 import { careersSession } from "@/lib/careers/auth";
+import { isCurrentEmployee } from "@/lib/careers/current-employee";
 import { getCareersDatabase } from "@/lib/careers/db";
 import { createApplicantDocumentStore } from "@/lib/careers/documents";
 import { sendApplicationReceivedEmail } from "@/lib/email/application-received-email";
@@ -38,6 +39,7 @@ export async function submitApplicationAction(_previous: ApplicationActionState,
         applications: createApplicationStore(database),
         makeReferenceNumber,
         sendConfirmationEmail: sendApplicationReceivedEmail,
+        isCurrentEmployee: (email) => isCurrentEmployee(database, email),
       },
     );
     revalidatePath("/careers/applications");

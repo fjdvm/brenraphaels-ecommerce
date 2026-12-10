@@ -96,6 +96,7 @@ describe("applying again after a forfeit", () => {
     applications: store(),
     makeReferenceNumber: vi.fn().mockReturnValue("BR-2"),
     sendConfirmationEmail: vi.fn().mockResolvedValue(undefined),
+    isCurrentEmployee: vi.fn().mockResolvedValue(false),
   }) as unknown as Parameters<typeof submitApplication>[1];
 
   test("the same Job Posting is refused on the server with the forfeited message", async () => {
