@@ -15,7 +15,7 @@ An Applicant whose email address is proven to be theirs by confirming a message 
 _Avoid_: Confirmed, activated
 
 **Current Employee** (Applicant):
-An Applicant whose email belongs to someone who works at Bren Raphael's now: an HRMS Employee who is Onboarding, Probationary or Regular, matched on their personal email or the work email of their live Portal account request, ignoring case. They can sign in and browse Job Postings, but cannot apply: the Apply card and Apply page say so and offer **Go to Portal** (the Portal's sign-in page), and the server refuses a submission. Once the Employee is Resigned, Terminated or AWOL they can apply again. See [ADR-0012](../../docs/adr/0012-careers-blocks-current-employees-from-applying.md).
+An Applicant whose email belongs to someone who works at Bren Raphael's now, ignoring case: an active Portal user (Staff with a Portal account that is not Deleted or cut off), or an HRMS Employee who is Onboarding, Probationary or Regular, matched on their personal email or the work email of their live Portal account request. They can sign in and browse Job Postings, but cannot apply: the Apply card and Apply page say so and offer **Go to Portal** (the Portal's sign-in page), and the server refuses a submission. Once the Employee is Resigned, Terminated or AWOL they can apply again. See [ADR-0012](../../docs/adr/0012-careers-blocks-current-employees-from-applying.md).
 _Avoid_: Staff, internal applicant
 
 **Applicant profile**:

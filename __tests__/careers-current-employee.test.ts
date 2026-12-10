@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { currentEmployeeMessage, isCurrentEmployee, portalLoginUrl } from "../lib/careers/current-employee";
+import { currentEmployeeMessage, isActivePortalUser, isCurrentEmployee, portalLoginUrl } from "../lib/careers/current-employee";
 
 let client: PGlite;
 
@@ -16,10 +16,10 @@ async function hrmsTables() {
 async function employee(email: string, status = "Regular") {
   return (await client.query<{ id: number }>(`insert into hrms_employees (email, status) values ($1, $2) returning id`, [email, status])).rows[0].id;
 }
-const check = (email: string) => isCurrentEmployee(drizzle(client), email);
+const check = (email: string, portal: (email: string) => Promise<boolean> = async () => false) => isCurrentEmployee(drizzle(client), email, portal);
 
 beforeEach(() => { client = new PGlite(); });
-afterEach(async () => { await client.close(); vi.unstubAllEnvs(); });
+afterEach(async () => { await client.close(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("a current Employee", () => {
   test("is someone Onboarding, Probationary or Regular with this email; someone who left can apply again", async () => {
@@ -60,6 +60,45 @@ describe("a current Employee", () => {
 
   test("is nobody until HRMS has created its tables", async () => {
     expect(await check("jude.nitram@example.com")).toBe(false);
+  });
+});
+
+describe("an active Portal user", () => {
+  test("counts as working here, even with no HRMS Employee record, and the Portal is asked with the lower-cased email", async () => {
+    await hrmsTables();
+    const portal = vi.fn(async (email: string) => email === "jude.nitram08@gmail.com");
+
+    expect(await check(" Jude.Nitram08@Gmail.com", portal)).toBe(true);
+    expect(portal).toHaveBeenCalledWith("jude.nitram08@gmail.com");
+    expect(await check("someone@example.com", portal)).toBe(false);
+  });
+
+  test("is asked of the Portal with the Ecommerce secret, and only a 200 with staff true counts", async () => {
+    vi.stubEnv("PORTAL_URL", "https://portal.example");
+    vi.stubEnv("PORTAL_ECOMMERCE_SECRET", "s3cret");
+    const fetch = vi.fn(async () => Response.json({ staff: true }));
+    vi.stubGlobal("fetch", fetch);
+
+    expect(await isActivePortalUser("jude@example.com")).toBe(true);
+    const [url, init] = fetch.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe("https://portal.example/api/integrations/staff-email");
+    expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ email: "jude@example.com" }) });
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from("Ecommerce:s3cret").toString("base64")}`);
+
+    fetch.mockResolvedValueOnce(Response.json({ staff: false }));
+    expect(await isActivePortalUser("jude@example.com")).toBe(false);
+    fetch.mockResolvedValueOnce(Response.json({ error: "temporarily_unavailable" }, { status: 503 }));
+    expect(await isActivePortalUser("jude@example.com")).toBe(false);
+    fetch.mockRejectedValueOnce(new Error("offline"));
+    expect(await isActivePortalUser("jude@example.com")).toBe(false);
+  });
+
+  test("is nobody when the Portal is not configured, without asking it", async () => {
+    vi.stubEnv("PORTAL_URL", "");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    expect(await isActivePortalUser("jude@example.com")).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 
