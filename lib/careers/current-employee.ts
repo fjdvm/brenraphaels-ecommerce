@@ -14,6 +14,8 @@ const LIVE_REQUEST_STATUSES = ["requested", "seen", "account_created", "login_se
 export const currentEmployeeMessage =
   "This email belongs to a current Bren Raphael’s employee. You can still browse our openings, but you can’t apply for another role while you work with us. Sign in to the Portal instead.";
 
+export { employeeDeletionMessage } from "./employee-deletion-message";
+
 /**
  * Whether this email belongs to someone who works at Bren Raphael's now, ignoring case and surrounding spaces: an active Portal user
  * (asked of the Portal), or a current Employee in HRMS (someone Onboarding, Probationary or Regular whose personal email, copied from

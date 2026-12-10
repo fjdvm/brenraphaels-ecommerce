@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { liveAccountDeletion } from "@/lib/careers/account-deletion-live";
 import { signOutApplicant } from "@/lib/careers/auth";
 import { requireApplicant } from "@/lib/careers/current-applicant";
+import { employeeDeletionMessage, isCurrentEmployee } from "@/lib/careers/current-employee";
+import { getCareersDatabase } from "@/lib/careers/db";
 
 export type DeleteApplicantAccountState = {
   /** Applications still in progress, listed so the Applicant knows what to finish or withdraw first. */
@@ -22,6 +24,8 @@ export async function deleteApplicantAccount(): Promise<DeleteApplicantAccountSt
   const applicant = await requireApplicant();
   let result;
   try {
+    // The page already hides the button for an Employee; this is the check that counts.
+    if (await isCurrentEmployee(getCareersDatabase(), applicant.email)) return { error: employeeDeletionMessage };
     result = await liveAccountDeletion().deleteOwn(applicant.userId);
   } catch (error) {
     console.error("Applicant account deletion failed", error);
