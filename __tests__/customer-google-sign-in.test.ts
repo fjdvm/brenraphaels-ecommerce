@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -28,12 +28,14 @@ import { decideRouteAccess } from "@/lib/auth/route-access";
 import { decideGoogleLanding, googleUrls } from "@/lib/customer/google-sign-in";
 import { NextRequest } from "next/server";
 
-afterEach(() => { vi.clearAllMocks(); });
+afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
+beforeEach(() => { vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://shop.example"); });
 
 const session = { userId: "user-1", email: "Jane@Example.com", fullName: "Jane Doe" };
 const store = (customer?: { fullName: string }) => ({ findCustomer: async () => customer as never });
+// The container's own address, as Azure hands the request to the app.
 const callback = (query: string, cookie = "") =>
-  new NextRequest(`https://shop.example/auth/google/callback${query}`, { headers: cookie ? { cookie } : {} });
+  new NextRequest(`http://0.0.0.0:3000/auth/google/callback${query}`, { headers: cookie ? { cookie } : {} });
 
 describe("where Google lands a Customer", () => {
   test("no session means Google did not finish", async () => {
@@ -79,8 +81,8 @@ describe("Continue with Google", () => {
     form.set("next", "/cart");
     await expect(startGoogle({}, form)).rejects.toThrow("NEXT_REDIRECT https://accounts.google.com/o/oauth2/auth?x=1");
     expect(mocks.start).toHaveBeenCalledWith({
-      callbackURL: "http://localhost:3000/auth/google/callback?next=%2Fcart",
-      errorCallbackURL: "http://localhost:3000/signin?error=google&next=%2Fcart",
+      callbackURL: "https://shop.example/auth/google/callback?next=%2Fcart",
+      errorCallbackURL: "https://shop.example/signin?error=google&next=%2Fcart",
     });
   });
 
@@ -92,8 +94,9 @@ describe("Continue with Google", () => {
 });
 
 describe("the Google callback route", () => {
-  test("swaps the verifier for the session cookies and comes back without it", async () => {
-    mocks.exchange.mockResolvedValue({ redirectUrl: new URL("https://shop.example/auth/google/callback?next=%2Fcart"), cookies: ["__Secure-neon-auth.session_token=abc; Path=/"] });
+  test("swaps the verifier for the session cookies and comes back without it, on the public address", async () => {
+    // Behind Azure the request (and so the SDK's redirect) carries the container's own address.
+    mocks.exchange.mockResolvedValue({ redirectUrl: new URL("http://0.0.0.0:3000/auth/google/callback?next=%2Fcart"), cookies: ["__Secure-neon-auth.session_token=abc; Path=/"] });
     const response = await GET(callback("?next=%2Fcart&neon_auth_session_verifier=v1", "__Secure-neon-auth.session_challenge=c"));
     expect(response.headers.get("location")).toBe("https://shop.example/auth/google/callback?next=%2Fcart");
     expect(response.headers.getSetCookie()).toEqual(["__Secure-neon-auth.session_token=abc; Path=/"]);
