@@ -17,10 +17,11 @@ describe("Azure deployment manifest CLI", () => {
     output = path.join(directory, "manifest.json");
   });
   afterEach(() => rmSync(directory, { recursive: true, force: true }));
-  function render(values = secrets) {
+  function render(values = secrets, extraEnv: Record<string, string> = {}) {
     return spawnSync("python3", ["-I", "scripts/deploy/render-container-app.py", output], {
       cwd: root,
       env: {
+        ...extraEnv,
         PATH: process.env.PATH,
         NODE_ENV: "test",
         DEPLOY_SECRETS: JSON.stringify(values),
@@ -47,6 +48,22 @@ describe("Azure deployment manifest CLI", () => {
     expect(missing.status).not.toBe(0);
     expect(missing.stderr).toContain("TURNSTILE_SECRET_KEY");
     expect(existsSync(output)).toBe(false);
+  });
+
+  it("takes the public site address and the old hosts from the workflow, not the secrets", () => {
+    const result = render(secrets, {
+      STOREFRONT_PUBLIC_URL: "https://brenraphaels.tech",
+      STOREFRONT_LEGACY_HOSTS: "shop.buildwrite.me",
+    });
+    expect(result.status).toBe(0);
+    const manifest = JSON.parse(readFileSync(output, "utf8"));
+    const value = (name: string) =>
+      manifest.properties.configuration.secrets.find((secret: { name: string }) => secret.name === name)?.value;
+    expect(value("next-public-site-url")).toBe("https://brenraphaels.tech");
+    expect(value("storefront-legacy-hosts")).toBe("shop.buildwrite.me");
+    expect(manifest.properties.template.containers[0].env).toContainEqual({
+      name: "STOREFRONT_LEGACY_HOSTS", secretRef: "storefront-legacy-hosts",
+    });
   });
 
   it("requires the public site key at runtime", () => {
