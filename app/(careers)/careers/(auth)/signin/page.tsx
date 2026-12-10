@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useActionState } from "react";
 
-import { AuthError, authLinkClass } from "@/components/features/auth/auth-card";
+import { AuthError, AuthSuccess, authLinkClass } from "@/components/features/auth/auth-card";
 import { AuthOrDivider, GoogleButton } from "@/components/features/auth/google-button";
 import { googleErrorMessages } from "@/lib/customer/google-sign-in";
 import { startApplicantGoogle } from "../google/actions";
@@ -45,7 +45,7 @@ export default function ApplicantSignInPage() {
         <p className="text-right text-sm tracking-[0.35px]">
           <Link className={authLinkClass} href="/careers/forgot-password"><span className="sm:hidden">Forgot password?</span><span className="hidden sm:inline">Forgot your password?</span></Link>
         </p>
-        {state.message ? <AuthError>{state.message}</AuthError> : null}
+        {state.message ? (state.unverified ? <AuthSuccess>{state.message}</AuthSuccess> : <AuthError>{state.message}</AuthError>) : null}
         <SubmitButton pendingLabel="Signing in…" className={cn(buttonVariants({ variant: "pill", size: "pill-lg" }), "w-full")}>
           Sign in
           <ArrowRight aria-hidden className="size-5" />
