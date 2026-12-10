@@ -11,20 +11,20 @@ import type { ImsLots } from "../lib/returns/return-lots";
 const clients: Awaited<ReturnType<typeof createTestDatabase>>[] = [];
 afterEach(async () => { for (const client of clients.splice(0)) await client.close(); });
 
-/** IMS: UBE-1 holds product 13 (Ube Jam), UBH-1 holds product 14 (Halaya tub). */
+/** IMS: UBE-1 holds product 13 (Ube Jam, exp 2028-03-01), UBH-1 holds product 14 (Halaya tub, exp 2027-06-30); UBE-X has no expiry. */
 function ims(down = false): ImsLots {
   return {
     async check(lotCode, productId) {
       if (down) throw new Error("IMS down");
-      const lots: Record<string, number> = { "UBE-1": 13, "UBH-1": 14 };
+      const lots: Record<string, [number, string | null]> = { "UBE-1": [13, "2028-03-01"], "UBH-1": [14, "2027-06-30"], "UBE-X": [13, null] };
       if (!(lotCode in lots)) return { found: false, matchesProduct: false };
-      return { found: true, matchesProduct: lots[lotCode] === productId };
+      return { found: true, matchesProduct: lots[lotCode][0] === productId, expiryDate: lots[lotCode][1] };
     },
     async writeOff() { throw new Error("not used"); },
   };
 }
 
-async function fixture(codes: [string | null, string | null], status: "requested" | "approved" = "requested") {
+async function fixture(codes: [string | null, string | null], status: "requested" | "approved" = "requested", expiryDate: string | null = null) {
   const client = await createTestDatabase(); clients.push(client);
   const db = drizzle(client);
   await db.insert(customers).values({ id: "c1", firstName: "Maria", lastName: "Santos", fullName: "Maria Santos", email: "maria@example.com", contactNumber: "09171234567", marketingOptIn: false });
@@ -38,7 +38,7 @@ async function fixture(codes: [string | null, string | null], status: "requested
     { lineId: "size-3", productId: 13, quantity: 1, sizeId: 3, cartLineId: 1, priceInCentavos: 21900, orderLineId: jam.id, deducted: true },
     { lineId: "size-4", productId: 14, quantity: 2, sizeId: 4, cartLineId: 2, priceInCentavos: 14000, orderLineId: halaya.id, deducted: true },
   ] });
-  const [ret] = await db.insert(orderReturns).values({ orderId: order.id, reason: "spoiled", amountInCentavos: 49900, status, preferredResolution: "refund" }).returning();
+  const [ret] = await db.insert(orderReturns).values({ orderId: order.id, reason: "spoiled", amountInCentavos: 49900, status, preferredResolution: "refund", expiryDate }).returning();
   await db.insert(orderReturnItems).values([
     { returnId: ret.id, orderLineId: jam.id, productName: "Ube Jam", sizeLabel: "200g", quantity: 1, priceInCentavos: 21900, lotCode: codes[0] },
     { returnId: ret.id, orderLineId: halaya.id, productName: "Halaya tub", sizeLabel: "L", quantity: 2, priceInCentavos: 14000, lotCode: codes[1] },
@@ -103,4 +103,50 @@ test("the Lot check may only reject: it cannot approve or refund", async () => {
   const { db, ret } = await fixture(["UBE-1", "UBH-1"]);
   await expect(createReturnStore(db).transition(ret.id, { type: "system", id: "lot-check", name: "Lot check" }, { status: "approved" }))
     .rejects.toThrow("not allowed");
+});
+
+test("an expiry date that matches none of the Return's lots rejects it, naming both dates", async () => {
+  const { db, ret, stored, history } = await fixture(["UBE-1", null], "requested", "2026-12-15");
+  const outcome = await createLotAutoReject(db, ims()).run(ret.id);
+
+  expect(outcome.rejected).toBe(true);
+  const row = await stored();
+  expect(row.status).toBe("declined");
+  expect(row.declineReason).toContain("We could not match the expiry date you entered");
+  expect(row.declineReason).toContain("Ube Jam: the expiry date you entered (15 Dec 2026) does not match lot UBE-1 (1 Mar 2028).");
+  expect(await history()).toMatchObject([{ status: "declined", actorName: "Lot check" }]);
+  expect(outcome.rejected && outcome.audit).toMatchObject({
+    description: expect.stringContaining("Ube Jam lot UBE-1 expires 2028-03-01 in IMS, Customer entered 2026-12-15"),
+    customer_description: expect.stringContaining("the expiry date did not match"),
+  });
+});
+
+test("a matching expiry date leaves the Return waiting", async () => {
+  const { db, ret, stored } = await fixture(["UBE-1", "UBH-1"], "requested", "2028-03-01");
+  expect((await createLotAutoReject(db, ims()).run(ret.id)).rejected).toBe(false);
+  expect((await stored()).status).toBe("requested");
+});
+
+test("one date over two lots with different expiries passes when it matches either", async () => {
+  const { db, ret, stored } = await fixture(["UBE-1", "UBH-1"], "requested", "2027-06-30");
+  const outcome = await createLotAutoReject(db, ims()).run(ret.id);
+  expect(outcome.rejected).toBe(false);
+  expect(outcome.checks.map((check) => check.result)).toEqual(["expiry-mismatch", "found"]);
+  expect((await stored()).status).toBe("requested");
+});
+
+test("an unknown expiry on either side never rejects", async () => {
+  const noImsDate = await fixture(["UBE-X", null], "requested", "2026-12-15");
+  expect((await createLotAutoReject(noImsDate.db, ims()).run(noImsDate.ret.id)).rejected).toBe(false);
+
+  const noCustomerDate = await fixture(["UBE-1", "UBH-1"], "requested", null);
+  expect((await createLotAutoReject(noCustomerDate.db, ims()).run(noCustomerDate.ret.id)).rejected).toBe(false);
+});
+
+test("a wrong lot code is named first, before any expiry mismatch", async () => {
+  const { db, ret, stored } = await fixture(["UBE-1", "NOPE-9"], "requested", "2026-12-15");
+  expect((await createLotAutoReject(db, ims()).run(ret.id)).rejected).toBe(true);
+  const reason = (await stored()).declineReason!;
+  expect(reason).toContain("Halaya tub: lot code NOPE-9 is not in our records.");
+  expect(reason).not.toContain("expiry date you entered");
 });

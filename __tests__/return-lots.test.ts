@@ -61,9 +61,19 @@ test("checks each item's lot code against IMS for its own product", async () => 
   const { ret, jam, halaya } = await fixture();
   const { ims } = fakeIms();
   expect(await createReturnLots(drizzleOf(), ims).check(ret.id)).toMatchObject([
-    { orderLineId: jam.id, lotCode: "UBE-261205-02", result: "found", expiryDate: "2027-05-13", quantityRemaining: 56 },
+    { orderLineId: jam.id, lotCode: "UBE-261205-02", result: "found", expiryDate: "2027-05-13", customerExpiryDate: null, quantityRemaining: 56 },
     { orderLineId: halaya.id, lotCode: "UBE-261205-02", result: "other-product" },
   ]);
+});
+
+test("an expiry date that differs from IMS's marks the item expiry-mismatch; the same date marks it found", async () => {
+  const { db, ret, jam } = await fixture();
+  const { ims } = fakeIms();
+  await db.update(orderReturns).set({ expiryDate: "2026-12-15" }).where(eq(orderReturns.id, ret.id));
+  expect((await createReturnLots(drizzleOf(), ims).check(ret.id))[0]).toMatchObject(
+    { orderLineId: jam.id, result: "expiry-mismatch", expiryDate: "2027-05-13", customerExpiryDate: "2026-12-15" });
+  await db.update(orderReturns).set({ expiryDate: "2027-05-13" }).where(eq(orderReturns.id, ret.id));
+  expect((await createReturnLots(drizzleOf(), ims).check(ret.id))[0]).toMatchObject({ result: "found", customerExpiryDate: "2027-05-13" });
 });
 
 test("a refused write-off is saved on the items; a retry opens one write-off for both", async () => {
