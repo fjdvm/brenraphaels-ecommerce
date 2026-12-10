@@ -75,6 +75,26 @@ describe("checkout pays first online", () => {
     vi.unstubAllGlobals();
   });
 
+  test("the emptied Cart never replaces the checkout: only Redirecting shows until the browser leaves", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    let resolve!: (placed: { orderId: number; invoiceUrl: string }) => void;
+    actions.placeOrder.mockReturnValue(new Promise((done) => { resolve = done; }));
+    const { rerender } = view();
+    chooseGcash();
+    fireEvent.click(submit());
+    fireEvent.click(screen.getAllByRole("button", { name: /^Pay ₱438/ }).at(-1)!);
+    expect(screen.getByTestId("leaving-checkout").textContent).toMatch(/Redirecting you to secure payment/);
+    // The action's refresh arrives with the Cart already emptied.
+    rerender(<CheckoutView cart={{ lines: [], subtotalInCentavos: 0 } as unknown as Cart} addresses={[home]} onlinePayments freeDeliveryThresholdInCentavos={10_000} />);
+    resolve({ orderId: 9, invoiceUrl: "https://checkout-staging.xendit.co/web/inv_9" });
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout-staging.xendit.co/web/inv_9"));
+    expect(screen.queryByText("Your cart is empty")).toBeNull();
+    expect(screen.getByTestId("leaving-checkout")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Not moving? Open the payment page" }).getAttribute("href")).toBe("https://checkout-staging.xendit.co/web/inv_9");
+    vi.unstubAllGlobals();
+  });
+
   test("when Xendit's page could not open, the Customer lands on the Order to pay from there", async () => {
     actions.placeOrder.mockResolvedValue({ orderId: 9 });
     view();
@@ -91,5 +111,7 @@ describe("checkout pays first online", () => {
     fireEvent.click(submit());
     fireEvent.click(screen.getAllByRole("button", { name: /^Pay ₱438/ }).at(-1)!);
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(PAY_FIRST_NEEDS_QUOTE));
+    expect(screen.queryByTestId("leaving-checkout")).toBeNull();
+    expect(submit().textContent).toMatch(/^Pay ₱438/);
   });
 });
