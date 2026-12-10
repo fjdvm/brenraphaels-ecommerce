@@ -184,6 +184,9 @@ jobs:
     env:
       RESOURCE_GROUP: rg-brenraphaels
       CONTAINER_APP: ca-ecommerce
+      # The Shop's public address; page reads on the old host move here (lib/site/legacy-host.ts).
+      STOREFRONT_PUBLIC_URL: https://brenraphaels.tech
+      STOREFRONT_LEGACY_HOSTS: shop.buildwrite.me
     steps:
       - uses: actions/checkout@v4
       - uses: azure/login@v2

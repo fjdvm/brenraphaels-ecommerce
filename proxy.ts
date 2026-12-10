@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth/route-access";
 import { checkBurst, isRateLimitTarget } from "@/lib/rate-limit/burst";
 import { getLimiter } from "@/lib/rate-limit/limiter";
+import { legacyHostRedirect } from "@/lib/site/legacy-host";
 
 /** The 429 to send when this API call or Server Action is over its burst limit; null otherwise, or when the limiter can't run. */
 async function burstLimited(request: NextRequest): Promise<Response | null> {
@@ -24,6 +25,9 @@ async function burstLimited(request: NextRequest): Promise<Response | null> {
 // A fast cookie check only. It is not a security boundary: protected layouts
 // verify the real session on the server. API calls and Server Actions also pass the burst limit.
 export async function proxy(request: NextRequest) {
+  const moved = legacyHostRedirect(request);
+  if (moved) return moved;
+
   const { pathname, search } = request.nextUrl;
   const limited = await burstLimited(request);
   if (limited) return limited;

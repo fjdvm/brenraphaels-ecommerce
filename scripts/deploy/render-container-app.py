@@ -7,6 +7,9 @@ import sys
 
 secrets = json.loads(os.environ['DEPLOY_SECRETS'])
 secrets['NEXT_PUBLIC_TURNSTILE_SITE_KEY'] = os.environ.get('NEXT_PUBLIC_TURNSTILE_SITE_KEY') or secrets.get('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '')
+# The public address and the hosts it replaced are set in the workflow, so a domain change is a reviewed commit.
+secrets['NEXT_PUBLIC_SITE_URL'] = os.environ.get('STOREFRONT_PUBLIC_URL') or secrets.get('NEXT_PUBLIC_SITE_URL', '')
+secrets['STOREFRONT_LEGACY_HOSTS'] = os.environ.get('STOREFRONT_LEGACY_HOSTS') or secrets.get('STOREFRONT_LEGACY_HOSTS', '')
 keys = re.findall(r'^([A-Z_]+)=', Path('.env.production.example').read_text(), re.M)
 # GitHub reserves the GITHUB_ prefix for its own settings.
 for key in keys:
