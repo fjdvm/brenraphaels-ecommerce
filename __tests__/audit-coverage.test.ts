@@ -35,6 +35,7 @@ const exempt: Record<string, string> = {
   "app/(careers)/careers/actions.ts#signOutApplicantAction": "careers: HRMS owns the Careers pages and their trail",
   "app/api/webhooks/careers-neon-auth/route.ts#POST": "careers: HRMS owns the Careers pages and their trail",
   "app/api/webhooks/hr-ats/route.ts#POST": "careers: HRMS owns the Careers pages and their trail",
+  "app/(auth)/(signed-out)/google/actions.ts#startGoogle": "transport: only opens Google's page; the sign-in or sign-up is recorded on the return trip (app/auth/google/callback/route.ts)",
   "app/(site)/(protected)/checkout/actions.ts#quoteCheckoutDelivery": "read-only: a delivery fee quote; nothing is saved",
   "app/(site)/(protected)/profile/notifications/actions.ts#notificationsLiveUrl": "read-only: returns a socket URL",
   "app/(site)/(protected)/profile/orders/actions.ts#ordersLiveUrl": "read-only: returns a socket URL",

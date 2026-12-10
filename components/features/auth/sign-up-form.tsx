@@ -14,6 +14,7 @@ import {
   AuthHeading,
   authLinkClass,
 } from "@/components/features/auth/auth-card";
+import { AuthOrDivider, GoogleButton } from "@/components/features/auth/google-button";
 import { showErrorToast } from "@/components/shared/storefront-toast";
 import { Button } from "@/components/ui/button";
 import {
@@ -130,6 +131,10 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
           We&apos;ve sent a confirmation link to <strong>{email}</strong>.
           Please use it to verify your email before signing in.
         </AuthHeading>
+        <p className="text-sm leading-[1.6] tracking-[0.35px] text-body">
+          Already have an account with this email, or signed up with Google? Sign in, use Continue with Google, or{" "}
+          <Link className={authLinkClass} href="/forgot-password">set a password</Link>.
+        </p>
         <Button asChild variant="pill" size="pill-lg" className="w-full">
           <Link href="/signin">Go to sign in</Link>
         </Button>
@@ -143,6 +148,12 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
         eyebrow={`Step ${step + 1} of ${signUpSteps.length} · ${signUpSteps[step].title}`}
         title="Become a customer"
       />
+      {step === 0 ? (
+        <>
+          <GoogleButton />
+          <AuthOrDivider />
+        </>
+      ) : null}
       <ol className="flex gap-2" aria-label="Sign-up progress">
         {signUpSteps.map((candidate, index) => (
           <li

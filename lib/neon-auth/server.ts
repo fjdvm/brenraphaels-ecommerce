@@ -1,9 +1,10 @@
 import { createNeonAuth } from "@neondatabase/auth/next/server";
-import { createAuthServer, extractNeonAuthCookies } from "@neondatabase/auth/server";
+import { createAuthServer, extractNeonAuthCookies, processAuthMiddleware } from "@neondatabase/auth/server";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { cache } from "react";
 
+import type { GoogleAuth } from "../customer/google-sign-in";
 import type { NeonAuth } from "../customer/sign-up";
 import type { VerificationAuth } from "../customer/email-verification";
 import type { PasswordResetAuth } from "../customer/password-reset";
@@ -156,3 +157,35 @@ export const getVisitorSession = cache(async function getVisitorSession(): Promi
 export async function signOutVisitor() {
   await getNeonAuth().signOut();
 }
+
+/**
+ * Continue with Google through Neon Auth. Google's keys live in Neon Auth's settings, not here. Neon Auth links a
+ * Google login to the existing login with the same email, so a Customer keeps one account whichever way they sign in.
+ */
+export const neonGoogleAuth: GoogleAuth = {
+  async start({ callbackURL, errorCallbackURL }) {
+    // Sets the session-challenge cookie that the callback's exchange needs.
+    const result = await getNeonAuth().signIn.social({ provider: "google", callbackURL, errorCallbackURL, disableRedirect: true });
+    const url = result.data && "url" in result.data ? result.data.url : undefined;
+    if (result.error || !url) {
+      throw new Error(result.error?.message ?? "Neon Auth gave no Google sign-in URL.");
+    }
+    return url;
+  },
+
+  async exchange(request) {
+    const { baseUrl, cookieSecret } = neonAuthConfig();
+    const url = new URL(request.url);
+    // The same exchange the SDK's middleware runs: the verifier on the return trip, plus the challenge cookie, become
+    // the session cookies.
+    const result = await processAuthMiddleware({
+      request,
+      pathname: url.pathname,
+      skipRoutes: [],
+      loginUrl: "/signin",
+      baseUrl,
+      cookieSecret,
+    });
+    return result.action === "redirect_oauth" ? { redirectUrl: result.redirectUrl, cookies: result.cookies } : null;
+  },
+};
