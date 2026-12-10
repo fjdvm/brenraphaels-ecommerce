@@ -26,8 +26,15 @@ function GoogleMark() {
  * Continue with Google, for signing in and signing up alike: an account with the same email is the same account.
  * Not optimistic (it leaves for Google), so the spinner shows at once.
  */
-export function GoogleButton({ next }: { next?: string }) {
-  const [state, action, pending] = useActionState(startGoogle, initialState);
+export function GoogleButton({
+  next,
+  start = startGoogle,
+}: {
+  next?: string;
+  /** The Server Action that opens Google: the Customer's by default, or Careers' for Applicants. */
+  start?: (previous: GoogleStartState, formData: FormData) => Promise<GoogleStartState>;
+}) {
+  const [state, action, pending] = useActionState(start, initialState);
   useReportLoading(pending);
   return (
     <form action={action} className="flex flex-col gap-2.5">

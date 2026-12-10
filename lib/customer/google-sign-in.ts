@@ -24,11 +24,18 @@ export function isGoogleError(value: string | null | undefined): value is Google
   return value === "google" || value === "deleted";
 }
 
-/** The callback and error URLs for one Google sign-in, keeping where the Customer was going. */
-export function googleUrls(site: string, next: string | null | undefined) {
+/**
+ * The callback and error URLs for one Google sign-in, keeping where the person was going. Careers passes its own
+ * paths (its cookies live under /careers).
+ */
+export function googleUrls(
+  site: string,
+  next: string | null | undefined,
+  paths: { callback: string; signIn: string } = { callback: googleCallbackPath, signIn: signInPath },
+) {
   const safeNext = safeReturnPath(next);
-  const callback = new URL(googleCallbackPath, `${site}/`);
-  const error = new URL(signInPath, `${site}/`);
+  const callback = new URL(paths.callback, `${site}/`);
+  const error = new URL(paths.signIn, `${site}/`);
   error.searchParams.set("error", "google");
   if (safeNext) {
     callback.searchParams.set("next", safeNext);

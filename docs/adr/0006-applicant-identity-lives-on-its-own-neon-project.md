@@ -10,3 +10,7 @@ We chose to accept the extra cost instead: Careers gets its own dedicated Neon p
 - A cross-database join between Customer and Applicant data isn't possible in SQL — which is the point, not a limitation to work around.
 - Two full Neon Auth setups now need maintaining independently: two places email verification and password-reset templates are configured, two sets of credentials to rotate, two dashboards to check.
 - As with Customer data (ADR-0001), Neon Auth's `neon_auth.*` user record for an Applicant is not extensible — profile fields (education, work history, skills, Documents) live in Careers' own tables, referencing the Neon Auth user id, never written into `neon_auth.*` directly.
+- **Continue with Google (2026-12-11).** Applicants can sign in or sign up with Google on Careers' own Neon Auth, with the same Google OAuth client as the Storefront and the keys held in each Neon Auth's settings. Google links only Applicant logins with the same email inside Careers; it never joins an Applicant to a Customer.
+  - The callback lives at `/careers/auth/google/callback`, so the path-scoped challenge cookie arrives.
+  - The exchange reads only Careers' cookies (`careersAuthCookies`).
+  - The new session cookies are rewritten to `Path=/careers` (`scopeCookieToCareers`), so the Customer's session is never replaced.

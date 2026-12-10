@@ -9,6 +9,7 @@ import { writeUnits } from "./audit-coverage-scan";
  * already recorded elsewhere). A stale entry fails, so the list only shrinks.
  */
 const exempt: Record<string, string> = {
+  "app/(careers)/careers/(auth)/google/actions.ts#startApplicantGoogle": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(auth)/forgot-password/actions.ts#submitApplicantForgotPassword": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(auth)/reset-password/actions.ts#submitApplicantResetPassword": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(auth)/signin/actions.ts#submitApplicantSignIn": "careers: HRMS owns the Careers pages and their trail",

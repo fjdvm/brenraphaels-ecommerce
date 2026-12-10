@@ -1,9 +1,11 @@
-import { createAuthServer } from "@neondatabase/auth/server";
+import { createAuthServer, processAuthMiddleware } from "@neondatabase/auth/server";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 
 import { writeCookieIfAllowed } from "../neon-auth/cookie-write";
 import { verifyEmailWithNeon } from "../neon-auth/verify-email";
+import type { GoogleAuth } from "../customer/google-sign-in";
+import { scopeCookieToCareers } from "./google-sign-in";
 import type { ApplicantAuth } from "./identity";
 
 const neonAuthCookiePrefix = "__Secure-neon-auth";
@@ -27,10 +29,15 @@ export function careersAuthCookies(cookieHeader: string) {
     .join("; ");
 }
 
-function careersAuth() {
+function careersAuthConfig() {
   const baseUrl = process.env.CAREERS_NEON_AUTH_BASE_URL;
   const secret = process.env.CAREERS_NEON_AUTH_COOKIE_SECRET;
   if (!baseUrl || !secret) throw new Error("CAREERS_NEON_AUTH_BASE_URL and CAREERS_NEON_AUTH_COOKIE_SECRET are required.");
+  return { baseUrl, secret };
+}
+
+function careersAuth() {
+  const { baseUrl, secret } = careersAuthConfig();
   return createAuthServer({
     baseUrl,
     cookieSecret: secret,
@@ -63,3 +70,36 @@ export const careersApplicantAuth: ApplicantAuth = {
 export async function signOutApplicant() { await careersAuth().signOut(); }
 export async function careersSession() { await connection(); const { data } = await careersAuth().getSession(); return data?.user ? { userId: data.user.id, email: data.user.email, fullName: data.user.name ?? "", verified: data.user.emailVerified } : null; }
 export async function verifyApplicantEmail(token: string) { const baseUrl = process.env.CAREERS_NEON_AUTH_BASE_URL; const siteUrl = process.env.NEXT_PUBLIC_SITE_URL; if (!baseUrl || !siteUrl) throw new Error("CAREERS_NEON_AUTH_BASE_URL and NEXT_PUBLIC_SITE_URL are required."); const cookieStore = await cookies(); return verifyEmailWithNeon({ baseUrl, token, origin: new URL(siteUrl).origin, setCookie: (cookie) => cookieStore.set(cookie.name, cookie.value, { ...cookie.options, path: "/careers" }) }); }
+
+/**
+ * Continue with Google for Applicants, on Careers' own Neon Auth: it links Applicant logins with the same email, never
+ * an Applicant to a Customer.
+ */
+export const careersGoogleAuth: GoogleAuth = {
+  async start({ callbackURL, errorCallbackURL }) {
+    // The session-challenge cookie is written under /careers by careersAuth()'s cookie writer.
+    const result = await careersAuth().signIn.social({ provider: "google", callbackURL, errorCallbackURL, disableRedirect: true });
+    const url = result.data && "url" in result.data ? result.data.url : undefined;
+    if (result.error || !url) throw new Error(result.error?.message ?? "Careers' Neon Auth gave no Google sign-in URL.");
+    return url;
+  },
+
+  async exchange(request) {
+    const { baseUrl, secret } = careersAuthConfig();
+    // Only Careers' cookies (the /careers ones come first), never the Customer's root cookies with the same names.
+    const headers = new Headers(request.headers);
+    headers.set("cookie", careersAuthCookies(request.headers.get("cookie") ?? ""));
+    const scoped = new Request(request.url, { method: "GET", headers });
+    const result = await processAuthMiddleware({
+      request: scoped,
+      pathname: new URL(request.url).pathname,
+      skipRoutes: [],
+      loginUrl: "/careers/signin",
+      baseUrl,
+      cookieSecret: secret,
+    });
+    return result.action === "redirect_oauth"
+      ? { redirectUrl: result.redirectUrl, cookies: result.cookies.map(scopeCookieToCareers) }
+      : null;
+  },
+};
