@@ -2,8 +2,12 @@
 
 import { useState } from "react";
 
+import Link from "next/link";
+
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+
+import { employeeDeletionMessage } from "@/lib/careers/employee-deletion-message";
 
 import { deleteApplicantAccount, type DeleteApplicantAccountState } from "./actions";
 
@@ -14,7 +18,10 @@ const cardClass = "flex flex-col gap-4 border border-line bg-white p-6 sm:p-10";
  * Delete account is not optimistic: the confirm dialog comes first, then the spinner shows at once and the result
  * waits for the server. A refusal lists every Application still in progress.
  */
-export function DeleteAccountCard() {
+export function DeleteAccountCard({ employee }: {
+  /** Set when this email belongs to someone who works here now: deleting is not offered, and the Portal is. */
+  employee?: { portalUrl: string | null };
+}) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<DeleteApplicantAccountState>({});
@@ -44,11 +51,22 @@ export function DeleteAccountCard() {
         This removes your profile, documents and login, and signs you out. Finished applications stay with our HR team without your contact details.
         You can&apos;t delete your account while an application is still in progress.
       </p>
-      <div className="flex justify-end">
-        <Button onClick={() => { setState({}); setOpen(true); }} size="pill-sm" type="button" variant="pill-outline">
-          Delete my account
-        </Button>
-      </div>
+      {employee ? (
+        <div className="flex flex-col gap-3 bg-surface px-5 py-4 text-sm text-body" role="status" data-testid="employee-cannot-delete">
+          <p>{employeeDeletionMessage}</p>
+          {employee.portalUrl ? (
+            <Button asChild size="pill-sm" variant="pill-outline" className="self-start">
+              <Link href={employee.portalUrl}>Go to Portal</Link>
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="flex justify-end">
+          <Button onClick={() => { setState({}); setOpen(true); }} size="pill-sm" type="button" variant="pill-outline">
+            Delete my account
+          </Button>
+        </div>
+      )}
       <Dialog onOpenChange={(next) => !pending && setOpen(next)} open={open}>
         <DialogContent>
           <DialogTitle className="font-serif text-3xl leading-tight text-primary">Delete your Careers account?</DialogTitle>
