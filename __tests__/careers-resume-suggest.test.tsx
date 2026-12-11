@@ -42,6 +42,24 @@ describe("Suggest from my résumé", () => {
     expect(screen.getByText(resumeConsentLine)).toBeTruthy();
   });
 
+  test("fills an empty Professional summary with a tagged suggestion, never replaces one already written, and discards it again", async () => {
+    const user = userEvent.setup();
+    const summary = "I am a cashier with five years of retail experience.";
+    suggestFromResume.mockResolvedValue({ suggestions: { ...suggestions, summary } });
+    renderForm();
+    const box = () => screen.getByLabelText("Professional summary") as HTMLTextAreaElement;
+    await user.click(button()!);
+    expect(await screen.findByDisplayValue(summary)).toBeTruthy();
+    expect(screen.getAllByText("Suggested from your résumé")).toHaveLength(3);
+    await user.click(screen.getByRole("button", { name: "Discard suggestions" }));
+    expect(box().value).toBe("");
+    cleanup();
+    renderForm({ profile: { ...profile, summary: "Mine already." } });
+    await user.click(button()!);
+    expect(await screen.findByDisplayValue("Jollibee")).toBeTruthy();
+    expect(box().value).toBe("Mine already.");
+  });
+
   test("adds tagged, editable suggestions without touching what is filled in, the identity fields, or saving anything", async () => {
     const user = userEvent.setup();
     renderForm();
