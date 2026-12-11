@@ -311,6 +311,7 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
   const [workHistory, setWorkHistory] = useState<Array<WorkHistory | undefined>>(profile?.workHistory ?? []);
   const [skills, setSkills] = useState(() => splitSkills(profile?.skills));
   const [suggestedSkills, setSuggestedSkills] = useState<string[]>([]);
+  const [suggestedSummary, setSuggestedSummary] = useState("");
   // Bumped whenever suggestions are added or discarded so every row re-reads its values from state.
   const [rowsVersion, setRowsVersion] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
@@ -348,6 +349,22 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
     setSuggestedSkills(rows.suggestedSkills);
     setRowsVersion((version) => version + 1);
   }
+  const summaryBox = () => formRef.current?.elements.namedItem("summary") as HTMLTextAreaElement | null;
+  /** The suggested summary fills an empty box only: what the Applicant already wrote is never replaced. */
+  function applySuggestions(suggestions: Parameters<typeof mergeSuggestions>[1]) {
+    showRows(mergeSuggestions(currentRows(), suggestions));
+    const box = summaryBox();
+    if (suggestions.summary && box && !box.value.trim()) {
+      box.value = suggestions.summary;
+      setSuggestedSummary(suggestions.summary);
+    }
+  }
+  function discardAll() {
+    showRows(discardSuggestions(currentRows()));
+    const box = summaryBox();
+    if (box && suggestedSummary && box.value === suggestedSummary) box.value = "";
+    setSuggestedSummary("");
+  }
   const errors = profileState.fieldErrors ?? {};
   const values = profileState.values;
   const strength = profileStrength({ profile, documentCount: documents.length });
@@ -367,9 +384,9 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
           <ResumeSuggest
             profileSaved={Boolean(profile)}
             documents={documents}
-            hasSuggestions={suggestedSkills.length > 0 || education.some((row) => row?.suggested) || workHistory.some((row) => row?.suggested)}
-            onSuggestions={(suggestions) => showRows(mergeSuggestions(currentRows(), suggestions))}
-            onDiscard={() => showRows(discardSuggestions(currentRows()))}
+            hasSuggestions={suggestedSkills.length > 0 || Boolean(suggestedSummary) || education.some((row) => row?.suggested) || workHistory.some((row) => row?.suggested)}
+            onSuggestions={applySuggestions}
+            onDiscard={discardAll}
           />
           <form ref={formRef} id="applicant-profile-form" action={profileAction} className="flex flex-col gap-5" noValidate>
             <section className={cardClass}>
@@ -388,7 +405,8 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
             <section className={cardClass}>
               <h2 className={cardTitleClass}>Summary &amp; skills</h2>
               <Field id="summary" label="Professional summary" error={errors.summary}>
-                <textarea {...fieldProps("summary", errors.summary)} name="summary" maxLength={2000} placeholder="A few sentences about you and your experience…" defaultValue={values?.summary ?? profile?.summary ?? ""} className={textareaClass} />
+                <textarea {...fieldProps("summary", errors.summary)} name="summary" maxLength={2000} placeholder="A few sentences about you and your experience…" defaultValue={values?.summary ?? profile?.summary ?? ""} onChange={(event) => { if (suggestedSummary && event.currentTarget.value !== suggestedSummary) setSuggestedSummary(""); }} className={textareaClass} />
+                {suggestedSummary ? <SuggestedTag /> : null}
               </Field>
               <SkillTags skills={skills} setSkills={setSkills} suggested={suggestedSkills} error={errors.skills} />
             </section>

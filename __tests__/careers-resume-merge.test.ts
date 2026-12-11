@@ -6,6 +6,7 @@ import type { ResumeSuggestions } from "@/lib/careers/resume-suggestions";
 
 const empty: FormRows = { education: [], workHistory: [], skills: [], suggestedSkills: [] };
 const suggestions = (over: Partial<ResumeSuggestions> = {}): ResumeSuggestions => ({
+  summary: null,
   workHistory: [{ employer: "Jollibee", jobTitle: "Cashier", started: "2022-01", ended: "2023-06", description: "Handled orders." }],
   education: [{ school: "PUP", qualification: "BS Accountancy", fieldOfStudy: "Accounting", started: "2016-06", completed: "2020-03" }],
   skills: ["Cash handling"], certifications: ["Food Handler Certificate"], ...over,
@@ -41,7 +42,21 @@ describe("merging suggestions into the profile form", () => {
     expect(merged.skills).toEqual(["cash handling", "Food Handler Certificate"]);
   });
 
-  test("drops an entry that fails the profile's rules instead of repairing it, and never guesses a month from a year", () => {
+  test("turns a year alone into a month: January for a start, December for an end, never later than this month", () => {
+    const year = new Date().getUTCFullYear();
+    const merged = mergeSuggestions(empty, suggestions({
+      workHistory: [],
+      education: [
+        { school: "PUP", qualification: "BS", fieldOfStudy: null, started: "2016", completed: "2020" },
+        { school: "UP", qualification: "BA", fieldOfStudy: null, started: String(year), completed: String(year) },
+      ],
+    }));
+    expect(merged.education[0]).toMatchObject({ startedOn: "2016-01", completedOn: "2020-12" });
+    const now = new Date().toISOString().slice(0, 7);
+    expect(merged.education[1]).toMatchObject({ startedOn: `${year}-01`, completedOn: `${year}-12` > now ? now : `${year}-12` });
+  });
+
+  test("drops an entry that fails the profile's rules instead of repairing it, and drops a future date", () => {
     const merged = mergeSuggestions(empty, suggestions({
       workHistory: [
         { employer: "<script>", jobTitle: "Cashier", started: "2022-01", ended: null, description: null },
@@ -51,7 +66,7 @@ describe("merging suggestions into the profile form", () => {
       skills: ["<b>bold</b>", "x".repeat(101), "Plating"],
       certifications: [],
     }));
-    expect(merged.workHistory).toEqual([{ employer: "Aling Nena", title: "Cook", startedOn: "", endedOn: "", description: "", suggested: true }]);
+    expect(merged.workHistory).toEqual([{ employer: "Aling Nena", title: "Cook", startedOn: "2019-01", endedOn: "", description: "", suggested: true }]);
     expect(merged.education).toEqual([]);
     expect(merged.skills).toEqual(["Plating"]);
   });

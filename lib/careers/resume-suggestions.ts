@@ -4,9 +4,9 @@
  */
 export type WorkSuggestion = { employer: string; jobTitle: string; started: string; ended: string | null; description: string | null };
 export type EducationSuggestion = { school: string; qualification: string; fieldOfStudy: string | null; started: string | null; completed: string | null };
-export type ResumeSuggestions = { workHistory: WorkSuggestion[]; education: EducationSuggestion[]; skills: string[]; certifications: string[] };
+export type ResumeSuggestions = { summary: string | null; workHistory: WorkSuggestion[]; education: EducationSuggestion[]; skills: string[]; certifications: string[] };
 
-export const hasSuggestions = (s: ResumeSuggestions) => s.workHistory.length + s.education.length + s.skills.length + s.certifications.length > 0;
+export const hasSuggestions = (s: ResumeSuggestions) => (s.summary ? 1 : 0) + s.workHistory.length + s.education.length + s.skills.length + s.certifications.length > 0;
 
 /** Careers' only way to ask for suggestions. The real one calls HRMS; Careers never calls the AI provider and never holds its key. */
 export type ResumeSuggestionGateway = { suggest(input: { applicantId: string; fileId: string }): Promise<ResumeSuggestions> };
@@ -22,6 +22,7 @@ export function parseSuggestions(body: unknown): ResumeSuggestions {
   const root = record(record(body).suggestions);
   const entries = <T,>(value: unknown, one: (raw: Record<string, unknown>) => T | null) => list(value).flatMap((raw) => one(record(raw)) ?? []);
   return {
+    summary: text(root.summary)?.trim() || null,
     workHistory: entries(root.workHistory, (r) => {
       const [employer, jobTitle, started] = [text(r.employer), text(r.jobTitle), text(r.started)];
       return employer && jobTitle && started ? { employer, jobTitle, started, ended: text(r.ended), description: text(r.description) } : null;

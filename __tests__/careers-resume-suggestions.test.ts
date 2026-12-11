@@ -8,6 +8,7 @@ const reply = (status: number, body: unknown) => vi.fn(async () => new Response(
 const good = {
   ok: true,
   suggestions: {
+    summary: "  I am a cashier with five years of retail experience.  ",
     workHistory: [{ employer: "Jollibee", jobTitle: "Cashier", started: "2022-01", ended: "2023-06", description: "Handled orders." }, { employer: "", jobTitle: "x", started: "2020-01" }],
     education: [{ school: "PUP", qualification: "BS Accountancy", fieldOfStudy: null, started: "2016", completed: "2020" }],
     skills: ["Cash handling", 7],
@@ -27,7 +28,8 @@ describe("HRMS résumé-suggestion gateway", () => {
     expect(init.method).toBe("POST");
     expect(new Headers(init.headers).get("authorization")).toBe("Bearer caller-key");
     expect(JSON.parse(init.body as string)).toEqual({ applicantId: "applicant-1", fileId: "file-9" });
-    expect(Object.keys(result).sort()).toEqual(["certifications", "education", "skills", "workHistory"]);
+    expect(Object.keys(result).sort()).toEqual(["certifications", "education", "skills", "summary", "workHistory"]);
+    expect(result.summary).toBe("I am a cashier with five years of retail experience.");
     expect(result.workHistory).toHaveLength(1);
     expect(result.skills).toEqual(["Cash handling"]);
     expect(JSON.stringify(result)).not.toContain("a@b.test");
@@ -45,13 +47,13 @@ describe("HRMS résumé-suggestion gateway", () => {
   });
 
   test("an unreadable reply is no suggestions", () => {
-    expect(parseSuggestions(null)).toEqual({ workHistory: [], education: [], skills: [], certifications: [] });
-    expect(parseSuggestions({ suggestions: "no" })).toEqual({ workHistory: [], education: [], skills: [], certifications: [] });
+    expect(parseSuggestions(null)).toEqual({ summary: null, workHistory: [], education: [], skills: [], certifications: [] });
+    expect(parseSuggestions({ suggestions: "no" })).toEqual({ summary: null, workHistory: [], education: [], skills: [], certifications: [] });
   });
 });
 
 describe("asking for suggestions", () => {
-  const suggestions: ResumeSuggestions = { workHistory: [], education: [], skills: ["Baking"], certifications: [] };
+  const suggestions: ResumeSuggestions = { summary: null, workHistory: [], education: [], skills: ["Baking"], certifications: [] };
   const deps = (over: Partial<Parameters<typeof requestResumeSuggestions>[1]> = {}) => ({ resumeFileId: async () => "file-1", gateway: { suggest: vi.fn(async () => suggestions) }, ...over });
 
   test("returns the suggestions for the newest résumé", async () => {
@@ -67,7 +69,7 @@ describe("asking for suggestions", () => {
   });
 
   test("an empty answer says there was nothing to suggest", async () => {
-    const d = deps({ gateway: { suggest: async () => ({ workHistory: [], education: [], skills: [], certifications: [] }) } });
+    const d = deps({ gateway: { suggest: async () => ({ summary: null, workHistory: [], education: [], skills: [], certifications: [] }) } });
     expect(await requestResumeSuggestions("a", d)).toEqual({ ok: false, message: nothingToSuggestMessage });
   });
 
