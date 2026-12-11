@@ -396,7 +396,7 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
                   <Input {...fieldProps("fullName", errors.fullName)} required name="fullName" autoComplete="name" maxLength={200} defaultValue={values?.fullName ?? profile?.fullName ?? fullName} className={fieldClass} />
                 </Field>
                 <Field id="phone" label="Contact number" error={errors.phone}>
-                  <Input {...fieldProps("phone", errors.phone)} name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={applicantPhoneInternationalLength} placeholder="09171234567" defaultValue={values?.phone ?? profile?.phone ?? ""} onChange={(event) => { const allowed = restrictApplicantPhoneInput(event.currentTarget.value); if (allowed !== event.currentTarget.value) event.currentTarget.value = allowed; }} className={fieldClass} />
+                  <Input {...fieldProps("phone", errors.phone)} name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={applicantPhoneInternationalLength} placeholder="---" defaultValue={values?.phone ?? profile?.phone ?? ""} onChange={(event) => { const allowed = restrictApplicantPhoneInput(event.currentTarget.value); if (allowed !== event.currentTarget.value) event.currentTarget.value = allowed; }} className={fieldClass} />
                 </Field>
               </div>
               <LocationPicker key={currentLocation} choices={locationChoices} value={currentLocation} error={errors.location} />
