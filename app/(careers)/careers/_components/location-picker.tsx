@@ -11,6 +11,9 @@ import { Field, fieldProps } from "./field";
 /** Stands for a stored Location that is not in the lists, so it stays selectable until another Province is picked. */
 const keepCurrent = "__current";
 
+/** Applicants look for NCR, not "Metro Manila": the stored value stays "Metro Manila", only its label and place in the list change. */
+const provinceLabel = (name: string) => (name === "Metro Manila" ? "NCR (Metro Manila)" : name);
+
 /**
  * Province, then City or municipality filled from it. It submits one `location` value, "City, Province", exactly
  * as before. A stored value that no longer matches the lists is offered as the first Province choice and kept.
@@ -29,7 +32,7 @@ export function LocationPicker({ choices, value, error }: { choices: Record<stri
         <Select {...fieldProps("location-province")} value={province} onChange={(event) => { setProvince(event.target.value); setCity(""); }} className={fieldClass}>
           <option value="">Choose a province</option>
           {value && !matched ? <option value={keepCurrent}>{value} (current)</option> : null}
-          {Object.keys(choices).map((name) => <option key={name} value={name}>{name}</option>)}
+          {Object.keys(choices).sort((a, b) => provinceLabel(a).localeCompare(provinceLabel(b), "en")).map((name) => <option key={name} value={name}>{provinceLabel(name)}</option>)}
         </Select>
       </Field>
       <Field id="location-city" label="City or municipality" error={error}>

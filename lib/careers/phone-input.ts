@@ -6,15 +6,20 @@
 export const applicantPhoneLocalDigits = 11;
 export const applicantPhoneInternationalLength = 13;
 
+/** The longest start of `digits` that can still become a PH mobile number written with this prefix, e.g. "09" or "639". */
+const fitsPrefix = (digits: string, prefix: string) => {
+  let kept = 0;
+  while (kept < digits.length && kept < prefix.length && digits[kept] === prefix[kept]) kept += 1;
+  return kept < Math.min(digits.length, prefix.length) ? digits.slice(0, kept) : digits;
+};
+
 export function restrictApplicantPhoneInput(raw: string) {
   const value = raw.trim();
-  if (value.startsWith("+")) {
-    const digits = value.slice(1).replace(/\D/g, "");
-    // Only +63 may follow the plus: "+", "+6" and "+63…" are kept as typed, anything else drops the plus.
-    if ("63".startsWith(digits.slice(0, 2)) && (digits.length < 2 || digits.startsWith("63"))) {
-      return `+${digits.slice(0, applicantPhoneInternationalLength - 1)}`;
-    }
-    return digits.slice(0, applicantPhoneLocalDigits);
+  const digits = value.replace(/\D/g, "");
+  // +639XXXXXXXXX: after the plus only 63, then 9, may follow.
+  if (value.startsWith("+") && (digits.length === 0 || digits[0] === "6")) {
+    return `+${fitsPrefix(digits, "639").slice(0, applicantPhoneInternationalLength - 1)}`;
   }
-  return value.replace(/\D/g, "").slice(0, applicantPhoneLocalDigits);
+  // 09XXXXXXXXX: a leading 0, then 9. Anything that cannot become a PH mobile number never reaches the field.
+  return fitsPrefix(digits, "09").slice(0, applicantPhoneLocalDigits);
 }
