@@ -20,6 +20,14 @@ const city = () => screen.getByLabelText("City or municipality") as HTMLSelectEl
 const cityNames = () => [...city().options].map((option) => option.textContent).slice(1);
 
 describe("Location picker", () => {
+  test("offers Metro Manila as NCR, still stored as Metro Manila", () => {
+    render(<LocationPicker choices={choices} value="" />);
+    expect([...province().options].map((o) => o.textContent)).toEqual(["Choose a province", "Cebu", "NCR (Metro Manila)"]);
+    fireEvent.change(province(), { target: { value: "Metro Manila" } });
+    fireEvent.change(city(), { target: { value: "Quezon City" } });
+    expect(submitted()).toBe("Quezon City, Metro Manila");
+  });
+
   test("choosing a province fills the city list with only that province's cities", () => {
     render(<LocationPicker choices={choices} value="" />);
     expect(city().disabled).toBe(true);
