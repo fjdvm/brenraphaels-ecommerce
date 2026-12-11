@@ -5,6 +5,7 @@ import {
   resetApplicantPassword,
   signInApplicant,
   signUpApplicant,
+  ApplicantLoginExistsError,
   type ApplicantAuth,
 } from "../lib/careers/identity";
 
@@ -26,6 +27,36 @@ describe("Applicant identity", () => {
     await expect(signUpApplicant({ firstName: "jane", middleName: "quinn", lastName: "doe", email: "JANE@example.com", password: "Password123!", confirmPassword: "Password123!" }, { auth })).resolves.toEqual({ status: "sent", email: "jane@example.com" });
     expect(auth.createLogin).toHaveBeenCalledWith({ name: "Jane Quinn Doe", email: "jane@example.com", password: "Password123!" });
     expect(auth.sendVerificationEmail).toHaveBeenCalledWith("jane@example.com");
+  });
+
+  test("a failed extra verification send after the login is made still counts as signed up", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const auth = authStub({ sendVerificationEmail: vi.fn().mockRejectedValue(new Error("Too many requests")) });
+
+    await expect(signUpApplicant({ firstName: "jane", middleName: "", lastName: "doe", email: "jane@example.com", password: "Password123!", confirmPassword: "Password123!" }, { auth })).resolves.toEqual({ status: "sent", email: "jane@example.com" });
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  test("an email that already has a login resends the link and says so", async () => {
+    const auth = authStub({ createLogin: vi.fn().mockRejectedValue(new ApplicantLoginExistsError()) });
+
+    await expect(signUpApplicant({ firstName: "jane", middleName: "", lastName: "doe", email: "jane@example.com", password: "Password123!", confirmPassword: "Password123!" }, { auth })).resolves.toEqual({ status: "exists", email: "jane@example.com" });
+    expect(auth.sendVerificationEmail).toHaveBeenCalledWith("jane@example.com");
+  });
+
+  test("any other login failure still fails sign-up and sends nothing", async () => {
+    const auth = authStub({ createLogin: vi.fn().mockRejectedValue(new Error("down")) });
+
+    await expect(signUpApplicant({ firstName: "jane", middleName: "", lastName: "doe", email: "jane@example.com", password: "Password123!", confirmPassword: "Password123!" }, { auth })).rejects.toThrow("down");
+    expect(auth.sendVerificationEmail).not.toHaveBeenCalled();
+  });
+
+  test("adds a chosen suffix after the last name", async () => {
+    const auth = authStub();
+
+    await signUpApplicant({ firstName: "juan", middleName: "", lastName: "dela cruz", suffix: "III", email: "juan@example.com", password: "Password123!", confirmPassword: "Password123!" }, { auth });
+    expect(auth.createLogin).toHaveBeenCalledWith({ name: "Juan Dela Cruz III", email: "juan@example.com", password: "Password123!" });
   });
 
   test("composes the name without a middle name when none is given", async () => {

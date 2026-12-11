@@ -4,13 +4,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createApplicantDocumentStore } from "@/lib/careers/documents";
 import { FakeDocumentFiles } from "./fake-document-files";
 
-const mocks = vi.hoisted(() => ({ session: vi.fn(), database: vi.fn(), files: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: vi.fn(), database: vi.fn(), files: vi.fn(), removeFile: vi.fn() }));
 vi.mock("@/lib/careers/auth", () => ({ careersSession: mocks.session }));
 vi.mock("@/lib/careers/db", () => ({ getCareersDatabase: mocks.database }));
 vi.mock("@/lib/careers/document-files", () => ({ gatewayDocumentFiles: mocks.files }));
+vi.mock("@/lib/careers/file-removal", () => ({ gatewayFileRemoval: () => ({ remove: mocks.removeFile }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
-import { prepareApplicantDocumentUpload, confirmApplicantDocumentUpload, openApplicantDocumentLink } from "@/app/(careers)/careers/(portal)/profile/actions";
+import { prepareApplicantDocumentUpload, confirmApplicantDocumentUpload, openApplicantDocumentLink, removeApplicantDocumentUpload } from "@/app/(careers)/careers/(portal)/profile/actions";
 
 import { submitApplicantDocument } from "@/app/(careers)/careers/(portal)/profile/document-upload";
 
@@ -20,6 +21,8 @@ let store: ReturnType<typeof createApplicantDocumentStore>;
 beforeEach(async () => {
   client = new PGlite();
   await client.exec("create table applicant_documents (id integer generated always as identity primary key, applicant_id text not null, name text not null, content_type text not null, size integer not null, file_id text unique, confirmed_at timestamptz, created_at timestamptz not null default now())");
+  await client.exec("create table applications (id integer generated always as identity primary key, applicant_id text not null, job_posting_id text not null default 'p', reference_number text not null default gen_random_uuid()::text, status text not null default 'Submitted', profile_snapshot jsonb not null default '{}', documents_snapshot jsonb not null default '[]', consented_at timestamptz not null default now(), created_at timestamptz not null default now(), updated_at timestamptz not null default now())");
+  mocks.removeFile.mockReset().mockResolvedValue(undefined);
   files = new FakeDocumentFiles();
   const db = drizzle(client);
   store = createApplicantDocumentStore(db);
@@ -165,4 +168,50 @@ test("a files gateway failure gives a retryable message", async () => {
   expect(await openApplicantDocumentLink(1)).toEqual({ message: "We couldn't open that Document. Try again." });
   files.failView = false;
   expect(await openApplicantDocumentLink(1)).toEqual({ url: expect.stringContaining("signed") });
+});
+
+async function uploaded(name: string) {
+  const pending = await prepareApplicantDocumentUpload({ ...pdf, name });
+  if ("message" in pending) throw new Error(pending.message);
+  await confirmApplicantDocumentUpload(pending.documentId);
+  return pending.documentId;
+}
+
+test("an Applicant can remove a Document they uploaded, which deletes its stored file", async () => {
+  const id = await uploaded("wrong.pdf");
+  expect(await removeApplicantDocumentUpload(id)).toEqual({ message: "Document removed." });
+  expect(await store.list("a-1")).toEqual([]);
+  expect(mocks.removeFile).toHaveBeenCalledWith("file-1");
+});
+
+test("a Document a sent Application lists keeps no Remove and stays", async () => {
+  const sent = await uploaded("resume.pdf");
+  const spare = await uploaded("spare.pdf");
+  await client.query("insert into applications (applicant_id, documents_snapshot) values ('a-1', $1)", [JSON.stringify([{ id: sent, name: "resume.pdf", contentType: "application/pdf", size: 10, requiredFor: "Résumé" }])]);
+  expect(await store.idsInApplications("a-1")).toEqual([sent]);
+  expect(await removeApplicantDocumentUpload(sent)).toEqual({ message: "This Document is part of an Application you sent, so it stays. Upload a new one instead." });
+  expect(await store.removeUnused(sent, "a-1")).toBeUndefined();
+  expect((await store.list("a-1")).map((document) => document.id)).toEqual([sent, spare]);
+  expect(mocks.removeFile).not.toHaveBeenCalled();
+});
+
+test("another Applicant's or an invalid Document is never removed", async () => {
+  const id = await uploaded("resume.pdf");
+  mocks.session.mockResolvedValue({ userId: "a-2" });
+  expect(await removeApplicantDocumentUpload(id)).toEqual({ message: "Document not found." });
+  expect(await removeApplicantDocumentUpload("1")).toEqual({ message: "Choose a valid Document." });
+  mocks.session.mockResolvedValue(null);
+  expect(await removeApplicantDocumentUpload(id)).toEqual({ message: "Please sign in to remove a Document." });
+  mocks.session.mockResolvedValue({ userId: "a-1" });
+  expect(await store.list("a-1")).toHaveLength(1);
+});
+
+test("a file-storage failure after the Document is removed is logged, not shown", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const id = await uploaded("wrong.pdf");
+  mocks.removeFile.mockRejectedValue(new Error("down"));
+  expect(await removeApplicantDocumentUpload(id)).toEqual({ message: "Document removed." });
+  expect(await store.list("a-1")).toEqual([]);
+  expect(error).toHaveBeenCalled();
+  error.mockRestore();
 });

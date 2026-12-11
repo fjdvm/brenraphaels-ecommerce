@@ -6,7 +6,7 @@ import { writeCookieIfAllowed } from "../neon-auth/cookie-write";
 import { verifyEmailWithNeon } from "../neon-auth/verify-email";
 import type { GoogleAuth } from "../customer/google-sign-in";
 import { scopeCookieToCareers } from "./google-sign-in";
-import type { ApplicantAuth } from "./identity";
+import { ApplicantLoginExistsError, type ApplicantAuth } from "./identity";
 
 const neonAuthCookiePrefix = "__Secure-neon-auth";
 
@@ -60,7 +60,7 @@ function careersAuth() {
 }
 
 export const careersApplicantAuth: ApplicantAuth = {
-  async createLogin(input) { const result = await careersAuth().signUp.email(input); if (result.error) throw new Error(result.error.message); },
+  async createLogin(input) { const result = await careersAuth().signUp.email(input); if (!result.error) return; if (result.error.code?.startsWith("USER_ALREADY_EXISTS")) throw new ApplicantLoginExistsError(result.error.message); throw new Error(result.error.message); },
   async signIn(input) { const result = await careersAuth().signIn.email(input); if (!result.error) return "signed-in"; return result.error.code === "EMAIL_NOT_VERIFIED" ? "unverified" : "invalid"; },
   async sendVerificationEmail(email) { const result = await careersAuth().sendVerificationEmail({ email }); if (result.error) throw new Error(result.error.message); },
   async requestPasswordReset(email) { const result = await careersAuth().requestPasswordReset({ email }); if (result.error) throw new Error(result.error.message); },

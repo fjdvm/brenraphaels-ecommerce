@@ -216,9 +216,36 @@ export const personNameCharacterPattern = /^[\p{L}\p{M}\s'.-]+$/u;
 export const personNameCharacterPatternMessage =
   "Can only contain letters, spaces, hyphens, apostrophes, and periods";
 
-/** Joins first/middle/last into one display name, skipping an empty middle name. */
-export function composeFullName(name: { firstName: string; middleName?: string | null; lastName: string }) {
-  return [name.firstName, name.middleName, name.lastName].filter(Boolean).join(" ");
+/** The name suffixes a person can pick (Jr., Sr., II and so on); an empty string means none. */
+export const nameSuffixes = ["Jr.", "Sr.", "II", "III", "IV", "V"] as const;
+export type NameSuffix = (typeof nameSuffixes)[number];
+
+/** Optional name suffix chosen from `nameSuffixes`: absent, null or blank all become an empty string. */
+export const optionalNameSuffixField = z
+  .string()
+  .max(maximumRawLength, "Choose a suffix from the list")
+  .nullish()
+  .transform((value) => cleanText(value ?? ""))
+  .pipe(
+    z
+      .string()
+      .refine((value): value is NameSuffix | "" => value === "" || (nameSuffixes as readonly string[]).includes(value), "Choose a suffix from the list"),
+  );
+
+/**
+ * Name casing writes every word as Capitalised, which turns a roman-numeral suffix (II, III, IV, V) into "Iii". Puts the last word
+ * back in capitals when it is one of those suffixes and follows at least a first and a last name.
+ */
+export function keepNameSuffixCase(name: string) {
+  const words = name.split(" ");
+  const last = words.at(-1)?.toUpperCase();
+  if (words.length < 3 || !last || !["II", "III", "IV", "V"].includes(last)) return name;
+  return [...words.slice(0, -1), last].join(" ");
+}
+
+/** Joins first/middle/last (and a suffix, when there is one) into one display name, skipping empty parts. */
+export function composeFullName(name: { firstName: string; middleName?: string | null; lastName: string; suffix?: string | null }) {
+  return [name.firstName, name.middleName, name.lastName, name.suffix].filter(Boolean).join(" ");
 }
 
 /** The rules for choosing a password; sign-in never applies them to old passwords. */

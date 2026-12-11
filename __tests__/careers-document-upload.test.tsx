@@ -3,15 +3,17 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const { prepareApplicantDocumentUpload, confirmApplicantDocumentUpload } = vi.hoisted(() => ({
+const { prepareApplicantDocumentUpload, confirmApplicantDocumentUpload, removeApplicantDocumentUpload } = vi.hoisted(() => ({
   prepareApplicantDocumentUpload: vi.fn(),
   confirmApplicantDocumentUpload: vi.fn(),
+  removeApplicantDocumentUpload: vi.fn(),
 }));
 
 vi.mock("@/app/(careers)/careers/(portal)/profile/actions", () => ({
   submitApplicantProfile: vi.fn(),
   prepareApplicantDocumentUpload,
   confirmApplicantDocumentUpload,
+  removeApplicantDocumentUpload,
 }));
 vi.mock("@/app/(careers)/careers/(portal)/profile/job-alerts-toggle", () => ({ JobAlertsToggle: () => null }));
 
@@ -106,5 +108,51 @@ describe("Applicant uploads a Document", () => {
     renderForm([{ id: 1, name: "Resume.pdf", contentType: "application/pdf", size: 2048 }]);
     expect(screen.getByText("Resume.pdf")).toBeTruthy();
     expect(screen.getByText(/2 KB/)).toBeTruthy();
+  });
+});
+
+describe("Applicant removes a Document", () => {
+  const documents = [
+    { id: 1, name: "Sent.pdf", contentType: "application/pdf", size: 10 },
+    { id: 2, name: "Wrong.png", contentType: "image/png", size: 10 },
+  ];
+
+  test("a Remove button sits beside each Document no sent Application lists, and removes it after confirming", async () => {
+    const user = userEvent.setup();
+    removeApplicantDocumentUpload.mockReset().mockResolvedValue({ message: "Document removed." });
+    vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
+    render(<ApplicantProfileForm heading="Your profile" fullName="Mylene Santos" profile={profile} documents={documents} documentIdsInApplications={[1]} />);
+
+    expect(screen.queryByRole("button", { name: "Remove Sent.pdf" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Remove Wrong.png" }));
+    expect(window.confirm).toHaveBeenCalledWith("Remove Wrong.png?");
+    expect(removeApplicantDocumentUpload).toHaveBeenCalledWith(2);
+    expect(await screen.findByText("Document removed.")).toBeTruthy();
+  });
+
+  test("nothing is removed when the Applicant cancels", async () => {
+    const user = userEvent.setup();
+    removeApplicantDocumentUpload.mockReset();
+    vi.stubGlobal("confirm", vi.fn().mockReturnValue(false));
+    render(<ApplicantProfileForm heading="Your profile" fullName="Mylene Santos" profile={profile} documents={documents} />);
+
+    await user.click(screen.getByRole("button", { name: "Remove Sent.pdf" }));
+    expect(removeApplicantDocumentUpload).not.toHaveBeenCalled();
+  });
+});
+
+describe("Contact number field", () => {
+  test("drops letters and stops at 11 digits as it is typed", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const phone = screen.getByLabelText(/^Contact number/) as HTMLInputElement;
+    await user.type(phone, "0998876532237463274BSFHJBS");
+    expect(phone.value).toBe("09988765322");
+    await user.clear(phone);
+    await user.type(phone, "+0912");
+    expect(phone.value).toBe("0912");
+    await user.clear(phone);
+    await user.type(phone, "+639171234567");
+    expect(phone.value).toBe("+639171234567");
   });
 });
