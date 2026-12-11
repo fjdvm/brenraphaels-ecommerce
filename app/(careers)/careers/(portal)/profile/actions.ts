@@ -4,7 +4,8 @@ import { z } from "zod";
 import { careersSession } from "@/lib/careers/auth";
 import { createApplicationStore, syncApplicationProfileSnapshots } from "@/lib/careers/applications";
 import { getCareersDatabase } from "@/lib/careers/db";
-import { createApplicantDocumentStore, prepareApplicantDocument, confirmApplicantDocument, openApplicantDocument } from "@/lib/careers/documents";
+import { createApplicantDocumentStore, prepareApplicantDocument, confirmApplicantDocument, openApplicantDocument, removeApplicantDocument, documentInApplicationMessage, documentRemovedMessage } from "@/lib/careers/documents";
+import { gatewayFileRemoval } from "@/lib/careers/file-removal";
 import { documentUploadedMessage } from "@/lib/careers/upload-transport";
 import { gatewayDocumentFiles } from "@/lib/careers/document-files";
 import { refusalState } from "@/lib/careers/upload-rejection";
@@ -119,6 +120,22 @@ export async function confirmApplicantDocumentUpload(documentId: unknown): Promi
     return { message: documentUploadedMessage };
   } catch (error) {
     return refusalState(error) ?? { message: error instanceof Error ? error.message : "We couldn't upload that Document." };
+  }
+}
+
+/** Removes a Document the signed-in Applicant uploaded by mistake; one an Application lists is kept. */
+export async function removeApplicantDocumentUpload(documentId: unknown): Promise<ApplicantProfileActionState> {
+  const identity = await careersSession();
+  if (!identity) return { message: "Please sign in to remove a Document." };
+  try {
+    await removeApplicantDocument(documentId, { applicantId: identity.userId, store: createApplicantDocumentStore(getCareersDatabase()), files: gatewayFileRemoval() });
+    revalidatePath("/careers", "layout");
+    return { message: documentRemovedMessage };
+  } catch (error) {
+    // Only messages written for the Applicant reach the browser.
+    const known = ["Document not found.", "Choose a valid Document.", documentInApplicationMessage];
+    if (!(error instanceof Error && known.includes(error.message))) console.error("Removing an Applicant Document failed", error);
+    return { message: error instanceof Error && known.includes(error.message) ? error.message : "We couldn't remove that Document. Try again." };
   }
 }
 

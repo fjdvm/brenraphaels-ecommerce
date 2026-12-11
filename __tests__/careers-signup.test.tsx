@@ -50,12 +50,41 @@ describe("Careers sign-up action", () => {
     expect(createLogin).not.toHaveBeenCalled();
   });
 
+  test("reports success when the login was made even if the extra verification send fails", async () => {
+    createLogin.mockResolvedValue(undefined);
+    sendVerificationEmail.mockRejectedValue(new Error("rate limited"));
+    const state = await submitApplicantSignUp({}, form());
+    expect(state).toEqual({ status: "sent", message: "We sent a verification link to juan@example.com." });
+    expect(createLogin).toHaveBeenCalledTimes(1);
+  });
+
+  test("trying again with an email that already has a login resends the link instead of failing", async () => {
+    const { ApplicantLoginExistsError } = await import("@/lib/careers/identity");
+    createLogin.mockRejectedValue(new ApplicantLoginExistsError());
+    sendVerificationEmail.mockResolvedValue(undefined);
+    const state = await submitApplicantSignUp({}, form());
+    expect(state.status).toBe("exists");
+    expect(state.message).toContain("juan@example.com already has an Applicant account");
+    expect(sendVerificationEmail).toHaveBeenCalledWith("juan@example.com");
+  });
+
+  test("adds the chosen suffix to the login's name and refuses one not on the list", async () => {
+    createLogin.mockResolvedValue(undefined);
+    sendVerificationEmail.mockResolvedValue(undefined);
+    expect((await submitApplicantSignUp({}, form({ suffix: "Jr." }))).status).toBe("sent");
+    expect(createLogin).toHaveBeenCalledWith({ name: "Juan Dela Cruz Jr.", email: "juan@example.com", password: "Passw0rd!x" });
+    const refused = await submitApplicantSignUp({}, form({ suffix: "Esq." }));
+    expect(refused.status).toBe("invalid");
+    expect(refused.fieldErrors?.suffix).toEqual(["Choose a suffix from the list"]);
+    expect(refused.values?.suffix).toBe("Esq.");
+  });
+
   test("a general failure keeps what was typed, never the passwords", async () => {
     createLogin.mockRejectedValue(new Error("down"));
     const state = await submitApplicantSignUp({}, form());
     expect(state.status).toBe("failed");
     expect(state.message).toBe("We couldn't create your Applicant account. Please try again.");
-    expect(state.values).toEqual({ firstName: "Juan", middleName: "", lastName: "Dela Cruz", email: "juan@example.com" });
+    expect(state.values).toEqual({ firstName: "Juan", middleName: "", lastName: "Dela Cruz", suffix: "", email: "juan@example.com" });
   });
 });
 
@@ -64,6 +93,14 @@ function fill(label: string, value: string) {
 }
 
 describe("Careers sign-up page", () => {
+  test("offers an optional Suffix list beside the middle name", () => {
+    render(<ApplicantSignUpPage />);
+    const suffix = screen.getByLabelText("Suffix (optional)") as HTMLSelectElement;
+    expect(suffix.name).toBe("suffix");
+    expect(suffix.value).toBe("");
+    expect([...suffix.options].map((option) => option.value)).toEqual(["", "Jr.", "Sr.", "II", "III", "IV", "V"]);
+  });
+
   test("shows field errors beside the fields and keeps the typed values", async () => {
     render(<ApplicantSignUpPage />);
     fill("First name", "Juan");

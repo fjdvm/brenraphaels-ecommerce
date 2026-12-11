@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  keepNameSuffixCase,
   multilineTextField,
   nameTextField,
   optionalMonthField,
@@ -20,7 +21,9 @@ const skillCharacters = /^[\p{L}\p{M}\p{N}\s'’.,&()/#+-]+$/u;
 const proseCharacters = /^[^<>{}\\]*$/u;
 const proseCharactersMessage = "Can't contain the characters < > { } or \\";
 
-export const applicantPhonePattern = /^\+?[0-9]{7,15}$/;
+/** A Philippine mobile number: 09 and nine more digits (11 in all), or the same number written +639… */
+export const applicantPhonePattern = /^(\+63|0)9\d{9}$/;
+export const applicantPhoneMessage = "Enter a PH mobile number with 11 digits, like 09171234567 (or +639171234567)";
 
 const titleRules = (max: number) => ({ min: 1, max, pattern: titleCharacters, patternMessage: titleCharactersMessage });
 const orNull = (value: string) => value || null;
@@ -30,11 +33,12 @@ export const applicantFullNameField = nameTextField("Full name", {
   max: 200,
   pattern: personNameCharacterPattern,
   patternMessage: personNameCharacterPatternMessage,
-});
+}).transform(keepNameSuffixCase);
+/** Saved as 09XXXXXXXXX whichever way it was written, so every Applicant's number reads alike (as Customers' do). */
 export const applicantPhoneField = optionalPhoneField({
   pattern: applicantPhonePattern,
-  patternMessage: "Enter a valid contact number using digits only (7 to 15, optional leading +)",
-}).transform(orNull);
+  patternMessage: applicantPhoneMessage,
+}).transform((value) => orNull(value.replace(/^\+63/, "0")));
 export const applicantLocationField = optionalTextField({ max: 200, pattern: titleCharacters, patternMessage: titleCharactersMessage }).transform(orNull);
 let cityLocations: Set<string> | undefined;
 

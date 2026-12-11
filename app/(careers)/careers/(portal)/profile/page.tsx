@@ -11,8 +11,9 @@ import { CareersProfileSkeleton } from "@/app/(careers)/careers/_components/skel
 async function ApplicantProfilePageContent() {
   const applicant = await requireApplicantProfile();
   const database = getCareersDatabase();
-  const [profile, documents] = await Promise.all([createApplicantProfileStore(database).find(applicant.userId), createApplicantDocumentStore(database).list(applicant.userId)]);
-  return <ApplicantProfileForm locationChoices={listProvinceCities()} heading="Your applicant profile" fullName={applicant.fullName} profile={profile ?? undefined} documents={documents} />;
+  const documentStore = createApplicantDocumentStore(database);
+  const [profile, documents, documentIdsInApplications] = await Promise.all([createApplicantProfileStore(database).find(applicant.userId), documentStore.list(applicant.userId), documentStore.idsInApplications(applicant.userId)]);
+  return <ApplicantProfileForm locationChoices={listProvinceCities()} heading="Your applicant profile" fullName={applicant.fullName} profile={profile ?? undefined} documents={documents} documentIdsInApplications={documentIdsInApplications} />;
 }
 
 export default function ApplicantProfilePage() {

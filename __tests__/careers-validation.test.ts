@@ -15,6 +15,13 @@ const auth = (): ApplicantAuth => ({
 });
 
 describe("Applicant profile validation", () => {
+  test("keeps a roman-numeral name suffix in capitals", () => {
+    expect(applicantProfileSchema.parse({ fullName: "juan dela cruz iii", phone: "" }).fullName).toBe("Juan Dela Cruz III");
+    expect(applicantProfileSchema.parse({ fullName: "Juan Dela Cruz Jr.", phone: "" }).fullName).toBe("Juan Dela Cruz Jr.");
+    expect(applicantProfileSchema.parse({ fullName: "Ana V", phone: "" }).fullName).toBe("Ana V");
+    expect(applicantProfileSchema.parse({ fullName: "Ana Iv Cruz", phone: "" }).fullName).toBe("Ana Iv Cruz");
+  });
+
   test("normalizes every field before it is persisted", () => {
     const profile = applicantProfileSchema.parse({
       fullName: "  jane   DOE ",
@@ -27,7 +34,7 @@ describe("Applicant profile validation", () => {
     });
     expect(profile).toMatchObject({
       fullName: "Jane Doe",
-      phone: "+639171234567",
+      phone: "09171234567",
       location: "Quezon City, Metro Manila",
       skills: "Excel, hiring, Baking",
       education: [{ school: "UP Diliman", fieldOfStudy: null, startedOn: "2015-06" }],

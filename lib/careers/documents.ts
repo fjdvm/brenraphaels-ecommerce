@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { documentUploadSchema } from "../validators/document";
 import type { DocumentFiles } from "./document-files";
-import { applicantDocuments } from "./schema";
+import type { FileRemoval } from "./file-removal";
+import { applicantDocuments, applications } from "./schema";
 import { RESUME_CONTENT_TYPES } from "./resume-types";
 
 type DocumentMetadata = { name: string; contentType: string; size: number };
@@ -13,6 +14,13 @@ export type ApplicantDocumentStore = {
   list(applicantId: string): Promise<Array<DocumentMetadata & { id: number }>>;
   /** The file id of the newest confirmed Document that is a kind of file a résumé comes in (PDF, JPG or PNG), or null. */
   latestResumeFileId(applicantId: string): Promise<string | null>;
+  /** Ids of this Applicant's Documents that a sent Application lists; HR (and HRMS at hire) reads those, so they stay. */
+  idsInApplications(applicantId: string): Promise<number[]>;
+  /**
+   * Deletes the Document row when it is this Applicant's and no Application lists it, in one statement so an Application sent
+   * meanwhile still keeps it. Returns the removed file id (null when it had none), or undefined when nothing was removed.
+   */
+  removeUnused(id: number, applicantId: string): Promise<{ fileId: string | null } | undefined>;
 };
 export function createApplicantDocumentStore<TQueryResult extends PgQueryResultHKT, TSchema extends Record<string, unknown>>(db: PgDatabase<TQueryResult, TSchema>): ApplicantDocumentStore {
   return {
@@ -40,6 +48,20 @@ export function createApplicantDocumentStore<TQueryResult extends PgQueryResultH
         .orderBy(desc(applicantDocuments.id)).limit(1);
       return document?.fileId ?? null;
     },
+    async idsInApplications(applicantId) {
+      const rows = await db.select({ snapshot: applications.documentsSnapshot }).from(applications).where(eq(applications.applicantId, applicantId));
+      return [...new Set(rows.flatMap(({ snapshot }) => Array.isArray(snapshot) ? snapshot.map((document) => Number((document as { id?: unknown })?.id)).filter(Number.isSafeInteger) : []))];
+    },
+    async removeUnused(id, applicantId) {
+      const [removed] = await db.delete(applicantDocuments)
+        .where(and(
+          eq(applicantDocuments.id, id),
+          eq(applicantDocuments.applicantId, applicantId),
+          sql`not exists (select 1 from ${applications} where ${applications.applicantId} = ${applicantId} and ${applications.documentsSnapshot} @> jsonb_build_array(jsonb_build_object('id', ${id}::int)))`,
+        ))
+        .returning({ fileId: applicantDocuments.fileId });
+      return removed;
+    },
   };
 }
 
@@ -66,4 +88,28 @@ export async function openApplicantDocument(id: unknown, { applicantId, store, f
   const document = await store.find(id, applicantId);
   if (!document?.fileId || !document.confirmedAt) throw new Error("Document not found.");
   return files.viewUrl(document.fileId);
+}
+
+export const documentInApplicationMessage = "This Document is part of an Application you sent, so it stays. Upload a new one instead.";
+export const documentRemovedMessage = "Document removed.";
+/**
+ * Removes one of the signed-in Applicant's Documents (for example a wrong upload) before it is used. A Document an Application
+ * lists is refused, because HR and HRMS read it from that Application. The row goes first, so the Document disappears at once and
+ * can never be sent afterwards; the stored file is then deleted, and a failure there is logged rather than shown (the file is
+ * no longer linked to anything).
+ */
+export async function removeApplicantDocument(id: unknown, { applicantId, store, files }: { applicantId: string; store: ApplicantDocumentStore; files: FileRemoval }) {
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) throw new Error("Choose a valid Document.");
+  const document = await store.find(id, applicantId);
+  if (!document) throw new Error("Document not found.");
+  if ((await store.idsInApplications(applicantId)).includes(id)) throw new Error(documentInApplicationMessage);
+  const removed = await store.removeUnused(id, applicantId);
+  if (!removed) throw new Error(documentInApplicationMessage);
+  if (removed.fileId) {
+    try {
+      await files.remove(removed.fileId);
+    } catch (error) {
+      console.error("Removed an Applicant Document but could not delete its stored file", error);
+    }
+  }
 }

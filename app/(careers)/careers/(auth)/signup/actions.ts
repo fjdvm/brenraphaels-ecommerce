@@ -4,7 +4,7 @@ import { signUpApplicant } from "@/lib/careers/identity";
 
 export type ApplicantSignUpState = {
   /** How the last attempt ended; drives the shared loading card. */
-  status?: "sent" | "invalid" | "failed";
+  status?: "sent" | "exists" | "invalid" | "failed";
   message?: string;
   fieldErrors?: Record<string, string[] | undefined>;
   /** What was typed (never the passwords), so a rejected form keeps it. */
@@ -34,6 +34,7 @@ export async function submitApplicantSignUp(
     firstName: String(formData.get("firstName") ?? ""),
     middleName: String(formData.get("middleName") ?? ""),
     lastName: String(formData.get("lastName") ?? ""),
+    suffix: String(formData.get("suffix") ?? ""),
     email: String(formData.get("email") ?? ""),
   };
   try {
@@ -42,6 +43,7 @@ export async function submitApplicantSignUp(
         firstName: String(formData.get("firstName") ?? ""),
         middleName: String(formData.get("middleName") ?? ""),
         lastName: String(formData.get("lastName") ?? ""),
+        suffix: String(formData.get("suffix") ?? ""),
         email: String(formData.get("email") ?? ""),
         password: String(formData.get("password") ?? ""),
         confirmPassword: String(formData.get("confirmPassword") ?? ""),
@@ -50,6 +52,9 @@ export async function submitApplicantSignUp(
     );
     if (result.status === "invalid-input") {
       return { status: "invalid", message: "Check the highlighted fields.", fieldErrors: withDesignCopy(result.fieldErrors), values };
+    }
+    if (result.status === "exists") {
+      return { status: "exists", message: `${result.email} already has an Applicant account. If it still needs verifying, we sent a new link there; otherwise, sign in.` };
     }
     return { status: "sent", message: `We sent a verification link to ${result.email}.` };
   } catch (error) {

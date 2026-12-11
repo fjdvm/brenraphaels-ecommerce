@@ -15,9 +15,10 @@ import { DOCUMENT_ACCEPT, DOCUMENT_MAX_SIZE_MB } from "@/lib/validators/document
 
 import { LocationPicker } from "@/app/(careers)/careers/_components/location-picker";
 import { Field, RequiredMark, fieldProps } from "@/app/(careers)/careers/_components/field";
-import { submitApplicantProfile, type ApplicantProfileActionState } from "./actions";
+import { removeApplicantDocumentUpload, submitApplicantProfile, type ApplicantProfileActionState } from "./actions";
 import { submitApplicantDocument } from "./document-upload";
 import { DocumentList } from "../../_components/document-list";
+import { applicantPhoneInternationalLength, restrictApplicantPhoneInput } from "@/lib/careers/phone-input";
 import { ResumeSuggest, SuggestedTag, suggestedTag as suggestedTagText } from "./resume-suggest";
 import { profileStrength } from "./profile-strength";
 import { runWithToast } from "../../_components/action-toast";
@@ -174,9 +175,24 @@ function SkillTags({ skills, setSkills, suggested = [], error }: { skills: strin
   );
 }
 
-function Documents({ profileSaved, documents }: { profileSaved: boolean; documents: Document[] }) {
+function Documents({ profileSaved, documents, documentIdsInApplications = [] }: { profileSaved: boolean; documents: Document[]; documentIdsInApplications?: number[] }) {
   const [message, setMessage] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [removing, setRemoving] = useState<number | null>(null);
+
+  /** A wrong upload can be taken back before it is used; one a sent Application lists keeps no Remove button. */
+  async function remove(document: Document) {
+    if (removing !== null || !window.confirm(`Remove ${document.name}?`)) return;
+    setRemoving(document.id);
+    setMessage(undefined);
+    try {
+      setMessage((await removeApplicantDocumentUpload(document.id)).message);
+    } catch {
+      setMessage("We couldn't remove that Document. Try again.");
+    } finally {
+      setRemoving(null);
+    }
+  }
 
   /** Server steps and the direct PUT to file-storage; only a confirmed Document is claimed as uploaded. */
   async function upload(file: File) {
@@ -204,7 +220,7 @@ function Documents({ profileSaved, documents }: { profileSaved: boolean; documen
     <section className={cn(cardClass, "gap-4")}>
       <h2 className={cardTitleClass}>Documents<RequiredMark /></h2>
       {documents.length > 0 ? (
-        <DocumentList documents={documents} className="gap-4" />
+        <DocumentList documents={documents} className="gap-4" onRemove={(document) => void remove(document)} canRemove={(document) => !documentIdsInApplications.includes(document.id)} removing={removing} />
       ) : null}
       <form noValidate onSubmit={(event) => event.preventDefault()}>
         <label
@@ -287,7 +303,7 @@ async function saveProfileWithToast(previous: ApplicantProfileActionState, formD
   return latest;
 }
 
-export function ApplicantProfileForm({ heading, fullName, profile, documents = [], locationChoices = {} }: { heading: string; fullName: string; profile?: ApplicantProfile & { jobAlertsOptIn?: boolean }; documents?: Document[]; locationChoices?: Record<string, string[]> }) {
+export function ApplicantProfileForm({ heading, fullName, profile, documents = [], documentIdsInApplications = [], locationChoices = {} }: { heading: string; fullName: string; profile?: ApplicantProfile & { jobAlertsOptIn?: boolean }; documents?: Document[]; documentIdsInApplications?: number[]; locationChoices?: Record<string, string[]> }) {
   const [profileState, profileAction, profilePending] = useActionState(saveProfileWithToast, {});
   useReportLoading(profilePending);
   const currentLocation = profileState.values?.location ?? profile?.location ?? "";
@@ -363,7 +379,7 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
                   <Input {...fieldProps("fullName", errors.fullName)} required name="fullName" autoComplete="name" maxLength={200} defaultValue={values?.fullName ?? profile?.fullName ?? fullName} className={fieldClass} />
                 </Field>
                 <Field id="phone" label="Contact number" error={errors.phone}>
-                  <Input {...fieldProps("phone", errors.phone)} name="phone" type="tel" autoComplete="tel" maxLength={30} placeholder="09XX XXX XXXX" defaultValue={values?.phone ?? profile?.phone ?? ""} className={fieldClass} />
+                  <Input {...fieldProps("phone", errors.phone)} name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={applicantPhoneInternationalLength} placeholder="09171234567" defaultValue={values?.phone ?? profile?.phone ?? ""} onChange={(event) => { const allowed = restrictApplicantPhoneInput(event.currentTarget.value); if (allowed !== event.currentTarget.value) event.currentTarget.value = allowed; }} className={fieldClass} />
                 </Field>
               </div>
               <LocationPicker key={currentLocation} choices={locationChoices} value={currentLocation} error={errors.location} />
@@ -392,7 +408,7 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
             </section>
           </form>
 
-          <Documents profileSaved={Boolean(profile)} documents={documents} />
+          <Documents profileSaved={Boolean(profile)} documents={documents} documentIdsInApplications={documentIdsInApplications} />
         </div>
 
         <div className="contents lg:flex lg:flex-col lg:gap-5 lg:sticky lg:top-6">

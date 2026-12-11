@@ -13,6 +13,7 @@ import { fieldClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { cn } from "@/lib/utils";
+import { nameSuffixes } from "@/lib/validators/fields";
 import { runWithToast } from "@/app/(careers)/careers/_components/action-toast";
 import { submitApplicantSignUp, type ApplicantSignUpState } from "./actions";
 import { Field, fieldProps } from "@/app/(careers)/careers/_components/field";
@@ -34,7 +35,7 @@ async function signUpWithToast(previous: ApplicantSignUpState, formData: FormDat
       latest = await submitApplicantSignUp(previous, formData);
       // Field errors show beside the fields, so the card just goes away.
       if (latest.status === "invalid") return { ok: false, message: "", cancelled: true };
-      return latest.status === "sent" ? { ok: true } : { ok: false, message: latest.message ?? failedMessage };
+      return latest.status === "sent" || latest.status === "exists" ? { ok: true } : { ok: false, message: latest.message ?? failedMessage };
     },
   });
   return latest;
@@ -67,9 +68,17 @@ export default function ApplicantSignUpPage() {
             <Input {...fieldProps("signup-last-name", errors.lastName?.[0])} required name="lastName" defaultValue={values.lastName} autoComplete="family-name" maxLength={100} className={signUpFieldClass} />
           </Field>
         </div>
-        <Field id="signup-middle-name" label="Middle name (optional)" error={errors.middleName?.[0]}>
-          <Input {...fieldProps("signup-middle-name", errors.middleName?.[0])} name="middleName" defaultValue={values.middleName} autoComplete="additional-name" maxLength={100} className={signUpFieldClass} />
-        </Field>
+        <div className="grid gap-[22px] sm:grid-cols-[minmax(0,1fr)_9rem] sm:gap-4">
+          <Field id="signup-middle-name" label="Middle name (optional)" error={errors.middleName?.[0]}>
+            <Input {...fieldProps("signup-middle-name", errors.middleName?.[0])} name="middleName" defaultValue={values.middleName} autoComplete="additional-name" maxLength={100} className={signUpFieldClass} />
+          </Field>
+          <Field id="signup-suffix" label="Suffix (optional)" error={errors.suffix?.[0]}>
+            <select {...fieldProps("signup-suffix", errors.suffix?.[0])} name="suffix" defaultValue={values.suffix ?? ""} autoComplete="honorific-suffix" className={cn("w-full border bg-white text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring", signUpFieldClass)}>
+              <option value="">None</option>
+              {nameSuffixes.map((suffix) => <option key={suffix} value={suffix}>{suffix}</option>)}
+            </select>
+          </Field>
+        </div>
         <Field id="signup-email" label="Email address" required error={errors.email?.[0]}>
           <Input {...fieldProps("signup-email", errors.email?.[0])} required name="email" type="email" defaultValue={values.email} autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={256} placeholder="you@example.com" className={signUpFieldClass} />
         </Field>
@@ -82,7 +91,7 @@ export default function ApplicantSignUpPage() {
           </Field>
         </div>
         <PasswordRules password={password} />
-        {state.status === "sent" ? <AuthSuccess>Check your inbox. {state.message} Open it to finish creating your account.</AuthSuccess> : state.message ? <AuthError>{state.message}</AuthError> : null}
+        {state.status === "sent" ? <AuthSuccess>Check your inbox. {state.message} Open it to finish creating your account.</AuthSuccess> : state.status === "exists" ? <AuthSuccess>{state.message}</AuthSuccess> : state.message ? <AuthError>{state.message}</AuthError> : null}
         <SubmitButton pendingLabel="Creating your account…" className={cn(buttonVariants({ variant: "pill", size: "pill-lg" }), "w-full")}>
           Create applicant account
           <ArrowRight aria-hidden className="size-5" />
