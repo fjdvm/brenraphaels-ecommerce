@@ -67,7 +67,7 @@ SMOKE_BASE_URL="http://127.0.0.1:$app_port" CRON_SECRET=smoke-cron-secret node s
 # (it also contains Next's encryption key).
 auth_actions=$(docker exec "$app" node -e '
   const manifest = require("./.next/server/server-reference-manifest.json");
-  const names = ["submitSignUp", "submitSignIn", "submitForgotPassword", "submitResetPassword", "resendVerificationEmail"];
+  const names = ["submitSignUp", "submitForgotPassword", "resendVerificationEmail"];
   console.log(JSON.stringify(Object.fromEntries(Object.entries(manifest.node)
     .filter(([, action]) => names.includes(action.exportedName))
     .map(([id, action]) => [action.exportedName, id]))));
