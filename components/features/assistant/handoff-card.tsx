@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { errorText, handoffSendFailed, handoffSentSchema, type HandoffReply } from "@/lib/assistant/panel";
 import { maxSummaryLength } from "@/lib/assistant/policy";
+import { CharacterCount } from "@/components/ui/character-count";
 import { Spinner } from "@/components/ui/spinner";
 import { trackedFetch } from "@/lib/loading-bar/store";
 
@@ -90,6 +91,7 @@ export function HandoffCard({ chatId, phase, onCancel, onSent }: {
       </div>
       {draft?.note ? <p className="text-xs leading-[1.5] tracking-[0.35px] text-body">{draft.note}</p> : null}
       {editing ? (
+        <div className="flex flex-col gap-1">
         <label className="flex flex-col gap-1.5 text-xs tracking-[0.35px] text-muted">
           Your note for our team
           <textarea
@@ -99,6 +101,8 @@ export function HandoffCard({ chatId, phase, onCancel, onSent }: {
             value={text}
           />
         </label>
+        <CharacterCount length={text.length} max={maxSummaryLength} />
+        </div>
       ) : (
         <p className="whitespace-pre-wrap break-words border border-line bg-white p-2.5 text-sm leading-[1.5] tracking-[0.35px] text-ink">{draft?.summary}</p>
       )}

@@ -65,9 +65,6 @@ export const deliveryFields = {
 };
 
 export const preferenceFields = {
-  marketingOptIn: z.enum(["yes", "no"], {
-    message: "Please let us know if you'd like to receive marketing emails",
-  }),
   terms: z.literal(true, {
     error: "You must accept the Terms of Service",
   }),

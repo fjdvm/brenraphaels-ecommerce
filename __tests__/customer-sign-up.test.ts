@@ -26,7 +26,6 @@ const validSignUp: CustomerSignUp = {
   city: "Quezon City",
   province: "Metro Manila",
   postalCode: "1108",
-  marketingOptIn: "yes",
   terms: true,
 };
 
@@ -85,7 +84,7 @@ describe("Customer sign-up", () => {
           id: "neon-user-1",
           email: "jane@example.com",
           contact_number: "09171234567",
-          marketing_opt_in: true,
+          marketing_opt_in: false,
         },
       ],
     });

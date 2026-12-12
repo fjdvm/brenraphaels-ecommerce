@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowRight, MessageCircle, Package, Store, Truck, Upload, User, Wallet, X } from "lucide-react";
+import { ArrowRight, MessageCircle, Package, Store, Truck, Upload, User, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { createTicket, type CreateTicketState } from "@/app/(site)/(protected)/support/actions";
 import { Button } from "@/components/ui/button";
+import { CharacterCount, useCharacterCount } from "@/components/ui/character-count";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { fieldClass, fieldLabelClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,9 @@ const categoryChips: Record<TicketCategory, { label: string; icon: ReactNode }> 
   Other: { label: "Other", icon: <MessageCircle aria-hidden className="size-4" strokeWidth={1.5} /> },
 };
 
+const SUBJECT_MAX = 160;
+const BODY_MAX = 2_000;
+
 /** Lets a Customer open one Support Ticket, optionally linked to one of their Orders, then lands them in its conversation. */
 export function OpenTicketForm({
   orders,
@@ -43,6 +47,8 @@ export function OpenTicketForm({
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createTicket, initialState);
+  const [subjectLength, subjectField] = useCharacterCount<HTMLInputElement>();
+  const [bodyLength, bodyField] = useCharacterCount<HTMLTextAreaElement>();
   useReportLoading(pending);
   const [fileName, setFileName] = useState<string>();
   const formRef = useRef<HTMLFormElement>(null);
@@ -83,13 +89,6 @@ export function OpenTicketForm({
             Tell us what happened — our team usually replies within the day (Mon–Sat).
           </p>
         </div>
-        <Link
-          aria-label="Close"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line text-ink transition-colors hover:bg-lavender-soft"
-          href="/support"
-        >
-          <X aria-hidden className="size-[18px]" strokeWidth={1.5} />
-        </Link>
       </div>
 
       {followUpOfId ? (
@@ -104,11 +103,13 @@ export function OpenTicketForm({
           aria-invalid={Boolean(state.fieldErrors?.subject)}
           className={fieldClass}
           id="ticket-subject"
-          maxLength={160}
+          maxLength={SUBJECT_MAX}
           name="subject"
           placeholder="e.g. Payment not reflecting"
+          {...subjectField}
           required
         />
+        <CharacterCount length={subjectLength} max={SUBJECT_MAX} />
       </Field>
 
       <fieldset className="flex flex-col gap-2">
@@ -148,11 +149,13 @@ export function OpenTicketForm({
           aria-invalid={Boolean(state.fieldErrors?.body)}
           className="min-h-32 w-full border border-line bg-white px-4 py-3.5 text-sm tracking-[0.35px] outline-none placeholder:text-muted focus:ring-2 focus:ring-ring"
           id="ticket-message"
-          maxLength={2_000}
+          maxLength={BODY_MAX}
           name="body"
           placeholder="Describe the issue so we can help faster…"
+          {...bodyField}
           required
         />
+        <CharacterCount length={bodyLength} max={BODY_MAX} />
       </Field>
 
       <div className="relative flex items-center gap-4 border border-dashed border-primary bg-lavender-soft px-6 py-6 focus-within:ring-2 focus-within:ring-ring">

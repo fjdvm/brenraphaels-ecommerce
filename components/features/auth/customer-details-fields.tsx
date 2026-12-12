@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { FormEventHandler } from "react";
 
 import { LocationFields } from "@/components/features/auth/location-fields";
+import { CharacterCount, useCharacterCount } from "@/components/ui/character-count";
 import { fieldClass, fieldLabelClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,8 @@ type FieldProps = {
   error?: string;
   disabled?: boolean;
   onInput?: FormEventHandler<HTMLInputElement>;
+  /** Shows "0/100" under the field. */
+  counted?: boolean;
 };
 
 export function Field({
@@ -40,8 +43,10 @@ export function Field({
   error,
   disabled,
   onInput,
+  counted,
 }: FieldProps) {
   const errorId = `${name}-error`;
+  const [countLength, countField] = useCharacterCount<HTMLInputElement>();
   const Control = type === "password" ? PasswordInput : Input;
   return (
     <div className="flex flex-col gap-2">
@@ -63,11 +68,16 @@ export function Field({
         inputMode={type === "tel" ? "tel" : undefined}
         autoCapitalize={type === "email" ? "none" : undefined}
         spellCheck={type === "text" ? undefined : false}
-        onInput={onInput}
+        onInput={(event) => {
+          onInput?.(event);
+          countField.onInput(event);
+        }}
+        ref={counted ? countField.ref : undefined}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : undefined}
         required={!optional}
       />
+      {counted ? <CharacterCount length={countLength} max={maxLength} /> : null}
       {error ? (
         <p id={errorId} className="text-sm text-red-700" role="alert">
           {error}
@@ -150,6 +160,7 @@ export function DeliveryFields({
         label="Street"
         autoComplete="street-address"
         maxLength={100}
+        counted
         error={errors.street?.[0]}
         onInput={sanitizeStreetInput}
       />
@@ -171,44 +182,10 @@ export function DeliveryFields({
 
 const newTab = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-/** The Marketing opt-in question (never pre-selected) and the terms checkbox. */
+/** The terms checkbox. Sign-up does not ask about marketing emails. */
 export function PreferenceFields({ errors }: { errors: FieldErrors }) {
   return (
     <>
-      <fieldset className="space-y-2">
-        <legend className="font-medium">
-          Would you like marketing emails?
-          <span aria-hidden="true" className="ml-0.5 text-red-700">
-            *
-          </span>
-        </legend>
-        <div className="flex gap-6">
-          <Label className="flex min-h-11 items-center gap-2 font-normal" htmlFor="marketing-yes">
-            <input
-              id="marketing-yes"
-              type="radio"
-              name="marketingOptIn"
-              value="yes"
-              className="size-5"
-              required
-            />
-            Yes
-          </Label>
-          <Label className="flex min-h-11 items-center gap-2 font-normal" htmlFor="marketing-no">
-            <input
-              id="marketing-no"
-              type="radio"
-              name="marketingOptIn"
-              value="no"
-              className="size-5"
-              required
-            />
-            No
-          </Label>
-        </div>
-        <FieldError error={errors.marketingOptIn?.[0]} />
-      </fieldset>
-
       <div className="space-y-2">
         <Label className="flex min-h-11 items-start gap-3 font-normal" htmlFor="terms">
           <input id="terms" type="checkbox" name="terms" className="mt-0.5 size-5 shrink-0" required />

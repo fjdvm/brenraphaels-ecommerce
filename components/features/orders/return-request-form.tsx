@@ -3,6 +3,7 @@
 import { FileImage, FileVideo, Upload } from "lucide-react";
 import { useState, type ChangeEvent, type ReactNode } from "react";
 
+import { CharacterCount } from "@/components/ui/character-count";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatPeso } from "@/lib/catalog/currency";
@@ -231,9 +232,11 @@ export function ReturnRequestForm({
                 <textarea
                   className={`${fieldClass} min-h-24`}
                   id={`return-${orderId}-note`}
+                  maxLength={2_000}
                   onChange={(event) => setNote(event.target.value)}
                   value={note}
                 />
+                <CharacterCount length={note.length} max={2_000} />
                 {shown.note ? <p className={errorClass} role="alert">{shown.note}</p> : null}
               </div>
 

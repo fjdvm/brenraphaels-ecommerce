@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatPeso } from "@/lib/catalog/currency";
 import { StockCount } from "./stock-count";
 import { addProductSizeToCart } from "@/lib/orders/add-product-size";
@@ -118,6 +118,9 @@ export function ProductQuickOrder({
           >
             {pending ? "Adding…" : intent === "buy" ? "Buy Now" : "Add to Cart"}
           </Button>
+          <DialogClose asChild>
+            <Button className="mt-3 w-full" disabled={pending} size="pill-lg" type="button" variant="pill-outline">Cancel</Button>
+          </DialogClose>
           {message && <p role="status" className="mt-3 text-sm font-semibold text-on-surface-variant">{message}</p>}
         </DialogContent>
       </Dialog>

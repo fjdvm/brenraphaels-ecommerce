@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 import { withdrawApplicationAction } from "@/app/(careers)/careers/(portal)/applications/actions";
 import { runWithToast } from "./action-toast";
@@ -52,6 +52,13 @@ export function WithdrawApplication({ referenceNumber }: { referenceNumber: stri
             {pending ? <Spinner /> : null}
             {pending ? "Withdrawing…" : "Withdraw application"}
           </button>
+          <DialogClose
+            type="button"
+            disabled={pending}
+            className="rounded-full border border-primary px-6 py-2.5 text-sm font-medium tracking-[0.45px] text-primary disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Cancel
+          </DialogClose>
         </form>
       </DialogContent>
     </Dialog>

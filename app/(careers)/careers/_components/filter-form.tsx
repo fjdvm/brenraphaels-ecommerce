@@ -1,7 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
@@ -67,9 +67,6 @@ export function FilterForm({ children, className, groups, selected, postings }: 
           <DialogPrimitive.Content className="fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col bg-white focus:outline-none">
             <div className="flex items-center justify-between px-5 pb-4 pt-6">
               <DialogPrimitive.Title className="font-serif text-2xl text-primary">Filter roles</DialogPrimitive.Title>
-              <DialogPrimitive.Close aria-label="Close" className="grid size-10 place-items-center rounded-full bg-lavender-soft text-primary">
-                <X aria-hidden className="size-4" />
-              </DialogPrimitive.Close>
             </div>
             <DialogPrimitive.Description className="sr-only">Choose a department, employment type and location.</DialogPrimitive.Description>
             <div className="flex flex-col gap-5 overflow-y-auto px-5 pb-5">

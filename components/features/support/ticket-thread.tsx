@@ -16,6 +16,7 @@ import {
   PhotoViewer,
   type PhotoViewerItem,
 } from "@/components/ui/photo-viewer";
+import { CharacterCount } from "@/components/ui/character-count";
 import { LinkedText } from "@/components/ui/linked-text";
 import { AssistantSummaryCard } from "./assistant-summary-card";
 import { MessageAttachment } from "./message-attachment";
@@ -501,7 +502,8 @@ export function TicketThread({
                   ref={picker}
                   type="file"
                 />
-                <label className="min-w-0 flex-1" htmlFor="ticket-reply">
+                <div className="min-w-0 flex-1">
+                <label className="block" htmlFor="ticket-reply">
                   <span className="sr-only">Write a message</span>
                   <textarea
                     className="block max-h-32 min-h-[26px] w-full resize-none bg-transparent px-1 py-0.5 text-base leading-[1.6] tracking-[0.35px] text-ink outline-none placeholder:text-muted"
@@ -525,6 +527,8 @@ export function TicketThread({
                     value={draft}
                   />
                 </label>
+                <CharacterCount className="px-1" length={draft.length} max={2_000} />
+                </div>
                 <button
                   aria-label={sending ? "Sending message" : "Send message"}
                   aria-busy={sending}

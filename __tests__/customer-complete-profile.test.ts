@@ -29,7 +29,6 @@ const validDetails: CompleteProfileInput = {
   city: "Quezon City",
   province: "Metro Manila",
   postalCode: "1108",
-  marketingOptIn: "yes",
   terms: true,
 };
 
@@ -72,7 +71,7 @@ describe("Completing a Customer's profile", () => {
           email: "jane@example.com",
           full_name: "Jane Doe",
           contact_number: "09171234567",
-          marketing_opt_in: true,
+          marketing_opt_in: false,
         },
       ],
     });
@@ -114,8 +113,8 @@ describe("Completing a Customer's profile", () => {
     });
   });
 
-  test("saves a middle name when there is one and a Marketing opt-in of no", async () => {
-    await complete({ ...validDetails, middleName: " Marie ", marketingOptIn: "no" });
+  test("saves a middle name when there is one, and no Marketing opt-in since sign-up does not ask", async () => {
+    await complete({ ...validDetails, middleName: " Marie " });
 
     expect(
       await client.query(
@@ -131,7 +130,6 @@ describe("Completing a Customer's profile", () => {
       ...validDetails,
       contactNumber: "not-a-contact-number",
       terms: false,
-      marketingOptIn: undefined,
     } as unknown as CompleteProfileInput);
 
     expect(outcome).toMatchObject({
@@ -139,20 +137,10 @@ describe("Completing a Customer's profile", () => {
       fieldErrors: {
         contactNumber: [expect.stringContaining("valid PH mobile number")],
         terms: [expect.stringContaining("Terms of Service")],
-        marketingOptIn: [expect.any(String)],
       },
     });
     expect(await client.query("select id from customers")).toMatchObject({ rows: [] });
     expect(await client.query("select id from addresses")).toMatchObject({ rows: [] });
-  });
-
-  test("requires the Marketing opt-in answer rather than assuming one", async () => {
-    const outcome = await complete({
-      ...validDetails,
-      marketingOptIn: undefined,
-    } as unknown as CompleteProfileInput);
-
-    expect(outcome).toMatchObject({ status: "invalid" });
   });
 
   test("leaves no partial rows when saving the Address fails", async () => {

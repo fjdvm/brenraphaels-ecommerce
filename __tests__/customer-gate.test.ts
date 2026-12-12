@@ -54,7 +54,6 @@ async function becomeCompleteCustomer() {
       city: "Quezon City",
       province: "Metro Manila",
       postalCode: "1108",
-      marketingOptIn: "yes",
       terms: true,
     },
     { identity: jane, customerStore: createCustomerStore(database) },

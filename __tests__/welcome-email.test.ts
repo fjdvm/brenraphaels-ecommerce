@@ -22,7 +22,7 @@ const signUp: CustomerSignUp = {
   firstName: "Jane", lastName: "Doe", email: "jane@example.com",
   password: "Password1!", confirmPassword: "Password1!", contactNumber: "09171234567",
   street: "123 Katipunan Avenue", barangay: "Loyola Heights", city: "Quezon City",
-  province: "Metro Manila", postalCode: "1108", marketingOptIn: "yes", terms: true,
+  province: "Metro Manila", postalCode: "1108", terms: true,
 };
 
 let client: PGlite;
