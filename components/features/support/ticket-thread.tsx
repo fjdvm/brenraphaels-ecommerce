@@ -533,7 +533,7 @@ export function TicketThread({
                   aria-label={sending ? "Sending message" : "Send message"}
                   aria-busy={sending}
                   className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-white transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={sending}
+                  disabled={sending || (!draft.trim() && !image)}
                   type="submit"
                 >
                   {sending ? (

@@ -49,6 +49,7 @@ import { COD_ENABLED } from "@/lib/orders/cod";
 import { deliveryAreaOptions, isInDeliveryArea, isPsgcInDeliveryArea, OUTSIDE_DELIVERY_AREA_MESSAGE } from "@/lib/orders/delivery-area";
 import type { LocatedAddress } from "@/lib/address/locate";
 import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "@/lib/orders/payment-methods";
+import { useFormReady } from "@/hooks/use-form-ready";
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
 const ONLINE_PREPAID = [
@@ -545,6 +546,7 @@ function AddAddressForm({ onAdded }: { onAdded: (id: number) => void }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(addCheckoutAddress, initialAddressState);
   useReportLoading(pending);
+  const [ready, readyRef] = useFormReady();
   // Each saved Address is handled once, however often the checkout re-renders.
   const handled = useRef<number | undefined>(undefined);
   const onAddedRef = useRef(onAdded);
@@ -569,7 +571,7 @@ function AddAddressForm({ onAdded }: { onAdded: (id: number) => void }) {
     return undefined;
   };
   return (
-    <form action={action} className="mt-6 grid gap-4 sm:grid-cols-2">
+    <form action={action} className="mt-6 grid gap-4 sm:grid-cols-2" ref={readyRef}>
       <div className="sm:col-span-2"><UseMyLocation onLocated={fillFromLocation} /></div>
       <div className="sm:col-span-2">
         <Label htmlFor="checkout-label" required>Label</Label>
@@ -589,7 +591,7 @@ function AddAddressForm({ onAdded }: { onAdded: (id: number) => void }) {
       </div>
       <div className="flex flex-wrap justify-end gap-3 sm:col-span-2">
         <DialogClose asChild><Button disabled={pending} type="button" variant="outline">Cancel</Button></DialogClose>
-        <Button loading={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button>
+        <Button disabled={!ready} loading={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button>
       </div>
     </form>
   );

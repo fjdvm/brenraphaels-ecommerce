@@ -24,6 +24,7 @@ import {
 } from "@/lib/contact/contact-message";
 import { emailMaximumLength } from "@/lib/validators/fields";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 const initialContactFormState: ContactFormState = {};
 
@@ -50,6 +51,7 @@ export function ContactForm() {
     initialContactFormState,
   );
   useReportLoading(pending);
+  const [ready, readyRef] = useFormReady();
   const [commentLength, commentField] = useCharacterCount<HTMLTextAreaElement>();
 
   if (state.sent) {
@@ -65,7 +67,7 @@ export function ContactForm() {
   const errors = state.fieldErrors;
   return (
     <FormCard>
-      <form action={action} className="flex flex-1 flex-col gap-6">
+      <form action={action} className="flex flex-1 flex-col gap-6" ref={readyRef}>
         <div className="grid gap-6 sm:grid-cols-2 sm:gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="name" className={fieldLabelClass}>
@@ -171,7 +173,7 @@ export function ContactForm() {
               for faster help.
             </span>
           </p>
-          <Button variant="pill" size="pill-lg" loading={pending} type="submit">
+          <Button variant="pill" size="pill-lg" disabled={!ready} loading={pending} type="submit">
             {pending ? "Sending…" : "Send message"}
             {pending ? null : <ArrowRight aria-hidden className="size-5" />}
           </Button>

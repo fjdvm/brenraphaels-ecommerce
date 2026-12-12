@@ -17,6 +17,7 @@ import {
   completeProfileSchema,
 } from "@/lib/customer/complete-profile-schema";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 type CompleteProfileFormProps = {
   email: string;
@@ -28,6 +29,10 @@ export function CompleteProfileForm({ email, defaults, provinces }: CompleteProf
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState<string>();
   const [pending, startTransition] = useTrackedTransition();
+  // Save waits until the details pass the same rules the server uses.
+  const [ready, readyRef] = useFormReady({
+    extra: (form) => completeProfileSchema.safeParse(completeProfileFormValues(new FormData(form))).success,
+  });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,7 +63,7 @@ export function CompleteProfileForm({ email, defaults, provinces }: CompleteProf
         details before you can shop.
       </p>
 
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+      <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate ref={readyRef}>
         <NameFields errors={errors} defaults={defaults} />
         <DeliveryFields errors={errors} provinces={provinces} />
         <PreferenceFields errors={errors} />
@@ -69,7 +74,7 @@ export function CompleteProfileForm({ email, defaults, provinces }: CompleteProf
           </p>
         ) : null}
 
-        <Button className="w-full" size="lg" disabled={pending} type="submit">
+        <Button className="w-full" size="lg" disabled={!ready || pending} type="submit">
           {pending ? "Saving your details…" : "Save and continue"}
         </Button>
       </form>

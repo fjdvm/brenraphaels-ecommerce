@@ -9,6 +9,7 @@ import { CharacterCount, useCharacterCount } from "@/components/ui/character-cou
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useReportLoading } from "@/hooks/use-loading-bar";
 import { announceChange } from "@/lib/live/tab-sync";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 const initialState: OrderFeedbackState = {};
 
@@ -53,8 +54,9 @@ export function OrderFeedbackForm({ orderId, feedback }: { orderId: number; feed
   const [state, action, pending] = useActionState(submitOrderFeedback, initialState);
   useReportLoading(pending);
   const [confirming, setConfirming] = useState(false);
-  const [commentLength, commentField] = useCharacterCount<HTMLTextAreaElement>();
   const formRef = useRef<HTMLFormElement>(null);
+  const [ready, readyRef] = useFormReady({ formRef });
+  const [commentLength, commentField] = useCharacterCount<HTMLTextAreaElement>();
   const confirmed = useRef(false);
   const router = useRouter();
   // Rated in another tab already: the server refused, so show the saved Feedback. A new rating tells the other tabs.
@@ -98,7 +100,7 @@ export function OrderFeedbackForm({ orderId, feedback }: { orderId: number; feed
   }
 
   return (
-    <form action={action} id={`order-${orderId}-feedback`} onSubmit={askToConfirm} className="mt-5 border border-outline-variant/60 bg-surface-container p-4" ref={formRef}>
+    <form action={action} id={`order-${orderId}-feedback`} onSubmit={askToConfirm} className="mt-5 border border-outline-variant/60 bg-surface-container p-4" ref={readyRef}>
       <input name="orderId" type="hidden" value={orderId} />
       <fieldset className="grid gap-2">
         <legend className="font-semibold text-primary">How was your Order?</legend>
@@ -116,7 +118,7 @@ export function OrderFeedbackForm({ orderId, feedback }: { orderId: number; feed
         <CharacterCount length={commentLength} max={COMMENT_MAX} />
       </fieldset>
       {state.message ? <p className="mt-3 text-sm text-red-700" role="alert">{state.message}</p> : null}
-      <Button className="mt-4" loading={pending} type="submit">{pending ? "Submitting…" : "Submit Feedback"}</Button>
+      <Button className="mt-4" disabled={!ready} loading={pending} type="submit">{pending ? "Submitting…" : "Submit Feedback"}</Button>
 
       <Dialog onOpenChange={setConfirming} open={confirming}>
         <DialogContent className="text-center">

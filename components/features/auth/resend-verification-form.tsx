@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { emailMaximumLength } from "@/lib/validators/fields";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 const initialResendVerificationState: ResendVerificationState = {};
 
@@ -23,9 +24,10 @@ export function ResendVerificationForm({
     initialResendVerificationState,
   );
   useReportLoading(pending);
+  const [ready, readyRef] = useFormReady();
 
   return (
-    <form action={action} className="mt-6 space-y-3 text-left">
+    <form action={action} className="mt-6 space-y-3 text-left" ref={readyRef}>
       <Label htmlFor="email" required>
         Email address
       </Label>
@@ -41,7 +43,7 @@ export function ResendVerificationForm({
         required
       />
       <TurnstileWidget resetKey={state} />
-      <Button className="w-full" loading={pending} type="submit">
+      <Button className="w-full" disabled={!ready} loading={pending} type="submit">
         {pending ? "Sending…" : "Send a new verification email"}
       </Button>
       {state.message ? (

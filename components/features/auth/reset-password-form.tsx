@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { passwordMaximumLength } from "@/lib/validators/fields";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { confirmedPasswordMatches, useFormReady } from "@/hooks/use-form-ready";
 
 function InvalidLink() {
   return (
@@ -35,6 +36,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
     initialResetPasswordFormState,
   );
   useReportLoading(pending);
+  const [ready, readyRef] = useFormReady({ extra: confirmedPasswordMatches });
 
   if (!token || state.status === "invalid-link") {
     return <InvalidLink />;
@@ -58,7 +60,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
   return (
     <AuthCard>
       <AuthHeading title="Reset password">Choose a new password.</AuthHeading>
-      <form action={action} className="flex flex-col gap-[22px]">
+      <form action={action} className="flex flex-col gap-[22px]" ref={readyRef}>
         <input type="hidden" name="token" value={token} />
         <div className="flex flex-col gap-2">
           <Label htmlFor="password" required className={fieldLabelClass}>
@@ -98,7 +100,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
         {state.status === "failed" ? (
           <AuthError>Something went wrong on our side. Please try again.</AuthError>
         ) : null}
-        <Button variant="pill" size="pill-lg" className="w-full" loading={pending} type="submit">
+        <Button variant="pill" size="pill-lg" className="w-full" disabled={!ready} loading={pending} type="submit">
           {pending ? "Saving…" : "Set new password"}
           {pending ? null : <ArrowRight aria-hidden className="size-5" />}
         </Button>

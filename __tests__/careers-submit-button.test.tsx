@@ -7,11 +7,12 @@ vi.mock("react-dom", async (importOriginal) => ({ ...(await importOriginal<objec
 import { SubmitButton } from "@/app/(careers)/careers/_components/submit-button";
 
 describe("Careers SubmitButton", () => {
-  it("shows its label while idle", () => {
+  it("shows its label while idle, disabled until its form is checked in the browser", () => {
     status.pending = false;
     const html = renderToStaticMarkup(<SubmitButton pendingLabel="Signing in…">Sign in</SubmitButton>);
     expect(html).toContain("Sign in");
-    expect(html).not.toContain(`disabled=""`);
+    expect(html).not.toContain("Signing in…");
+    expect(html).toContain(`disabled=""`);
   });
 
   it("disables itself and shows the pending label while submitting", () => {

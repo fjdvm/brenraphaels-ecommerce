@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { feedbackReportSchema, type FeedbackType } from "@/lib/feedback/report";
 import { feedbackClientEnvironment } from "@/lib/feedback/client-environment";
 import { trackedFetch } from "@/lib/loading-bar/store";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 type Fields = {
   type: FeedbackType | "";
@@ -47,6 +48,10 @@ export function FeedbackForm() {
   >({});
   const [message, setMessage] = useState<string>();
   const [rateLimited, setRateLimited] = useState(false);
+  // Submit waits until the report passes the same rules the server uses.
+  const [ready, readyRef] = useFormReady({
+    extra: () => feedbackReportSchema.safeParse({ ...fields, environment: feedbackClientEnvironment() }).success,
+  });
   const [submitting, setSubmitting] = useState(false);
 
   function update<Name extends keyof Fields>(name: Name, value: Fields[Name]) {
@@ -99,7 +104,7 @@ export function FeedbackForm() {
 
   return (
     <>
-      <form onSubmit={submit} className="grid gap-4">
+      <form onSubmit={submit} className="grid gap-4" ref={readyRef}>
         <div
           aria-hidden="true"
           className="absolute h-px w-px overflow-hidden whitespace-nowrap border-0 p-0 [clip:rect(0,0,0,0)]"
@@ -233,6 +238,7 @@ export function FeedbackForm() {
         )}
         <Button
           type="submit"
+          disabled={!ready}
           loading={submitting}
           className="justify-self-end"
         >

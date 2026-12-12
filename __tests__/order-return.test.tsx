@@ -134,13 +134,13 @@ describe("Return form", () => {
     expect(within(dialog).queryByText(/Cash on Delivery/)).toBeNull();
   });
 
-  test("names every missing field and sends nothing", async () => {
-    const { user, dialog } = await open();
-    await user.click(within(dialog).getByRole("button", { name: "Review request" }));
-    const alerts = within(dialog).getAllByRole("alert").map((alert) => alert.textContent);
-    expect(alerts).toEqual(expect.arrayContaining([
-      "Choose at least one item to return.", "Choose a reason.", "Attach one to three photos.",
-    ]));
+  test("keeps Review disabled, names every missing field and sends nothing", async () => {
+    const { dialog } = await open();
+    expect((within(dialog).getByRole("button", { name: "Review request" }) as HTMLButtonElement).disabled).toBe(true);
+    const stillNeeded = within(dialog).getByTestId("return-still-needed").textContent;
+    for (const missing of ["Choose at least one item to return.", "Choose a reason.", "Attach one to three photos."]) {
+      expect(stillNeeded).toContain(missing);
+    }
     expect(within(dialog).queryByRole("button", { name: "Yes, send request" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -178,7 +178,7 @@ describe("Return form", () => {
     expect(within(dialog).getAllByLabelText(/^Lot code/)).toHaveLength(1);
   });
 
-  test("shows the label hints in neutral text and turns red only after a failed Review", async () => {
+  test("shows the label hints in neutral text, never red while Review is held back", async () => {
     const { user, dialog } = await open();
     await user.click(within(dialog).getByRole("checkbox", { name: /Item 1/ }));
     const batch = within(dialog).getByLabelText(/^Lot code/);
@@ -187,11 +187,11 @@ describe("Return form", () => {
     expect(within(dialog).queryAllByRole("alert")).toHaveLength(0);
     expect(batch.getAttribute("aria-invalid")).toBe("false");
 
-    await user.click(within(dialog).getByRole("button", { name: "Review request" }));
-    const alerts = within(dialog).getAllByRole("alert").map((alert) => alert.textContent);
-    expect(alerts).toEqual(expect.arrayContaining(["Enter the lot code of each item.", "Enter the expiry date."]));
-    expect(batch.getAttribute("aria-invalid")).toBe("true");
-    expect(expiry.getAttribute("aria-invalid")).toBe("true");
+    expect((within(dialog).getByRole("button", { name: "Review request" }) as HTMLButtonElement).disabled).toBe(true);
+    const stillNeeded = within(dialog).getByTestId("return-still-needed").textContent;
+    expect(stillNeeded).toContain("Enter the lot code of each item.");
+    expect(stillNeeded).toContain("Enter the expiry date.");
+    expect(expiry.getAttribute("aria-invalid")).toBe("false");
     expect(within(dialog).getAllByText("As printed on the product label.")).toHaveLength(1);
   });
 
@@ -283,12 +283,12 @@ describe("Refund destination", () => {
   });
 
   test("names every missing detail and will not review until the Customer confirms them", async () => {
-    const { user, dialog } = await openForRefund();
-    await user.click(within(dialog).getByRole("button", { name: "Review request" }));
-    expect(within(dialog).getAllByRole("alert").map((a) => a.textContent)).toEqual(expect.arrayContaining([
-      "Choose where to send your refund.", "Enter the account name.", "Enter the account number.",
-      "Confirm your refund details before continuing.",
-    ]));
+    const { dialog } = await openForRefund();
+    expect((within(dialog).getByRole("button", { name: "Review request" }) as HTMLButtonElement).disabled).toBe(true);
+    const stillNeeded = within(dialog).getByTestId("return-still-needed").textContent;
+    for (const missing of ["Choose where to send your refund.", "Enter the account name.", "Enter the account number.", "Confirm your refund details before continuing."]) {
+      expect(stillNeeded).toContain(missing);
+    }
     expect(screen.queryByText("Send this refund request?")).toBeNull();
   });
 

@@ -24,6 +24,7 @@ import { profileStrength } from "./profile-strength";
 import { runWithToast } from "../../_components/action-toast";
 import { useReportLoading } from "@/hooks/use-loading-bar";
 import { Spinner } from "@/components/ui/spinner";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 type Document = { id: number; name: string; contentType: string; size: number };
 type Education = ApplicantProfile["education"][number] & Suggested;
@@ -315,6 +316,7 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
   // Bumped whenever suggestions are added or discarded so every row re-reads its values from state.
   const [rowsVersion, setRowsVersion] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
+  const [ready, readyRef] = useFormReady({ formRef });
   const [seenState, setSeenState] = useState(profileState);
   if (seenState !== profileState) {
     // A rejected save hands back what was typed; re-seed the rows so React's post-action form reset keeps it.
@@ -388,7 +390,7 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
             onSuggestions={applySuggestions}
             onDiscard={discardAll}
           />
-          <form ref={formRef} id="applicant-profile-form" action={profileAction} className="flex flex-col gap-5" noValidate>
+          <form ref={readyRef} id="applicant-profile-form" action={profileAction} className="flex flex-col gap-5" noValidate>
             <section className={cardClass}>
               <h2 className={cardTitleClass}>Basic information</h2>
               <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
@@ -432,7 +434,7 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
         <div className="contents lg:flex lg:flex-col lg:gap-5 lg:sticky lg:top-6">
           <ProfileStrength {...strength} />
           <div className="order-last flex flex-col gap-5 lg:order-none">
-            <Button type="submit" form="applicant-profile-form" variant="pill" size="pill-lg" disabled={profilePending} aria-busy={profilePending}>
+            <Button type="submit" form="applicant-profile-form" variant="pill" size="pill-lg" disabled={!ready || profilePending} aria-busy={profilePending}>
               {profilePending ? "Saving profile…" : "Save profile"}
             </Button>
             {profileState.message ? <p className="text-sm tracking-[0.35px] text-body" role="alert">{profileState.message}</p> : null}
