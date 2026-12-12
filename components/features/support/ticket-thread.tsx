@@ -1,13 +1,12 @@
 "use client";
 
-import { Loader2, Paperclip, SendHorizontal, Sparkles, X } from "lucide-react";
+import { Paperclip, SendHorizontal, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Fragment,
   useEffect,
   useMemo,
-  useOptimistic,
   useRef,
   useState,
 } from "react";
@@ -46,6 +45,17 @@ const quickReplies = [
 ];
 
 const reconnectMilliseconds = 3_000;
+
+/** A Message the Customer has just sent from this tab, kept until the saved thread holds it. */
+type Outgoing = {
+  key: number;
+  body: string;
+  at: Date;
+  /** The saved Message's id once the server confirms; null while it is still being saved. */
+  savedId: number | null;
+  /** The local preview of the attached image, shown while it uploads. */
+  previewUrl?: string;
+};
 
 /**
  * Renders a Ticket's thread, appends Customer Messages before the server responds, and shows Staff replies
@@ -147,11 +157,9 @@ export function TicketThread({
   const [picked, setPicked] = useState<{ file: File; url: string }>();
   const image = picked?.file;
   const imagePreview = picked?.url;
-  const [sending, setSending] = useState(false);
   const [viewing, setViewing] = useState<number | null>(null);
   /** Attachments that turned out to be a video or a document, so the photo viewer skips them. */
   const [notImages, setNotImages] = useState<ReadonlySet<number>>(new Set());
-  const sendingRef = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
   // The preview address is made when the file is picked, not in an effect, so it survives Strict Mode remounts.
   const setImage = (file: File | undefined) =>
@@ -159,13 +167,47 @@ export function TicketThread({
       if (current) URL.revokeObjectURL(current.url);
       return file ? { file, url: URL.createObjectURL(file) } : undefined;
     });
-  const [optimisticMessages, addOptimisticMessage] = useOptimistic<
-    OptimisticMessage[],
-    OptimisticMessage
-  >(messages, (currentMessages, optimisticMessage) => [
-    ...currentMessages,
-    optimisticMessage,
-  ]);
+  /** Messages sent from this tab: shown the moment they leave the box, "sending…" until the server saves them. */
+  const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
+  const counter = useRef(0);
+  /** The Messages still being saved, chained so they reach the server in the order they were sent. */
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  // Saves finish after later renders, so the text they put back is checked against the box as it is now.
+  const draftNow = useRef(draft);
+  draftNow.current = draft;
+
+  const optimisticMessages = useMemo<OptimisticMessage[]>(() => {
+    const known = new Set(messages.map((entry) => entry.id));
+    return [
+      ...messages,
+      ...outgoing
+        .filter((entry) => entry.savedId === null || !known.has(entry.savedId))
+        .map(
+          (entry): OptimisticMessage => ({
+            id: entry.savedId ?? -entry.key,
+            sender: "customer",
+            body: entry.body,
+            attachmentPathname: null,
+            fileId: null,
+            createdAt: entry.at,
+            pending: entry.savedId === null,
+            previewUrl: entry.previewUrl,
+          }),
+        ),
+    ];
+  }, [messages, outgoing]);
+
+  // Once the saved thread holds a Message, its local copy (and its preview address) is let go.
+  useEffect(() => {
+    const known = new Set(messages.map((entry) => entry.id));
+    const done = outgoing.filter(
+      (entry) => entry.savedId !== null && known.has(entry.savedId),
+    );
+    if (done.length === 0) return;
+    for (const entry of done)
+      if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+    setOutgoing((current) => current.filter((entry) => !done.includes(entry)));
+  }, [messages, outgoing]);
 
   // Keep the newest Message in view as the thread grows.
   useEffect(() => {
@@ -174,8 +216,6 @@ export function TicketThread({
   }, [optimisticMessages.length]);
 
   async function submit(formData: FormData) {
-    // One Message at a time: a second click or Enter while one is on its way does nothing.
-    if (sendingRef.current) return;
     // The picked file is the source of truth; the file input is reset by the form after every submit.
     if (image) formData.set("attachment", image);
     // With a picture the words are optional.
@@ -203,48 +243,73 @@ export function TicketThread({
     }
 
     setMessage(undefined);
-    sendingRef.current = true;
-    setSending(true);
-    // The box clears as soon as the Message is on its way; a refused Message puts the text back.
+    // Sending is instant: the Message shows at once, the box is empty and free for the next one, and the
+    // Messages are saved behind the scenes one after another. A refused Message is taken back with the reason.
+    const key = ++counter.current;
+    const sentText = parsed.data.body;
+    const sentImage = hasAttachment ? image : undefined;
+    setOutgoing((current) => [
+      ...current,
+      {
+        key,
+        body: sentText,
+        at: new Date(),
+        savedId: null,
+        previewUrl: sentImage ? imagePreview : undefined,
+      },
+    ]);
     setDraft("");
-    addOptimisticMessage({
-      id: -Date.now(),
-      sender: "customer",
-      body: parsed.data.body,
-      attachmentPathname: null,
-      fileId: null,
-      createdAt: new Date(),
-      pending: true,
-      previewUrl: hasAttachment ? imagePreview : undefined,
-    });
-    let state: Awaited<ReturnType<typeof sendMessage>>;
-    try {
-      state = await sendMessage(ticketId, {}, formData);
-    } finally {
-      sendingRef.current = false;
-      setSending(false);
-    }
-    if (state.message) setMessage(state.message);
-    const fieldError =
-      state.fieldErrors?.body?.[0] ?? state.fieldErrors?.attachment?.[0];
-    if (fieldError) setMessage(fieldError);
-    // Put the Customer's text back when the server rejected the Message.
-    if (!state.sent) setDraft((current) => current || parsed.data.body);
-    if (state.sent) {
+    // The preview address now belongs to the Message in the thread, so it is not revoked here.
+    setPicked(undefined);
+    if (picker.current) picker.current.value = "";
+
+    queue.current = queue.current.then(async () => {
+      let state: Awaited<ReturnType<typeof sendMessage>>;
+      try {
+        state = await sendMessage(ticketId, {}, formData);
+      } catch (error) {
+        console.error("Message could not be sent", error);
+        state = { message: "We couldn't send your message. Please try again." };
+      }
+
+      if (!state.sent || state.messageId === undefined) {
+        setOutgoing((current) => {
+          const gone = current.find((entry) => entry.key === key);
+          if (gone?.previewUrl) URL.revokeObjectURL(gone.previewUrl);
+          return current.filter((entry) => entry.key !== key);
+        });
+        setMessage(
+          state.fieldErrors?.body?.[0] ??
+            state.fieldErrors?.attachment?.[0] ??
+            state.message ??
+            "We couldn't send your message. Please try again.",
+        );
+        // The words and the image come back, unless something new has been started in the box since.
+        if (!draftNow.current) setDraft(sentText);
+        if (sentImage)
+          setPicked(
+            (current) =>
+              current ?? { file: sentImage, url: URL.createObjectURL(sentImage) },
+          );
+        return;
+      }
+
+      const savedId = state.messageId;
+      setOutgoing((current) =>
+        current.map((entry) => (entry.key === key ? { ...entry, savedId } : entry)),
+      );
       // Saved first; a line that is down loses nothing, the Staff member sees it on reload.
       try {
-        if (state.messageId !== undefined)
-          line.current?.send({
-            type: "message",
-            id: String(state.messageId),
-            text: parsed.data.body,
-          });
+        line.current?.send({
+          type: "message",
+          id: String(savedId),
+          text: sentText,
+        });
       } catch (error) {
         console.error("Message saved but could not be relayed live", error);
       }
-      formRef.current?.reset();
-      setImage(undefined);
-    }
+      refresh.current();
+    });
   }
 
   // Every image in the thread, in order, so a click opens the viewer on it and the arrows move between them.
@@ -447,7 +512,7 @@ export function TicketThread({
           </div>
           <form action={submit} className="flex flex-col gap-2.5" ref={formRef}>
             <div className="flex flex-col gap-2">
-              {image && imagePreview && !sending ? (
+              {image && imagePreview ? (
                 <div className="flex px-1 pt-1">
                   <div className="relative size-16">
                     {/* eslint-disable-next-line @next/next/no-img-element -- local preview of the picked file */}
@@ -474,7 +539,6 @@ export function TicketThread({
                 <label
                   className={cn(
                     "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:text-primary focus-within:ring-2 focus-within:ring-ring",
-                    sending && "pointer-events-none opacity-50",
                   )}
                   htmlFor="ticket-reply-attachment"
                   title="Attach an image (JPEG or PNG up to 5 MB)"
@@ -491,7 +555,6 @@ export function TicketThread({
                 <input
                   accept="image/jpeg,image/png"
                   className="sr-only"
-                  disabled={sending}
                   id="ticket-reply-attachment"
                   name="attachment"
                   onChange={(event) => {
@@ -530,25 +593,16 @@ export function TicketThread({
                 <CharacterCount className="px-1" length={draft.length} max={2_000} />
                 </div>
                 <button
-                  aria-label={sending ? "Sending message" : "Send message"}
-                  aria-busy={sending}
+                  aria-label="Send message"
                   className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-white transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={sending || (!draft.trim() && !image)}
+                  disabled={!draft.trim() && !image}
                   type="submit"
                 >
-                  {sending ? (
-                    <Loader2
-                      aria-hidden
-                      className="size-5 animate-spin"
-                      strokeWidth={1.5}
-                    />
-                  ) : (
-                    <SendHorizontal
-                      aria-hidden
-                      className="size-5"
-                      strokeWidth={1.5}
-                    />
-                  )}
+                  <SendHorizontal
+                    aria-hidden
+                    className="size-5"
+                    strokeWidth={1.5}
+                  />
                 </button>
               </div>
             </div>
