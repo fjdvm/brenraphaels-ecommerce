@@ -329,7 +329,7 @@ export function CartView({ customerHasCart, initialCart, quantityLimit }: { cust
           )}
           <p className="flex items-center gap-2.5 text-xs tracking-wide text-muted">
             <Wallet aria-hidden className="size-[18px] shrink-0" />
-            {COD_ENABLED ? "Pay thru Online or Cash on Delivery at the next step." : "Pay online with GCash, Maya or bank at the next step."}
+            {COD_ENABLED ? "Pay thru Online or Cash on Delivery at the next step." : "Pay online with QR Ph at the next step."}
           </p>
         </aside>
       </div>

@@ -133,6 +133,19 @@ describe("Xendit client", () => {
     expect(bodies[0]).toMatchObject({ external_id: "order-7", amount: 593.5, currency: "PHP", payment_methods: ["GCASH"] });
     expect(bodies[1].payment_methods).toBeUndefined();
   });
+
+  test("a QR Ph Order's invoice offers Xendit's QR Ph code only", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      bodies.push(body);
+      return new Response(JSON.stringify({ id: "inv_10", external_id: body.external_id, status: "PENDING", amount: body.amount, invoice_url: "https://checkout-staging.xendit.co/web/inv_10", expiry_date: "2026-12-01T00:00:00Z" }), { status: 200 });
+    });
+    const client = createXenditClient({ secretKey: "xnd_development_k", webhookToken: "t", baseUrl: "https://api.xendit.co" }, fetcher as typeof fetch);
+    await client.createInvoice({ orderId: 8, attempt: 1, amountInCentavos: 120000, paymentMethod: "qrph", expiresAt: new Date(Date.now() + 3_600_000), returnUrl: "https://shop/profile/orders", description: "Order #8" });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toMatchObject({ external_id: "order-8", amount: 1200, payment_methods: ["QRPH"] });
+  });
 });
 
 describe("Paying online", () => {

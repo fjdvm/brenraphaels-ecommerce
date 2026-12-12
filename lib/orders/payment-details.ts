@@ -4,6 +4,7 @@ import type { PaymentMethod } from "./orders";
 export type PaymentDetail = { method: Exclude<PaymentMethod, "cash-on-delivery">; label: string; lines: { label: string; value: string }[] };
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  qrph: "QR Ph",
   gcash: "GCash",
   maya: "Maya",
   "bank-transfer": "Bank transfer",
@@ -54,6 +55,6 @@ export async function paymentDetails(): Promise<PaymentDetail[]> {
 /** Structured shop account for proof checks; independent of display labels. */
 export async function paymentRecipient(method: PaymentMethod): Promise<string | undefined> {
   const s = await settings();
-  const accounts = { gcash: s.gcashNumber, maya: s.mayaNumber, "bank-transfer": s.bankAccountNumber, "cash-on-delivery": "" };
+  const accounts = { qrph: "", gcash: s.gcashNumber, maya: s.mayaNumber, "bank-transfer": s.bankAccountNumber, "cash-on-delivery": "" };
   return accounts[method] || undefined;
 }

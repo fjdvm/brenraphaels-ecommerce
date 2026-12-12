@@ -67,7 +67,7 @@ export const faqGroups: FaqGroup[] = [
         answer: {
           paragraphs: [
             "Orders are placed on this website. Sign in, add the products you want to your cart, tick the items you want to check out, choose your delivery address and drop a pin on the map, then pick how you want to pay.",
-            "If you pay online with GCash, Maya or a bank or card, the button reads \"Pay\" with your total and takes you to Xendit's secure page. Your order is confirmed as soon as the payment goes through, and we email you a receipt.",
+            "If you pay online with QR Ph, the button reads \"Pay\" with your total and takes you to Xendit's secure page, where you scan the QR code with GCash, Maya or your bank's app. Your order is confirmed as soon as the payment goes through, and we email you a receipt.",
             ...(COD_ENABLED ? ["If you choose Cash on Delivery, our team confirms your order and its delivery fee before we start preparing it."] : []),
             "We deliver only within Metro Manila (NCR) and Rizal."
           ]
@@ -127,9 +127,7 @@ export const faqGroups: FaqGroup[] = [
           ],
           bullets: [
             ...(COD_ENABLED ? ["Cash on Delivery (COD), for orders whose items come to ₱1,000 or less"] : []),
-            "GCash, paid on Xendit's secure page",
-            "Maya, paid on Xendit's secure page",
-            "Bank or card, paid on Xendit's secure page"
+            "QR Ph, paid on Xendit's secure page: scan the QR code with GCash, Maya or your bank's app"
           ],
           after: [
             "Online payments are confirmed automatically, so you never need to send us a payment screenshot. For an online payment, your total, including the delivery fee, is fixed at checkout.",

@@ -35,7 +35,7 @@ describe("Cash on Delivery at checkout", () => {
     expect(COD_ENABLED).toBe(true);
     render(<CheckoutView cart={cart} addresses={[home, work]} onlinePayments />);
     expect((screen.getByLabelText(/Cash on Delivery/) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByLabelText("GCash")).toBeTruthy();
+    expect(screen.getByLabelText("QR Ph")).toBeTruthy();
   });
 
   test("switched off, there is no COD choice or note, and an online method is chosen from the start", () => {
@@ -43,32 +43,28 @@ describe("Cash on Delivery at checkout", () => {
     expect(screen.queryByLabelText(/Cash on Delivery/)).toBeNull();
     expect(screen.queryByTestId("cod-note")).toBeNull();
     expect(screen.queryByTestId("cod-over-limit-note")).toBeNull();
-    expect((screen.getByLabelText("GCash") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("QR Ph") as HTMLInputElement).checked).toBe(true);
     expect(screen.getByTestId("pay-first-note")).toBeTruthy();
   });
 });
 
 describe("the payment list", () => {
-  test("is one column of rows, and only the chosen row opens to say where to pay", () => {
-    view();
+  test("is one column of rows: QR Ph through Xendit, and Cash on Delivery when it is on", () => {
+    view({ codEnabled: true });
     const list = screen.getByTestId("payment-options");
     expect(list.className).not.toMatch(/grid/);
-    expect(list.querySelectorAll("input[type=radio]")).toHaveLength(3);
-    expect(screen.getByTestId("payment-detail-gcash").textContent).toMatch(/redirected to Xendit's secure page to pay with GCash/);
-    fireEvent.click(screen.getByLabelText("Maya"));
-    expect(screen.queryByTestId("payment-detail-gcash")).toBeNull();
-    expect(screen.getByTestId("payment-detail-maya").textContent).toMatch(/pay with Maya/);
+    expect([...list.querySelectorAll("input[type=radio]")].map((radio) => (radio as HTMLInputElement).value)).toEqual(["qrph", "cash-on-delivery"]);
+    fireEvent.click(screen.getByLabelText("QR Ph"));
+    expect(screen.getByTestId("payment-detail-qrph").textContent).toMatch(/redirected to Xendit's secure page to scan a QR Ph code with GCash, Maya or your bank's app/);
   });
 });
 
 describe("the payment logos", () => {
-  test("GCash and Maya show their own mark; bank transfer shows a bank", () => {
+  test("QR Ph shows a QR icon; the retired GCash, Maya and bank logos are gone", () => {
     view();
     const list = screen.getByTestId("payment-options");
-    expect(list.querySelector("img[data-logo=gcash]")?.getAttribute("src")).toBe("/images/payment-methods/gcash.png");
-    expect(list.querySelector("img[data-logo=maya]")?.getAttribute("src")).toBe("/images/payment-methods/maya.png");
-    expect(list.querySelector("img[data-logo=bank-transfer]")).toBeNull();
-    expect(list.querySelectorAll("img").length).toBe(2);
+    expect(list.querySelectorAll("img").length).toBe(0);
+    expect(list.querySelector("svg")).not.toBeNull();
   });
 });
 

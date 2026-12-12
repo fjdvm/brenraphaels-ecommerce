@@ -74,11 +74,12 @@ export default function ReturnsPage() {
         <ul className="mt-2 list-disc space-y-1 pl-6">
           <li>
             Once a manager approves your return, the refund goes back through
-            Xendit to the GCash or Maya account you paid with.
+            Xendit. A QR Ph payment is paid out to the GCash, Maya or bank
+            account you give us; older GCash or Maya payments go back to the
+            account you paid with.
           </li>
           <li>
-            Bank transfer refunds are paid out to the account you give us. If
-            none is saved, we email you a link to add one.
+            If no account is saved, we email you a link to add one.
           </li>
         </ul>
       </section>

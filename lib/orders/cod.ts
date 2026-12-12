@@ -6,4 +6,4 @@
 export const COD_ENABLED = true;
 
 /** Why a stale page or a hand-made request asking for Cash on Delivery is refused. */
-export const COD_OFF_MESSAGE = "Cash on Delivery isn't offered right now. Please pay online with GCash, Maya or bank.";
+export const COD_OFF_MESSAGE = "Cash on Delivery isn't offered right now. Please pay online with QR Ph.";

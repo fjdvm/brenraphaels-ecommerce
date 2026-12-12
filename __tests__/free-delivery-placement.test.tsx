@@ -126,7 +126,7 @@ describe("checkout", () => {
 
   test("an Online payment choice shows Pending Confirmation, never payment numbers or QR codes", () => {
     render(<CheckoutView cart={cart} addresses={addresses} />);
-    fireEvent.click(screen.getByLabelText(/GCash/, { selector: "input[value=gcash]" }));
+    fireEvent.click(screen.getByLabelText(/QR Ph/, { selector: "input[value=qrph]" }));
     expect(screen.getByTestId("pending-confirmation-note").textContent).toContain("Pending Confirmation");
     expect(screen.queryByTestId("payment-details")).toBeNull();
     expect(screen.queryByRole("img", { name: /QR/i })).toBeNull();

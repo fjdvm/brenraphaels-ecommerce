@@ -22,17 +22,15 @@ const view = (availability = ALL_PAYMENT_METHODS_AVAILABLE) => <CheckoutView ava
 
 describe("Checkout payment method availability", () => {
   test("disables the methods the shop has off and keeps the rest choosable", () => {
-    render(view({ ...ALL_PAYMENT_METHODS_AVAILABLE, gcash: false, "bank-transfer": false }));
-    expect((screen.getByLabelText(/^GCash/) as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText(/^Bank transfer/) as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText(/^Maya/) as HTMLInputElement).disabled).toBe(false);
+    render(view({ ...ALL_PAYMENT_METHODS_AVAILABLE, qrph: false }));
+    expect((screen.getByLabelText(/^QR Ph/) as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText(/^Cash on Delivery/) as HTMLInputElement).disabled).toBe(false);
-    expect(screen.getAllByText(/Unavailable right now/)).toHaveLength(2);
+    expect(screen.getAllByText(/Unavailable right now/)).toHaveLength(1);
   });
 
   test("with nothing prepaid on, Cash on Delivery stays selected and is what gets placed", async () => {
     placeOrder.mockResolvedValue({ orderId: 7 });
-    render(view({ "cash-on-delivery": true, gcash: false, maya: false, "bank-transfer": false }));
+    render(view({ "cash-on-delivery": true, qrph: false, gcash: false, maya: false, "bank-transfer": false }));
     expect((screen.getByLabelText(/^Cash on Delivery/) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /place order/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm order" }));
@@ -40,12 +38,12 @@ describe("Checkout payment method availability", () => {
   });
 
   test("shows the server's refusal when the shop switched the method off after the page opened", async () => {
-    placeOrder.mockRejectedValue(new Error("GCash can't be used right now. Choose another payment method, or try again shortly."));
+    placeOrder.mockRejectedValue(new Error("QR Ph can't be used right now. Choose another payment method, or try again shortly."));
     render(view());
-    fireEvent.click(screen.getByLabelText(/^GCash/));
+    fireEvent.click(screen.getByLabelText(/^QR Ph/));
     fireEvent.click(screen.getByRole("button", { name: /place order/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm order" }));
-    expect(await screen.findByText(/GCash can't be used right now/)).toBeTruthy();
+    expect(await screen.findByText(/QR Ph can't be used right now/)).toBeTruthy();
     expect(push).not.toHaveBeenCalled();
   });
 });

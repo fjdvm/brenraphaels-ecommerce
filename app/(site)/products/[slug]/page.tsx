@@ -27,7 +27,7 @@ type ProductPageProps = { params: Promise<{ slug: string }> };
 const fulfilment = [
   // Store pickup is hidden for now (2026-12-04): checkout offers delivery only.
   { icon: Truck, title: "Delivery", text: "By Lalamove, with the fee quoted live for your pin at checkout" },
-  { icon: CreditCard, title: "Payment", text: COD_ENABLED ? "GCash, Maya or bank transfer through Xendit, or Cash on Delivery" : "GCash, Maya or bank transfer through Xendit" },
+  { icon: CreditCard, title: "Payment", text: COD_ENABLED ? "QR Ph through Xendit, or Cash on Delivery" : "QR Ph through Xendit" },
 ];
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {

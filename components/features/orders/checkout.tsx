@@ -2,7 +2,7 @@
 
 import { FEE_TO_FOLLOW_COPY } from "@/lib/orders/fee-to-follow-copy";
 import { FREE_DELIVERY_CONFIRMATION_NOTICE, qualifiesForFreeDelivery } from "@/lib/orders/free-delivery";
-import { ArrowRight, Check, Landmark, Loader2, MapPin, Package, Plus, Truck, Wallet } from "lucide-react";
+import { ArrowRight, Check, Loader2, MapPin, Package, Plus, QrCode, Truck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -52,11 +52,10 @@ import { ALL_PAYMENT_METHODS_AVAILABLE, type PaymentAvailability } from "@/lib/o
 import { useFormReady } from "@/hooks/use-form-ready";
 import { useReportLoading, useTrackedTransition } from "@/hooks/use-loading-bar";
 
+// QR Ph is the one online method (owner's decision, 2026-12-12): Xendit shows a QR code that any QR Ph banking
+// or e-wallet app (GCash, Maya and the banks) can scan. GCash, Maya and bank transfer are no longer offered here.
 const ONLINE_PREPAID = [
-  { method: "gcash", icon: Wallet, logo: "/images/payment-methods/gcash.png", description: "You'll be redirected to Xendit's secure page to pay with GCash." },
-  { method: "maya", icon: Wallet, logo: "/images/payment-methods/maya.png", description: "You'll be redirected to Xendit's secure page to pay with Maya." },
-  // Many banks pay through Xendit, so bank transfer shows a bank rather than one brand.
-  { method: "bank-transfer", icon: Landmark, logo: null, description: "You'll be redirected to Xendit's secure page to pay by bank or card." },
+  { method: "qrph", icon: QrCode, logo: null, description: "You'll be redirected to Xendit's secure page to scan a QR Ph code with GCash, Maya or your bank's app." },
 ] as const;
 
 /** The add-address dialog offers only the delivery area: NCR, and Rizal in CALABARZON. */
@@ -116,7 +115,7 @@ export function CheckoutView({
   const [confirming, setConfirming] = useState(false);
   // Delivery is automatic: the Customer is not asked how to get the Order.
   const fulfillmentMethod = "delivery" as const;
-  const [chosenPayment, setPaymentMethod] = useState<PaymentMethod>(codEnabled ? "cash-on-delivery" : "gcash");
+  const [chosenPayment, setPaymentMethod] = useState<PaymentMethod>(codEnabled ? "cash-on-delivery" : "qrph");
   // Cash on Delivery is only for items of ₱1,000 or less; the server judges the same amount.
   const codOk = codEnabled && codAllowed(cart.subtotalInCentavos);
   const usable = (method: PaymentMethod) => method === "cash-on-delivery" ? codOk : availability[method];
@@ -124,7 +123,7 @@ export function CheckoutView({
   const fallbackPayment = codOk ? "cash-on-delivery" : ONLINE_PREPAID.map(({ method }) => method).find((method) => availability[method]);
   const resolvedPayment: PaymentMethod | undefined = usable(chosenPayment) ? chosenPayment : fallbackPayment;
   const noPaymentMethod = resolvedPayment === undefined;
-  const paymentMethod: PaymentMethod = resolvedPayment ?? "gcash";
+  const paymentMethod: PaymentMethod = resolvedPayment ?? "qrph";
   // Pay first: an online method skips the shop's confirmation and goes straight to Xendit.
   const payFirst = onlinePayments && paymentMethod !== "cash-on-delivery";
   // The shop delivers only within NCR and Rizal: an Address outside it is never chosen for the Customer.

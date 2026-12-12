@@ -5,7 +5,7 @@
  */
 export const COD_RETURNS_ENABLED = false;
 
-export const onlineReturnMethods = ["gcash", "maya", "bank-transfer"] as const;
+export const onlineReturnMethods = ["qrph", "gcash", "maya", "bank-transfer"] as const;
 
 /** True when a Customer may ask for a Return on an Order paid this way. */
 export function returnsOpenFor(paymentMethod: string, codEnabled = COD_RETURNS_ENABLED): boolean {

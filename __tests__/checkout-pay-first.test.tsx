@@ -23,7 +23,7 @@ const home = { id: 1, label: "Home", street: "1 Rizal St", barangay: "San Roque"
 // Free delivery gives the final total without a map, so the pay-first path can run in jsdom.
 const view = (props: Partial<Parameters<typeof CheckoutView>[0]> = {}) =>
   render(<CheckoutView cart={cart} addresses={[home]} onlinePayments freeDeliveryThresholdInCentavos={10_000} {...props} />);
-const chooseGcash = () => fireEvent.click(screen.getByLabelText(/GCash/, { selector: "input[value=gcash]" }));
+const chooseGcash = () => fireEvent.click(screen.getByLabelText(/QR Ph/, { selector: "input[value=qrph]" }));
 const submit = () => screen.getAllByRole("button").find((button) => /^(Pay|Place order)/.test(button.textContent ?? "")) as HTMLButtonElement;
 
 describe("checkout pays first online", () => {
@@ -50,7 +50,7 @@ describe("checkout pays first online", () => {
     expect(submit().disabled).toBe(false);
     expect(screen.getByTestId("pay-first-note").textContent).toMatch(/Xendit.*receipt/);
     expect(screen.queryByTestId("pending-confirmation-note")).toBeNull();
-    expect(screen.getByText(/redirected to Xendit's secure page to pay with GCash/)).toBeTruthy();
+    expect(screen.getByText(/redirected to Xendit's secure page to scan a QR Ph code/)).toBeTruthy();
   });
 
   test("Pay is blocked while the fee is unknown, and Cash on Delivery stays open", () => {

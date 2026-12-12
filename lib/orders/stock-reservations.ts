@@ -10,7 +10,7 @@ import { gatewayShopStock, StockRefusedError, StockUnavailableError, type ShopSt
 
 type Reservation = typeof stockReservations.$inferSelect;
 // Placed Orders have no confirmation yet, so they have no payment clock.
-const prepaidMethods = ["gcash", "maya", "bank-transfer"];
+const prepaidMethods = ["qrph", "gcash", "maya", "bank-transfer"];
 /** Past its saved payment deadline (24 hours after confirmation for Orders confirmed before deadlines were saved). */
 const pastDeadline = (now: Date) => sql`coalesce(${orders.paymentDeadlineAt}, ${orders.confirmedAt} + interval '24 hours') <= ${now.toISOString()}::timestamptz`;
 /** Unpaid and not paused: a proof Staff have yet to check (Pending Verification) pauses expiry; a rejected or absent proof does not. */

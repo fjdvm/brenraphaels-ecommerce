@@ -24,7 +24,7 @@ const cart = {
 const home = { id: 2, label: "Home", street: "Manggahan", barangay: "Commonwealth", city: "Quezon City", province: "Metro Manila", postalCode: "1121", country: "Philippines", isDefault: false };
 const view = (props: Partial<Parameters<typeof CheckoutView>[0]> = {}) =>
   render(<CheckoutView cart={cart} addresses={[home]} onlinePayments liveQuotes freeDeliveryThresholdInCentavos={100_000} {...props} />);
-const chooseMaya = () => fireEvent.click(screen.getByLabelText(/Maya/, { selector: "input[value=maya]" }));
+const chooseMaya = () => fireEvent.click(screen.getByLabelText(/QR Ph/, { selector: "input[value=qrph]" }));
 const submit = () => screen.getAllByRole("button").find((button) => /^(Pay|Place order)/.test(button.textContent ?? "")) as HTMLButtonElement;
 
 describe("the Pay button with live quotes", () => {

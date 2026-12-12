@@ -190,8 +190,8 @@ export function orderIdFromExternalId(externalId: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-/** The channel the Customer chose at checkout; bank transfer leaves every enabled channel open. */
-const CHANNELS: Record<string, string[] | undefined> = { gcash: ["GCASH"], maya: ["PAYMAYA"], "bank-transfer": undefined };
+/** The channel the Customer chose at checkout: QR Ph shows Xendit's QR code only; an older bank-transfer invoice leaves every enabled channel open. */
+const CHANNELS: Record<string, string[] | undefined> = { qrph: ["QRPH"], gcash: ["GCASH"], maya: ["PAYMAYA"], "bank-transfer": undefined };
 
 type RawInvoice = {
   id: string; external_id: string; status: string; amount: number; invoice_url: string; expiry_date: string;

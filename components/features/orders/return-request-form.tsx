@@ -374,7 +374,7 @@ export function ReturnRequestForm({
   );
 }
 
-const paidWithLabels: Record<string, string> = { gcash: "GCash", maya: "Maya", "bank-transfer": "bank account" };
+const paidWithLabels: Record<string, string> = { qrph: "QR Ph", gcash: "GCash", maya: "Maya", "bank-transfer": "bank account" };
 const refundMethodLabel = (method: string) => paidWithLabels[method];
 
 /** "Refund to GCash · ₱219": the way the Customer paid and the amount for the items chosen so far. */

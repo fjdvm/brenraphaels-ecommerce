@@ -55,7 +55,7 @@ export function createOrderCancellations<T extends PgQueryResultHKT, S extends R
       const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
       const [record] = await tx.select().from(orderCancellations).where(and(eq(orderCancellations.id, input.requestId), eq(orderCancellations.orderId, orderId))).for("update");
       if (!record || !order || !["dispatched", "cancelled"].includes(order.status)) throw new CancellationError("Order or cancellation already changed. Refresh first.");
-      const prepaid = ["gcash", "maya", "bank-transfer"].includes(order.paymentMethod);
+      const prepaid = ["qrph", "gcash", "maya", "bank-transfer"].includes(order.paymentMethod);
       // Xendit refunds a prepaid Order after settling; a proof is only kept when the money was already sent by hand.
       if (prepaid ? input.refundMethod !== order.paymentMethod : input.refundMethod !== null || input.refundProofFileId !== null) throw new CancellationError("Refund must use the original prepaid method. Cash on Delivery has no refund.");
       if (record.approvalStatus !== "approved") throw new CancellationError("A Manager must approve this cancellation first.");

@@ -74,7 +74,7 @@ export const deliveryFeeText = `Delivery fees usually fall between ${formatPeso(
 export const shopInfoText = `Pickup is at our store: ${address}. Hours: ${storeSchedule.map((row) => `${row.days} ${row.hours}`).join("; ")}. ${closedDay}.`;
 
 export const shopRulesText =
-  `You can cancel an order before it is dispatched. A GCash order that is not paid within 24 hours is cancelled. You can request a refund within 24 hours of delivery on an order paid online. Delivery is free for orders over ${formatPeso(250000)}. We accept GCash, Maya${COD_ENABLED ? ", bank transfer and cash on delivery" : " and bank transfer, all paid online"}. GCash, Maya and bank orders are paid on Xendit's secure page right after checkout.`;
+  `You can cancel an order before it is dispatched. An online order that is not paid within 24 hours is cancelled. You can request a refund within 24 hours of delivery on an order paid online. Delivery is free for orders over ${formatPeso(250000)}. We accept QR Ph${COD_ENABLED ? " and cash on delivery" : ", paid online"}. A QR Ph order is paid on Xendit's secure page right after checkout by scanning the QR code with GCash, Maya or a bank's app.`;
 
 /** Fixed shop facts for the kinds that need no Order. */
 export function shopFact(kind: QuestionKind): string | undefined {
