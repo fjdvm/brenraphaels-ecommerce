@@ -237,7 +237,7 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
             </Button>
           ) : null}
           <Button variant="pill" size="pill-lg" className="flex-1" disabled={!ready || pending} type="submit">
-            {step < lastStep ? "Continue" : pending ? "Creating your login…" : "Sign up"}
+            {step < lastStep ? "Continue" : pending ? "Creating your account…" : "Sign up"}
             {pending ? null : <ArrowRight aria-hidden className="size-5" />}
           </Button>
         </div>
