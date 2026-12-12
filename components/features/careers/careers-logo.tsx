@@ -23,13 +23,13 @@ export function CareersLogo({
     <Link
       href="/careers"
       aria-label="Bren Raphael's Careers home"
-      className={cn("flex w-fit items-center gap-3", className)}
+      className={cn("flex w-fit min-w-0 items-center gap-3 max-sm:gap-2", className)}
     >
-      <Image src="/logo.jpeg" alt="" width={56} height={56} className={cn("size-14 rounded-[14px] object-cover", markClassName)} />
-      <span>
+      <Image src="/logo.jpeg" alt="" width={56} height={56} className={cn("size-14 shrink-0 rounded-[14px] object-cover max-sm:rounded-[11px]", markClassName)} />
+      <span className="min-w-0">
         <strong
           className={cn(
-            "block font-serif text-xl font-normal leading-[1.3]",
+            "block truncate font-serif text-xl font-normal leading-[1.3] max-sm:text-lg",
             inverse ? "text-white" : "text-primary",
             adaptive && "group-data-[transparent]/header:text-white",
           )}
@@ -38,7 +38,7 @@ export function CareersLogo({
         </strong>
         <small
           className={cn(
-            "block text-[10px] font-medium uppercase leading-normal tracking-[0.18em]",
+            "block truncate text-[10px] font-medium uppercase leading-normal tracking-[0.18em] max-sm:text-[9px] max-sm:tracking-[0.12em]",
             inverse ? "text-accent" : "text-muted",
             adaptive && "group-data-[transparent]/header:text-accent",
           )}

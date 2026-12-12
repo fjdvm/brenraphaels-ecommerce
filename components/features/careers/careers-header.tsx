@@ -15,10 +15,10 @@ import { careersSession } from "@/lib/careers/auth";
 import { unreadApplicantInboxCount } from "@/lib/careers/inbox";
 
 const headerClass =
-  "flex items-center gap-x-3 mx-auto max-w-[1440px] whitespace-nowrap px-5 py-5 sm:px-10 lg:gap-x-6";
+  "flex items-center gap-x-2 sm:gap-x-3 mx-auto max-w-[1440px] whitespace-nowrap px-5 py-5 sm:px-10 lg:gap-x-6";
 const brandClass = "flex min-w-0 items-center gap-4 lg:min-w-[360px]";
 const sideClass =
-  "ml-auto flex items-center justify-end gap-3 lg:min-w-[360px] lg:gap-5";
+  "ml-auto flex shrink-0 items-center justify-end gap-1.5 sm:gap-3 lg:min-w-[360px] lg:gap-5";
 const shopLink = (
   <Link
     href="/"
@@ -34,7 +34,7 @@ const shopLink = (
 function Brand() {
   return (
     <div className={brandClass}>
-      <CareersLogo adaptive />
+      <CareersLogo adaptive markClassName="max-sm:size-11" />
       <span aria-hidden className="h-8 w-px bg-line max-sm:hidden group-data-[transparent]/header:bg-white/40" />
       <Link
         href="/careers"
@@ -115,6 +115,7 @@ export async function CareersHeader() {
                 <NotificationBell href="/careers/notifications" className="relative flex p-2 text-ink hover:text-primary group-data-[transparent]/header:text-white group-data-[transparent]/header:hover:text-white/75" size={22} unread={unread} />
                 <AccountMenu
                   menu="careers"
+                  compact
                   initials={initials(applicant.fullName, applicant.email)}
                   firstName={applicant.fullName.trim().split(/\s+/)[0] || applicant.email}
                   signOut={
