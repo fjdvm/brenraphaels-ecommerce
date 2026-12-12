@@ -187,7 +187,7 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
             error={errors.email?.[0]}
             onInput={sanitizeEmailInput}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-[22px]">
             <Field
               name="password"
               label="Password"
