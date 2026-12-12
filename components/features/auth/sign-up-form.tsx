@@ -1,6 +1,7 @@
 "use client";
 
 import { TurnstileWidget } from "@/components/features/auth/turnstile-widget";
+import { ResendVerificationForm } from "@/components/features/auth/resend-verification-form";
 
 import { ArrowRight, Check } from "lucide-react";
 import Link from "next/link";
@@ -144,6 +145,8 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
         <Button asChild variant="pill" size="pill-lg" className="w-full">
           <Link href="/signin">Go to sign in</Link>
         </Button>
+        <p className="text-sm leading-[1.6] tracking-[0.35px] text-body">Didn&apos;t get it? Check your spam folder, or send it again.</p>
+        <ResendVerificationForm fixedEmail={email} />
       </AuthCard>
     );
   }

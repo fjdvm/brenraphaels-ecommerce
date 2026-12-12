@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { nameSuffixes } from "@/lib/validators/fields";
 import { runWithToast } from "@/app/(careers)/careers/_components/action-toast";
 import { submitApplicantSignUp, type ApplicantSignUpState } from "./actions";
+import { ResendApplicantSignUpVerification } from "./resend-verification";
 import { Field, fieldProps } from "@/app/(careers)/careers/_components/field";
 import { PasswordRules } from "@/app/(careers)/careers/_components/password-rules";
 import { SubmitButton } from "@/app/(careers)/careers/_components/submit-button";
@@ -98,6 +99,7 @@ export default function ApplicantSignUpPage() {
           <ArrowRight aria-hidden className="size-5" />
         </SubmitButton>
       </form>
+      {(state.status === "sent" || state.status === "exists") && state.email ? <ResendApplicantSignUpVerification email={state.email} /> : null}
       <p className="text-center text-sm tracking-[0.35px] text-body">
         Already an applicant?{" "}
         <Link className={authLinkClass} href="/careers/signin">Sign in</Link>
