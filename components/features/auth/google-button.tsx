@@ -28,9 +28,12 @@ function GoogleMark() {
  */
 export function GoogleButton({
   next,
+  label = "Continue with Google",
   start = startGoogle,
 }: {
   next?: string;
+  /** The button's words: the shop's sign-in says "Sign in with Google". */
+  label?: string;
   /** The Server Action that opens Google: the Customer's by default, or Careers' for Applicants. */
   start?: (previous: GoogleStartState, formData: FormData) => Promise<GoogleStartState>;
 }) {
@@ -41,7 +44,7 @@ export function GoogleButton({
       {next ? <input type="hidden" name="next" value={next} /> : null}
       <Button variant="pill-outline" size="pill-lg" className="w-full" disabled={pending} type="submit">
         {pending ? <Loader2 aria-hidden className="size-5 animate-spin" /> : <GoogleMark />}
-        {pending ? "Opening Google…" : "Continue with Google"}
+        {pending ? "Opening Google…" : label}
       </Button>
       {state.message ? <AuthError>{state.message}</AuthError> : null}
     </form>

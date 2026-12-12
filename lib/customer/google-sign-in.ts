@@ -16,7 +16,7 @@ export const googleVerifierParam = "neon_auth_session_verifier";
 
 export const googleErrorMessages = {
   google: "Google sign-in didn't finish. Please try again.",
-  deleted: "This account was closed. Sign up with your email to come back.",
+  deleted: "This account was closed. Contact us to come back.",
 } as const;
 export type GoogleError = keyof typeof googleErrorMessages;
 

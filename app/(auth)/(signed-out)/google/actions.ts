@@ -16,7 +16,7 @@ export async function startGoogle(_previous: GoogleStartState, formData: FormDat
     url = await neonGoogleAuth.start(googleUrls(siteUrl(), typeof next === "string" ? next : null));
   } catch (error) {
     console.error("Google sign-in could not start at Neon Auth", error);
-    return { message: "We couldn't reach Google right now. Please try again, or use your email." };
+    return { message: "We couldn't reach Google right now. Please try again in a moment." };
   }
   redirect(url);
 }

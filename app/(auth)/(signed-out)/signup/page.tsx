@@ -1,10 +1,6 @@
-import type { Metadata } from "next";
+import { permanentRedirect } from "next/navigation";
 
-import { listProvinces } from "@/lib/address/locations";
-import { SignUpForm } from "@/components/features/auth/sign-up-form";
-
-export const metadata: Metadata = { title: "Sign up" };
-
-export default function SignUpPage() {
-  return <SignUpForm provinces={listProvinces()} />;
+/** Google is the only way into the shop (owner's decision, 2026-12-13): there is no email sign-up or password. */
+export default function Page() {
+  permanentRedirect("/signin");
 }

@@ -11,7 +11,7 @@ A person who shops at the store, identified by their email address. A Customer h
 _Avoid_: User, account, profile, shopper
 
 **Sign-up**:
-A person becoming a Customer by giving their email, a password, and their personal information.
+A person becoming a Customer. Since 2026-12-13 the shop is entered only through **Sign in with Google**: a first Google sign-in makes the login, and the person then gives their personal information on the complete-profile form. There is no email-and-password sign-in, sign-up or password reset on the shop (Careers keeps its own).
 _Avoid_: Registration, enrollment
 
 **Verified**:
