@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { permanentRedirect } from "next/navigation";
 
-import { ForgotPasswordForm } from "@/components/features/auth/forgot-password-form";
-
-export const metadata: Metadata = { title: "Forgot password" };
-
-export default function ForgotPasswordPage() {
-  return <ForgotPasswordForm />;
+/** Google is the only way into the shop (owner's decision, 2026-12-13): there is no email sign-up or password. */
+export default function Page() {
+  permanentRedirect("/signin");
 }

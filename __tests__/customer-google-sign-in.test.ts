@@ -89,7 +89,7 @@ describe("Continue with Google", () => {
   test("says so in plain words when Neon Auth cannot start it", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.start.mockRejectedValue(new Error("Invalid origin"));
-    await expect(startGoogle({}, new FormData())).resolves.toEqual({ message: "We couldn't reach Google right now. Please try again, or use your email." });
+    await expect(startGoogle({}, new FormData())).resolves.toEqual({ message: "We couldn't reach Google right now. Please try again in a moment." });
   });
 });
 
