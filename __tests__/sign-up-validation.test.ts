@@ -20,7 +20,6 @@ const validSignUp = {
   city: "Quezon City",
   province: "Metro Manila",
   postalCode: "1108",
-  marketingOptIn: "yes",
   terms: true,
 };
 
@@ -203,11 +202,10 @@ describe("Sign-up steps", () => {
 
     expect(account.schema.safeParse(onlyAccount).success).toBe(true);
     expect(delivery.schema.safeParse(onlyAccount).success).toBe(false);
-    expect(preferences.schema.safeParse({ marketingOptIn: "no", terms: true }).success).toBe(
+    expect(preferences.schema.safeParse({ terms: true }).success).toBe(
       true,
     );
-    expect(preferences.schema.safeParse({ terms: true }).success).toBe(false);
-    expect(preferences.schema.safeParse({ marketingOptIn: "no", terms: false }).success).toBe(
+    expect(preferences.schema.safeParse({ terms: false }).success).toBe(
       false,
     );
   });

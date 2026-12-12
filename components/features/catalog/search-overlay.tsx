@@ -193,10 +193,7 @@ function SearchPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void }
                 </button>
               )}
             </div>
-            <DialogPrimitive.Close className="hidden size-12 shrink-0 place-items-center rounded-full bg-surface text-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-primary md:grid" aria-label="Close search">
-              <X aria-hidden className="size-5" />
-            </DialogPrimitive.Close>
-            <DialogPrimitive.Close className="text-sm font-medium tracking-wide text-primary md:hidden">Cancel</DialogPrimitive.Close>
+            <DialogPrimitive.Close className="text-sm font-medium tracking-wide text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">Cancel</DialogPrimitive.Close>
           </form>
 
           <div className="flex flex-col gap-[18px] md:flex-row md:gap-10">

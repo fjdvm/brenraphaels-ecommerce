@@ -141,9 +141,6 @@ export function UploadDocumentDialog({ open, onOpenChange, documentName, dueLabe
               <DialogPrimitive.Title className="font-serif text-[22px] leading-[1.3] text-primary">Upload {documentName}</DialogPrimitive.Title>
               <DialogPrimitive.Description className="hidden text-sm tracking-[0.35px] text-body sm:block">{details.join(" · ")}</DialogPrimitive.Description>
             </div>
-            <DialogPrimitive.Close aria-label="Close" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-soft text-primary sm:size-10">
-              <X aria-hidden className="size-4 sm:size-[18px]" />
-            </DialogPrimitive.Close>
           </div>
 
           <div className="flex flex-col gap-3.5 px-5 pb-4 pt-2 sm:gap-4 sm:px-8 sm:pb-6">

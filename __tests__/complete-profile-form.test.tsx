@@ -32,9 +32,8 @@ describe("The complete-profile form, for keyboard and phone use", () => {
     expect(labelTargets.sort()).toEqual(controlIds.sort());
   });
 
-  test("groups the Marketing opt-in answers under a question, with neither pre-selected", () => {
-    expect(markup).toMatch(/<fieldset[^>]*>\s*<legend[^>]*>Would you like marketing emails\?/);
-    expect(markup).not.toMatch(/type="radio"[^>]*checked/);
+  test("does not ask about marketing emails", () => {
+    expect(markup).not.toContain("marketing");
   });
 
   test("pre-fills the name that is already known from the login", () => {

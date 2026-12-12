@@ -9,6 +9,7 @@ import {
   type ContactFormState,
 } from "@/app/(site)/contact/actions";
 import { SectionHeading } from "@/components/features/about/section-heading";
+import { CharacterCount, useCharacterCount } from "@/components/ui/character-count";
 import { Button } from "@/components/ui/button";
 import { fieldClass, fieldLabelClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
@@ -49,6 +50,7 @@ export function ContactForm() {
     initialContactFormState,
   );
   useReportLoading(pending);
+  const [commentLength, commentField] = useCharacterCount<HTMLTextAreaElement>();
 
   if (state.sent) {
     return (
@@ -141,9 +143,11 @@ export function ContactForm() {
             rows={5}
             maxLength={commentMaximumLength}
             placeholder="Tell us what's on your mind…"
+            {...commentField}
             required
             className="flex min-h-32 w-full border border-line bg-white px-4 py-3.5 text-sm tracking-[0.35px] outline-none placeholder:text-muted focus:ring-2 focus:ring-ring"
           />
+          <CharacterCount length={commentLength} max={commentMaximumLength} />
           <FieldError messages={errors?.comment} />
         </div>
         {/* Hidden from people; bots that fill in every field give themselves away. */}

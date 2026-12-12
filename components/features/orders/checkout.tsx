@@ -22,11 +22,13 @@ import {
   sanitizeStreetInput,
 } from "@/components/features/customer/input-sanitizers";
 import { Breadcrumb } from "@/components/shared/breadcrumb";
+import { CharacterCount } from "@/components/ui/character-count";
 import { Button } from "@/components/ui/button";
 import { CartThumbnail } from "@/components/features/orders/cart-thumbnail";
 import { PageHeading } from "@/components/ui/page-heading";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -36,6 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatPeso } from "@/lib/catalog/currency";
 import { formatAddressLine } from "@/lib/address/format";
+import { addressFieldMaximumLength } from "@/lib/customer/address-fields";
 import type { CustomerAddress } from "@/lib/customer/visitor";
 import type { Cart } from "@/lib/orders/cart";
 import type { PaymentMethod } from "@/lib/orders/orders";
@@ -575,7 +578,8 @@ function AddAddressForm({ onAdded }: { onAdded: (id: number) => void }) {
       <PsgcAddressFields errors={state.fieldErrors ?? {}} fill={fill} loadOptions={loadDeliveryAreaOptions} />
       <div className="sm:col-span-2">
         <Label htmlFor="checkout-street" required>Street address</Label>
-        <Input aria-describedby={streetError ? "checkout-street-error" : undefined} aria-invalid={Boolean(streetError)} autoComplete="street-address" id="checkout-street" name="street" onChange={(event) => setStreet(event.target.value)} onInput={sanitizeStreetInput} required value={street} />
+        <Input aria-describedby={streetError ? "checkout-street-error" : undefined} aria-invalid={Boolean(streetError)} autoComplete="street-address" id="checkout-street" maxLength={addressFieldMaximumLength} name="street" onChange={(event) => setStreet(event.target.value)} onInput={sanitizeStreetInput} required value={street} />
+        <CharacterCount className="mt-1" length={street.length} max={addressFieldMaximumLength} />
         {streetError ? <p className="mt-1 text-sm text-red-700" id="checkout-street-error" role="alert">{streetError}</p> : null}
       </div>
       <div>
@@ -583,7 +587,10 @@ function AddAddressForm({ onAdded }: { onAdded: (id: number) => void }) {
         <Input aria-describedby={postalError ? "postalCode-checkout-error" : undefined} aria-invalid={Boolean(postalError)} autoComplete="postal-code" id="postalCode-checkout" inputMode="numeric" maxLength={4} name="postalCode" onChange={(event) => setPostalCode(event.target.value)} onInput={sanitizePostalCodeInput} required value={postalCode} />
         {postalError ? <p className="mt-1 text-sm text-red-700" id="postalCode-checkout-error" role="alert">{postalError}</p> : null}
       </div>
-      <Button className="sm:col-span-2" loading={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button>
+      <div className="flex flex-wrap justify-end gap-3 sm:col-span-2">
+        <DialogClose asChild><Button disabled={pending} type="button" variant="outline">Cancel</Button></DialogClose>
+        <Button loading={pending} type="submit">{pending ? "Adding…" : "Add Address"}</Button>
+      </div>
     </form>
   );
 }

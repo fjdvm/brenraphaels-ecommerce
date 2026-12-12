@@ -35,7 +35,6 @@ async function signUpJane() {
       city: "Quezon City",
       province: "Metro Manila",
       postalCode: "1108",
-      marketingOptIn: "no",
       terms: true,
     },
     {

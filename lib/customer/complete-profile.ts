@@ -47,7 +47,8 @@ export async function completeCustomerProfile(
     fullName: composeFullName(details),
     email: dependencies.identity.email.toLowerCase(),
     contactNumber: details.contactNumber,
-    marketingOptIn: details.marketingOptIn === "yes",
+    // Sign-up no longer asks about marketing emails, so nobody is opted in.
+    marketingOptIn: false,
     address: {
       street: details.street,
       barangay: details.barangay,

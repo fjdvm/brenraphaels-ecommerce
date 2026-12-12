@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import { useState } from "react";
 
 import { completeTicket } from "@/app/(site)/(protected)/support/actions";
+import { CharacterCount } from "@/components/ui/character-count";
 import { Button } from "@/components/ui/button";
 import { ratingCommentMaximumLength } from "@/lib/support/ticket-rating";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
@@ -66,6 +67,7 @@ export function CompleteTicket({ ticketId, label, outline = false }: { ticketId:
           value={comment}
         />
       ) : null}
+      {stars > 0 ? <CharacterCount length={comment.length} max={ratingCommentMaximumLength} /> : null}
       {message ? <p className="text-sm text-red-700" role="alert">{message}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button loading={pending} onClick={confirm} size="pill-sm" type="button">

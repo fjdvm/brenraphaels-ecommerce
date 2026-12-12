@@ -317,7 +317,8 @@ export async function signUpCustomer(
       fullName,
       email,
       contactNumber: signUp.contactNumber,
-      marketingOptIn: signUp.marketingOptIn === "yes",
+      // Sign-up no longer asks about marketing emails, so nobody is opted in.
+      marketingOptIn: false,
       address: {
         street: signUp.street,
         barangay: signUp.barangay,

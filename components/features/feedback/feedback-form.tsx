@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 
+import { CharacterCount } from "@/components/ui/character-count";
 import { Button } from "@/components/ui/button";
 import { feedbackReportSchema, type FeedbackType } from "@/lib/feedback/report";
 import { feedbackClientEnvironment } from "@/lib/feedback/client-environment";
@@ -153,6 +154,7 @@ export function FeedbackForm() {
           />
           <FieldError message={fieldErrors.title?.[0]} />
         </label>
+        <CharacterCount length={fields.title.length} max={120} />
         <label
           className="grid gap-1.5 text-sm font-semibold text-on-surface"
           htmlFor="feedback-description"
@@ -169,6 +171,7 @@ export function FeedbackForm() {
           />
           <FieldError message={fieldErrors.description?.[0]} />
         </label>
+        <CharacterCount length={fields.description.length} max={2_000} />
         <label
           className="grid gap-1.5 text-sm font-semibold text-on-surface"
           htmlFor="feedback-steps"
@@ -185,6 +188,7 @@ export function FeedbackForm() {
           />
           <FieldError message={fieldErrors.stepsToReproduce?.[0]} />
         </label>
+        <CharacterCount length={fields.stepsToReproduce.length} max={2_000} />
         <label
           className="grid gap-1.5 text-sm font-semibold text-on-surface"
           htmlFor="feedback-expected"
@@ -201,6 +205,7 @@ export function FeedbackForm() {
           />
           <FieldError message={fieldErrors.expectedResult?.[0]} />
         </label>
+        <CharacterCount length={fields.expectedResult.length} max={2_000} />
         <label
           className="grid gap-1.5 text-sm font-semibold text-on-surface"
           htmlFor="feedback-actual"
@@ -217,6 +222,7 @@ export function FeedbackForm() {
           />
           <FieldError message={fieldErrors.actualResult?.[0]} />
         </label>
+        <CharacterCount length={fields.actualResult.length} max={2_000} />
         {message && (
           <p
             role="status"

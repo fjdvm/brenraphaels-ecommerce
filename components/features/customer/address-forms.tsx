@@ -14,11 +14,12 @@ import {
 import { LocationFields } from "@/components/features/auth/location-fields";
 import { UseMyLocation } from "@/components/features/address/use-my-location";
 import type { LocatedAddress } from "@/lib/address/locate";
+import { CharacterCount } from "@/components/ui/character-count";
 import { Button } from "@/components/ui/button";
 import { fieldClass, fieldLabelClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addressLabels } from "@/lib/customer/address-fields";
+import { addressFieldMaximumLength, addressLabels } from "@/lib/customer/address-fields";
 import { formatAddressLine } from "@/lib/address/format";
 import type { CustomerAddress } from "@/lib/customer/visitor";
 import { cn } from "@/lib/utils";
@@ -269,10 +270,12 @@ function AddressForm({
           id={`street${suffix}`}
           name="street"
           onChange={(event) => setStreet(event.target.value)}
+          maxLength={addressFieldMaximumLength}
           onInput={sanitizeStreetInput}
           required
           value={street}
         />
+        <CharacterCount length={street.length} max={addressFieldMaximumLength} />
       </FormField>
       <div className="grid gap-4 sm:grid-cols-3">
         <LocationFields defaults={address} errors={state.fieldErrors ?? {}} fill={fill} idSuffix={suffix} inline provinces={provinces} />

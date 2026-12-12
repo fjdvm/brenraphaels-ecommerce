@@ -1,9 +1,10 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { requestRescheduleAction } from "@/app/(careers)/careers/(portal)/applications/actions";
+import { CharacterCount, useCharacterCount } from "@/components/ui/character-count";
 import { DatePicker, manilaToday } from "@/components/ui/date-picker";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { rescheduleComingSoon } from "@/lib/careers/interview-reschedule";
@@ -37,6 +38,7 @@ export function RescheduleInterview({ referenceNumber, enabled, today }: { refer
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [pending, setPending] = useState(false);
+  const [noteLength, noteField] = useCharacterCount<HTMLTextAreaElement>();
   const min = today ?? manilaToday();
 
   function close(next: boolean) {
@@ -96,9 +98,6 @@ export function RescheduleInterview({ referenceNumber, enabled, today }: { refer
                 <DialogTitle className="font-serif text-[22px] leading-[1.3] text-primary">Request a new interview time</DialogTitle>
                 <DialogDescription className="text-sm leading-[1.5] tracking-[0.35px] text-body">Pick a time that works for you. We&apos;ll confirm by email.</DialogDescription>
               </div>
-              <button type="button" aria-label="Close" onClick={() => close(false)} className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-primary">
-                <X aria-hidden className="size-[18px]" />
-              </button>
             </div>
             <div className="flex flex-col gap-4 px-5 pb-6 pt-2 sm:px-8">
               <p className="text-[13px] font-medium tracking-[0.35px] text-ink">Choose a day</p>
@@ -123,8 +122,9 @@ export function RescheduleInterview({ referenceNumber, enabled, today }: { refer
               </div>
               <label className="flex flex-col gap-2 text-[13px] font-medium tracking-[0.35px] text-ink">
                 Note (optional)
-                <textarea name="note" maxLength={500} rows={3} className=" border border-line bg-white px-4 py-3.5 text-sm font-normal text-ink" />
+                <textarea name="note" maxLength={500} rows={3} {...noteField} className=" border border-line bg-white px-4 py-3.5 text-sm font-normal text-ink" />
               </label>
+              <CharacterCount length={noteLength} max={500} />
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-line px-5 pb-7 pt-[18px] sm:px-8 sm:pb-6">
               <p className="min-w-full flex-1 text-xs tracking-[0.35px] text-muted sm:min-w-0">{summary}</p>

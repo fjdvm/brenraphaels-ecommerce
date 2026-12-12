@@ -118,7 +118,7 @@ describe("Welcome-back email", () => {
 describe("Signing up again as a Deleted Customer", () => {
   const input = {
     firstName: "Jane", middleName: "", lastName: "Doe", email: "jane@example.com", contactNumber: "09171234567",
-    password: "NewPassword1!", confirmPassword: "NewPassword1!", marketingOptIn: "no", terms: true, street: "1 St", barangay: "B", city: "C", province: "P", postalCode: "1000",
+    password: "NewPassword1!", confirmPassword: "NewPassword1!", terms: true, street: "1 St", barangay: "B", city: "C", province: "P", postalCode: "1000",
   } as unknown as Parameters<typeof signUpCustomer>[0];
   const store = (): CustomerStore => ({
     hasEmail: async (email) => (await rowsOf(`select 1 from customers where email = '${email}'`)).length > 0,

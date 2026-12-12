@@ -1,16 +1,17 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/utils";
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
+export const DialogClose = DialogPrimitive.Close;
 export const DialogTitle = DialogPrimitive.Title;
 export const DialogDescription = DialogPrimitive.Description;
 
+/** A modal has no corner close (×): it closes with its own Cancel or Go back button, Escape or a click outside. */
 export function DialogContent({
   className,
   children,
@@ -26,12 +27,6 @@ export function DialogContent({
         )}
         {...props}
       >
-        <DialogPrimitive.Close
-          aria-label="Close"
-          className="absolute right-4 top-4 p-1 text-on-surface-variant transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <X aria-hidden="true" className="h-5 w-5" />
-        </DialogPrimitive.Close>
         {children}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>

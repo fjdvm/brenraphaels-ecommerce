@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState, type FormEvent } from "rea
 
 import { submitOrderFeedback, type OrderFeedbackState } from "@/app/(site)/(protected)/profile/orders/actions";
 import { Button } from "@/components/ui/button";
+import { CharacterCount, useCharacterCount } from "@/components/ui/character-count";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useReportLoading } from "@/hooks/use-loading-bar";
 import { announceChange } from "@/lib/live/tab-sync";
@@ -42,6 +43,8 @@ function StarRating({ labelledBy, invalid }: { labelledBy: string; invalid: bool
   );
 }
 
+const COMMENT_MAX = 2_000;
+
 /**
  * A delivered Order's Feedback: a one-time form, then the Customer's stars, comment and date.
  * It stays mounted across the refresh that follows a submit, so the thank-you survives it.
@@ -50,6 +53,7 @@ export function OrderFeedbackForm({ orderId, feedback }: { orderId: number; feed
   const [state, action, pending] = useActionState(submitOrderFeedback, initialState);
   useReportLoading(pending);
   const [confirming, setConfirming] = useState(false);
+  const [commentLength, commentField] = useCharacterCount<HTMLTextAreaElement>();
   const formRef = useRef<HTMLFormElement>(null);
   const confirmed = useRef(false);
   const router = useRouter();
@@ -106,9 +110,10 @@ export function OrderFeedbackForm({ orderId, feedback }: { orderId: number; feed
         </div>
         <label className="grid gap-1 text-sm font-semibold text-on-surface" htmlFor={`order-${orderId}-comment`}>
           Your Order feedback
-          <textarea aria-invalid={Boolean(state.fieldErrors?.comment)} className="min-h-24 border border-input bg-white px-3 py-2" id={`order-${orderId}-comment`} maxLength={2_000} name="comment" required />
+          <textarea aria-invalid={Boolean(state.fieldErrors?.comment)} className="min-h-24 border border-input bg-white px-3 py-2" id={`order-${orderId}-comment`} maxLength={COMMENT_MAX} name="comment" {...commentField} required />
           {state.fieldErrors?.comment?.[0] ? <p className="text-sm text-red-700" role="alert">{state.fieldErrors.comment[0]}</p> : null}
         </label>
+        <CharacterCount length={commentLength} max={COMMENT_MAX} />
       </fieldset>
       {state.message ? <p className="mt-3 text-sm text-red-700" role="alert">{state.message}</p> : null}
       <Button className="mt-4" loading={pending} type="submit">{pending ? "Submitting…" : "Submit Feedback"}</Button>

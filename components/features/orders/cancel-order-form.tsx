@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 
 import { cancelOrder, withdrawCancelRequest, type OrderCancellationState } from "@/app/(site)/(protected)/profile/orders/actions";
+import { CharacterCount } from "@/components/ui/character-count";
 import { Button } from "@/components/ui/button";
 import type { CancelRequestView } from "@/lib/orders/cancel-requests";
 import { contactUsHref, type CustomerCancelMode } from "@/lib/orders/customer-cancellable";
@@ -113,7 +114,10 @@ export function CancelOrderForm({ orderId, mode, defaultOpen = false, request = 
               ))}
             </fieldset>
             {choice === "Other reason" ? (
+              <>
               <textarea aria-label="Tell us why" className="mt-3 w-full border border-outline-variant p-3 text-sm" maxLength={1000} onChange={(e) => setOther(e.target.value)} value={other} />
+              <CharacterCount className="mt-1" length={other.length} max={1000} />
+              </>
             ) : null}
             {state.message ? <p className="mt-3 text-sm text-red-700" role="alert">{state.message}</p> : null}
             <div className="mt-6 flex flex-col-reverse justify-end gap-3 sm:flex-row">
