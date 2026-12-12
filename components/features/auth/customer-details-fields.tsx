@@ -155,6 +155,7 @@ export function DeliveryFields({
         error={errors.contactNumber?.[0]}
         onInput={sanitizePhoneInput}
       />
+      <LocationFields provinces={provinces} errors={errors} />
       <Field
         name="street"
         label="Street"
@@ -164,7 +165,6 @@ export function DeliveryFields({
         error={errors.street?.[0]}
         onInput={sanitizeStreetInput}
       />
-      <LocationFields provinces={provinces} errors={errors} />
       <Field
         name="postalCode"
         label="Postal code"
