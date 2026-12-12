@@ -74,7 +74,7 @@ const units = writeUnits();
 describe("audit coverage of storefront writes", () => {
   it("scans the real source (guards the guard)", () => {
     expect(units.length).toBeGreaterThan(40);
-    expect(units.find((u) => u.id === "app/(site)/complete-profile/actions.ts#submitCompleteProfile")?.audited).toBe(true);
+    expect(units.find((u) => u.id === "app/(auth)/(signed-out)/signin/actions.ts#submitSignIn")?.audited).toBe(true);
   });
 
   it("has an Audit Event or a reviewed exemption for every write", () => {

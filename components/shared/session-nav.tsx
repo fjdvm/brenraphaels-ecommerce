@@ -31,9 +31,14 @@ export function SessionNav({
     return (
       <div className={className}>
         {visitor.state === "signed-out" ? (
-          <Button asChild variant="pill" size="pill-lg" className={cta}>
-            <Link href="/signin">Sign in</Link>
-          </Button>
+          <>
+            <Button asChild variant="pill" size="pill-lg" className={cta}>
+              <Link href="/signin">Sign in</Link>
+            </Button>
+            <Button asChild variant="pill-outline" size="pill-lg" className={cta}>
+              <Link href="/signup">Create an account</Link>
+            </Button>
+          </>
         ) : (
           <Button asChild variant="pill-outline" size="pill-lg" className={cta}>
             <Link href="/profile">Finish your profile</Link>

@@ -60,12 +60,12 @@ describe("Session navigation", () => {
 });
 
 describe("Session navigation at the foot of the small-screen menu", () => {
-  test("a signed-out Visitor gets only Sign in (Google is the only way in), and no cart", () => {
+  test("a signed-out Visitor gets Sign in and Create an account, and no cart", () => {
     const markup = renderToStaticMarkup(<SessionNav visitor={{ state: "signed-out" }} showCart={false} />);
 
     expect(markup).toContain('href="/signin"');
-    expect(markup).not.toContain('href="/signup"');
-    expect(markup).not.toContain("Create an account");
+    expect(markup).toContain('href="/signup"');
+    expect(markup).toContain("Create an account");
     expect(markup).not.toContain('href="/cart"');
   });
 

@@ -1,6 +1,15 @@
-import { permanentRedirect } from "next/navigation";
+import type { Metadata } from "next";
+import { Suspense } from "react";
 
-/** Google is the only way into the shop (owner's decision, 2026-12-13): there is no email sign-up or password. */
-export default function Page() {
-  permanentRedirect("/signin");
+import { ResetPasswordFormWithToken } from "@/components/features/auth/search-param-forms";
+import { SignedOutGateFallback } from "@/components/features/auth/signed-out-gate-fallback";
+
+export const metadata: Metadata = { title: "Reset password" };
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={<SignedOutGateFallback />}>
+      <ResetPasswordFormWithToken />
+    </Suspense>
+  );
 }
