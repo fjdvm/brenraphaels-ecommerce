@@ -5,10 +5,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const { createLogin, sendVerificationEmail } = vi.hoisted(() => ({ createLogin: vi.fn(), sendVerificationEmail: vi.fn() }));
 vi.mock("@/lib/careers/auth", () => ({ careersApplicantAuth: { createLogin, sendVerificationEmail } }));
+const { allowAuthAttempt, claimResend } = vi.hoisted(() => ({ allowAuthAttempt: vi.fn(), claimResend: vi.fn() }));
+vi.mock("@/lib/customer/auth-rate-limit", () => ({ allowAuthAttempt, authRateLimitMessage: "Too many attempts." }));
+vi.mock("@/lib/customer/verification-resend-store", () => ({ createVerificationResendStore: () => ({ claimResend }) }));
+vi.mock("@/lib/db", () => ({ getDatabase: () => ({}) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => <a href={href} {...props}>{children}</a> }));
 
 import { CareersToaster } from "@/app/(careers)/careers/_components/action-toast";
-import { submitApplicantSignUp } from "@/app/(careers)/careers/(auth)/signup/actions";
+import { resendApplicantSignUpVerification, submitApplicantSignUp } from "@/app/(careers)/careers/(auth)/signup/actions";
 import ApplicantSignUpPage from "@/app/(careers)/careers/(auth)/signup/page";
 
 function form(overrides: Record<string, string> = {}) {
@@ -21,6 +25,8 @@ function form(overrides: Record<string, string> = {}) {
 beforeEach(() => {
   createLogin.mockReset();
   sendVerificationEmail.mockReset();
+  allowAuthAttempt.mockReset().mockResolvedValue(true);
+  claimResend.mockReset().mockResolvedValue(true);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -54,7 +60,7 @@ describe("Careers sign-up action", () => {
     createLogin.mockResolvedValue(undefined);
     sendVerificationEmail.mockRejectedValue(new Error("rate limited"));
     const state = await submitApplicantSignUp({}, form());
-    expect(state).toEqual({ status: "sent", message: "We sent a verification link to juan@example.com." });
+    expect(state).toEqual({ status: "sent", email: "juan@example.com", message: "We sent a verification link to juan@example.com." });
     expect(createLogin).toHaveBeenCalledTimes(1);
   });
 
@@ -85,6 +91,41 @@ describe("Careers sign-up action", () => {
     expect(state.status).toBe("failed");
     expect(state.message).toBe("We couldn't create your Applicant account. Please try again.");
     expect(state.values).toEqual({ firstName: "Juan", middleName: "", lastName: "Dela Cruz", suffix: "", email: "juan@example.com" });
+  });
+});
+
+function emailForm(email: string) {
+  const data = new FormData();
+  data.set("email", email);
+  return data;
+}
+
+describe("Careers Resend verification email after sign-up", () => {
+  test("sends a new link to the address, under its own Careers cooldown key", async () => {
+    sendVerificationEmail.mockResolvedValue(undefined);
+    const state = await resendApplicantSignUpVerification({}, emailForm("Juan@Example.com"));
+    expect(state.message).toBe("If that email needs verifying, we sent a new link.");
+    expect(claimResend).toHaveBeenCalledWith("careers:juan@example.com", expect.any(Date));
+    expect(sendVerificationEmail).toHaveBeenCalledWith("juan@example.com");
+  });
+
+  test("gives the same reply when the send fails, so it never tells who has an account", async () => {
+    sendVerificationEmail.mockRejectedValue(new Error("already verified"));
+    const state = await resendApplicantSignUpVerification({}, emailForm("juan@example.com"));
+    expect(state.message).toBe("If that email needs verifying, we sent a new link.");
+  });
+
+  test("waits a minute between emails and respects the visitor limit", async () => {
+    claimResend.mockResolvedValue(false);
+    expect((await resendApplicantSignUpVerification({}, emailForm("juan@example.com"))).message).toBe("Please wait a minute before requesting another email.");
+    allowAuthAttempt.mockResolvedValue(false);
+    expect((await resendApplicantSignUpVerification({}, emailForm("juan@example.com"))).message).toBe("Too many attempts.");
+    expect(sendVerificationEmail).not.toHaveBeenCalled();
+  });
+
+  test("refuses an address that is not an email", async () => {
+    expect((await resendApplicantSignUpVerification({}, emailForm("nope"))).message).toBe("Enter a valid email address.");
+    expect(sendVerificationEmail).not.toHaveBeenCalled();
   });
 });
 
@@ -156,6 +197,7 @@ describe("Careers sign-up page", () => {
     expect(box.className).toContain("text-success");
     expect(box.className).not.toContain("red");
     expect(notice.closest("[role=alert]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Resend verification email" })).toBeTruthy();
   });
 
   test("a failed sign-up still shows its message in red", async () => {

@@ -15,6 +15,7 @@ const exempt: Record<string, string> = {
   "app/(careers)/careers/(auth)/reset-password/actions.ts#submitApplicantResetPassword": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(auth)/signin/actions.ts#submitApplicantSignIn": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(auth)/signup/actions.ts#submitApplicantSignUp": "careers: HRMS owns the Careers pages and their trail",
+  "app/(careers)/careers/(auth)/signup/actions.ts#resendApplicantSignUpVerification": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(portal)/[id]/apply/actions.ts#submitApplicationAction": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(portal)/applications/actions.ts#withdrawApplicationAction": "careers: HRMS owns the Careers pages and their trail",
   "app/(careers)/careers/(portal)/applications/actions.ts#saveOfferDetailsAction": "careers: HRMS owns the Careers pages and their trail",
