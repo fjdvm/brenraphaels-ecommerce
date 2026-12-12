@@ -93,3 +93,10 @@ describe("Address editor Province, City, and Barangay fields", () => {
     expect(labelTargets.sort()).toEqual(controlIds.sort());
   });
 });
+
+describe("Address editor field order", () => {
+  test("asks for the Barangay before the Street (owner's request, 2026-12-12)", () => {
+    expect(markup.search(/name="barangay"/)).toBeGreaterThan(-1);
+    expect(markup.search(/name="barangay"/)).toBeLessThan(markup.search(/name="street"/));
+  });
+});

@@ -263,6 +263,9 @@ function AddressForm({
         </div>
       </fieldset>
       <UseMyLocation onLocated={fillFromLocation} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <LocationFields defaults={address} errors={state.fieldErrors ?? {}} fill={fill} idSuffix={suffix} inline provinces={provinces} />
+      </div>
       <FormField error={streetError} id={`street${suffix}`} label="Street address" required>
         <Input
           aria-describedby={streetError ? `street${suffix}-error` : undefined}
@@ -279,9 +282,6 @@ function AddressForm({
         />
         <CharacterCount length={street.length} max={addressFieldMaximumLength} />
       </FormField>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <LocationFields defaults={address} errors={state.fieldErrors ?? {}} fill={fill} idSuffix={suffix} inline provinces={provinces} />
-      </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <FormField error={postalError} id={`postalCode${suffix}`} label="Postal code" required>
           <Input
