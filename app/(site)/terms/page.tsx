@@ -43,9 +43,9 @@ export default function TermsPage() {
           Prices may change without notice, but your total, including the
           delivery fee, is fixed when you check out. Senior Citizen and PWD
           discounts are given only for walk-in purchases at our store, not on
-          online orders. We accept {COD_ENABLED ? "Cash on Delivery, and " : ""}GCash,
-          Maya and online bank transfer paid on the secure page of our payment
-          provider, Xendit. We never ask you to send a payment screenshot.
+          online orders. We accept {COD_ENABLED ? "Cash on Delivery, and " : ""}QR Ph,
+          scanned with GCash, Maya or your bank&apos;s app on the secure page of our
+          payment provider, Xendit. We never ask you to send a payment screenshot.
         </p>
       </section>
       <section>

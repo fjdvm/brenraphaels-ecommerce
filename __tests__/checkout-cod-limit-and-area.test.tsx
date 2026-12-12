@@ -36,11 +36,11 @@ const radio = (value: string) => document.querySelector(`input[value="${value}"]
 const submit = () => screen.getAllByRole("button").find((button) => /^(Pay|Place order)/.test(button.textContent ?? "")) as HTMLButtonElement;
 
 describe("checkout: the ₱1,000 Cash on Delivery limit", () => {
-  test("over ₱1,000, COD is disabled, GCash is chosen and the reason shows", () => {
+  test("over ₱1,000, COD is disabled, QR Ph is chosen and the reason shows", () => {
     view();
     expect(cod().disabled).toBe(true);
     expect(cod().checked).toBe(false);
-    expect(radio("gcash").checked).toBe(true);
+    expect(radio("qrph").checked).toBe(true);
     expect(screen.getByTestId("cod-over-limit-note").textContent).toBe(COD_OVER_LIMIT_MESSAGE);
     expect(screen.getByText("For orders ₱1,000 and below.")).toBeTruthy();
     expect(submit().textContent).toMatch(/^Pay ₱2,190/);
@@ -49,7 +49,7 @@ describe("checkout: the ₱1,000 Cash on Delivery limit", () => {
   test("clicking the disabled COD choice never switches to it", () => {
     view();
     fireEvent.click(cod());
-    expect(radio("gcash").checked).toBe(true);
+    expect(radio("qrph").checked).toBe(true);
   });
 
   test("₱1,000 or less keeps COD as today", () => {
@@ -61,14 +61,16 @@ describe("checkout: the ₱1,000 Cash on Delivery limit", () => {
   });
 
   test("over ₱1,000 with every online method off, nothing can be placed", () => {
-    view({ availability: { ...ALL_PAYMENT_METHODS_AVAILABLE, gcash: false, maya: false, "bank-transfer": false } });
+    view({ availability: { ...ALL_PAYMENT_METHODS_AVAILABLE, qrph: false } });
     expect(submit().disabled).toBe(true);
     expect(screen.getByTestId("no-payment-method-note")).toBeTruthy();
   });
 
-  test("a GCash that is off falls back to the next online method", () => {
-    view({ availability: { ...ALL_PAYMENT_METHODS_AVAILABLE, gcash: false } });
-    expect(radio("maya").checked).toBe(true);
+  test("GCash, Maya and bank transfer are no longer offered at checkout", () => {
+    view();
+    expect(radio("gcash")).toBeNull();
+    expect(radio("maya")).toBeNull();
+    expect(radio("bank-transfer")).toBeNull();
   });
 });
 
