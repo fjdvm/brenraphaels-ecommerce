@@ -123,7 +123,9 @@ export default function Home({ searchParams }: HomeProps) {
           sizes="100vw"
           className="object-cover"
         />
-        <div data-theme="dark" aria-hidden className="absolute inset-0 bg-on-primary-fixed/55" />
+        <div data-theme="dark" aria-hidden className="absolute inset-0 bg-on-primary-fixed/70" />
+        {/* A darker band under the header and behind the text keeps the nav and the heading readable over the photo. */}
+        <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/15 to-black/30" />
         <div className="relative flex max-w-3xl flex-col items-center gap-6">
           <p className={`${eyebrowClass} text-primary-fixed-dim`}>{tagline}</p>
           <h1 className="font-serif text-5xl leading-[1.1] text-white sm:text-7xl">
