@@ -7,7 +7,7 @@ import { ChevronDown } from "lucide-react";
 import { accountMenuItems, careersAccountMenuItems } from "@/components/shared/account-menu-items";
 
 /** The signed-in Customer's avatar and first name; opens a menu to their account pages. Closes on Escape, a click away or choosing a link. */
-export function AccountMenu({ initials, firstName, signOut, menu = "customer" }: { initials: string; firstName: string; signOut: ReactNode; menu?: "customer" | "careers" }) {
+export function AccountMenu({ initials, firstName, signOut, menu = "customer", compact = false }: { initials: string; firstName: string; signOut: ReactNode; menu?: "customer" | "careers"; /** Below `sm`, show only the avatar. */ compact?: boolean }) {
   const items = menu === "careers" ? careersAccountMenuItems : accountMenuItems;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -44,7 +44,7 @@ export function AccountMenu({ initials, firstName, signOut, menu = "customer" }:
         >
           {initials}
         </span>
-        <span className="tracking-[0.35px]">{firstName}</span>
+        <span className={compact ? "tracking-[0.35px] max-sm:sr-only" : "tracking-[0.35px]"}>{firstName}</span>
         <ChevronDown aria-hidden size={14} className={open ? "rotate-180 transition" : "transition"} />
       </button>
       {/* Stays mounted while closed so the sign-out confirmation survives the menu hiding behind it. */}
