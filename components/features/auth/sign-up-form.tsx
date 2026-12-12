@@ -30,6 +30,7 @@ import { emailMaximumLength, passwordMaximumLength } from "@/lib/validators/fiel
 import { sanitizeEmailInput } from "@/components/features/customer/input-sanitizers";
 import { cn } from "@/lib/utils";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 /** Live checklist of the password rules; each chip turns green once its rule is met. */
 function PasswordRules({ password }: { password: string }) {
@@ -65,6 +66,11 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
   const [formError, setFormError] = useState<string>();
   const [pending, startTransition] = useTrackedTransition();
   const lastStep = signUpSteps.length - 1;
+  // Continue and Sign up wait until this step's own fields pass the same rules the server uses.
+  const [ready, readyRef] = useFormReady({
+    formRef,
+    extra: (form) => signUpSteps[step].schema.safeParse(signUpFormValues(new FormData(form))).success,
+  });
 
   function goToStep(next: number) {
     setStep(next);
@@ -166,7 +172,7 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
         ))}
       </ol>
 
-      <form ref={formRef} onSubmit={handleSubmit} onBlur={handleBlur} className="flex flex-col gap-[22px]" noValidate>
+      <form ref={readyRef} onSubmit={handleSubmit} onBlur={handleBlur} className="flex flex-col gap-[22px]" noValidate>
         <div data-step="0" hidden={step !== 0} className="flex flex-col gap-[22px]">
           <NameFields errors={errors} />
           <Field
@@ -227,7 +233,7 @@ export function SignUpForm({ provinces }: { provinces: string[] }) {
               Back
             </Button>
           ) : null}
-          <Button variant="pill" size="pill-lg" className="flex-1" disabled={pending} type="submit">
+          <Button variant="pill" size="pill-lg" className="flex-1" disabled={!ready || pending} type="submit">
             {step < lastStep ? "Continue" : pending ? "Creating your login…" : "Sign up"}
             {pending ? null : <ArrowRight aria-hidden className="size-5" />}
           </Button>

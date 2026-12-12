@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 const initialState: ProfileNameState = {};
 
@@ -27,8 +28,9 @@ export function CustomerNameForm({
     initialState,
   );
   useReportLoading(pending);
+  const [ready, readyRef] = useFormReady();
   return (
-    <form action={action} className="grid gap-5 sm:grid-cols-2">
+    <form action={action} className="grid gap-5 sm:grid-cols-2" ref={readyRef}>
       <NameField
         error={state.fieldErrors?.firstName?.[0]}
         id="firstName"
@@ -57,7 +59,7 @@ export function CustomerNameForm({
             Your name has been saved.
           </p>
         ) : null}
-        <Button loading={pending} size="pill-sm" type="submit" variant="pill">
+        <Button disabled={!ready} loading={pending} size="pill-sm" type="submit" variant="pill">
           {pending ? "Saving…" : "Save changes"}
         </Button>
       </div>

@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { emailMaximumLength } from "@/lib/validators/fields";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 const initialForgotPasswordFormState: ForgotPasswordFormState = {};
 
@@ -28,6 +29,7 @@ export function ForgotPasswordForm() {
     initialForgotPasswordFormState,
   );
   useReportLoading(pending);
+  const [ready, readyRef] = useFormReady();
 
   if (state.requestedEmail) {
     return (
@@ -58,7 +60,7 @@ export function ForgotPasswordForm() {
         Enter the email you signed up with and we&apos;ll send you a link to
         reset your password.
       </AuthHeading>
-      <form action={action} className="flex flex-col gap-[22px]">
+      <form action={action} className="flex flex-col gap-[22px]" ref={readyRef}>
         <div className="flex flex-col gap-2">
           <Label htmlFor="email" required className={fieldLabelClass}>
             Email address
@@ -78,7 +80,7 @@ export function ForgotPasswordForm() {
         </div>
         <TurnstileWidget resetKey={state} />
         {state.message ? <AuthError>{state.message}</AuthError> : null}
-        <Button variant="pill" size="pill-lg" className="w-full" loading={pending} type="submit">
+        <Button variant="pill" size="pill-lg" className="w-full" disabled={!ready} loading={pending} type="submit">
           {pending ? "Sending…" : "Send reset link"}
           {pending ? null : <ArrowRight aria-hidden className="size-5" />}
         </Button>

@@ -98,7 +98,7 @@ export function RefundDestinationForm({ refundId, orderId, amountInCentavos, sav
         <span>I confirm these refund details are mine and correct. We cannot send a refund to the wrong account.</span>
       </label>
       {showErrors && !confirmed ? <p className={errorClass} role="alert">Confirm your refund details before sending.</p> : null}
-      <Button loading={sending} size="lg" type="submit">{sending ? "Sending…" : `Send my ${amount} refund`}</Button>
+      <Button disabled={Object.keys(errors).length > 0 || !confirmed} loading={sending} size="lg" type="submit">{sending ? "Sending…" : `Send my ${amount} refund`}</Button>
     </form>
   );
 }

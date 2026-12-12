@@ -92,6 +92,11 @@ export function ReturnRequestForm({
     expiryDate: showErrors ? errors.expiryDate : undefined,
   };
 
+  // Review request waits until every required part is given and the refund details are confirmed.
+  const complete = Object.keys(errors).length === 0 && Object.keys(destinationErrors).length === 0 && !confirmError;
+  // What still holds the button back, said once under it so the Customer knows what to do next.
+  const stillNeeded = [...new Set([...Object.values(errors), ...Object.values(destinationErrors), confirmError].filter(Boolean))];
+
   function toggleLine(id: number) {
     setLineIds((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]));
   }
@@ -351,9 +356,16 @@ export function ReturnRequestForm({
               ) : null}
             </div>
 
-            <div className="flex flex-col-reverse justify-end gap-3 border-t border-line p-6 sm:flex-row sm:px-10">
-              <Button onClick={() => onOpenChange(false)} size="lg" type="button" variant="outline">Cancel</Button>
-              <Button size="lg" type="submit">Review request</Button>
+            <div className="flex flex-col gap-3 border-t border-line p-6 sm:px-10">
+              {complete ? null : (
+                <p className="text-sm tracking-[0.35px] text-muted" data-testid="return-still-needed" id={`return-${orderId}-still-needed`}>
+                  Still needed: {stillNeeded.join(" ")}
+                </p>
+              )}
+              <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+                <Button onClick={() => onOpenChange(false)} size="lg" type="button" variant="outline">Cancel</Button>
+                <Button aria-describedby={complete ? undefined : `return-${orderId}-still-needed`} disabled={!complete} size="lg" type="submit">Review request</Button>
+              </div>
             </div>
           </form>
         )}

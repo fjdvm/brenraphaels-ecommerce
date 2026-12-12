@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/select";
 import { ticketCategories, type TicketCategory } from "@/lib/support/tickets";
 import { useReportLoading } from "@/hooks/use-loading-bar";
 import { announceChange } from "@/lib/live/tab-sync";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 const initialState: CreateTicketState = {};
 
@@ -50,8 +51,9 @@ export function OpenTicketForm({
   const [subjectLength, subjectField] = useCharacterCount<HTMLInputElement>();
   const [bodyLength, bodyField] = useCharacterCount<HTMLTextAreaElement>();
   useReportLoading(pending);
-  const [fileName, setFileName] = useState<string>();
   const formRef = useRef<HTMLFormElement>(null);
+  const [ready, readyRef] = useFormReady({ formRef });
+  const [fileName, setFileName] = useState<string>();
   const [summary, setSummary] = useState<{ subject: string; category: string; order: string }>();
 
   // The Customer reviews the Ticket before it is sent: the browser checks required fields first, then the dialog asks.
@@ -81,7 +83,7 @@ export function OpenTicketForm({
   }, [state.created, state.ticketId, router]);
 
   return (
-    <form action={action} className="flex h-full flex-col gap-6 overflow-y-auto p-6 sm:p-[60px]" ref={formRef}>
+    <form action={action} className="flex h-full flex-col gap-6 overflow-y-auto p-6 sm:p-[60px]" ref={readyRef}>
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-2">
           <h2 className="font-serif text-4xl leading-[1.2] text-primary sm:text-[44px]">Open a ticket</h2>
@@ -185,7 +187,7 @@ export function OpenTicketForm({
         <Button asChild size="link-sm" variant="link">
           <Link className="px-3 text-lg font-normal" href="/support">Cancel</Link>
         </Button>
-        <Button loading={pending || state.created} onClick={review} size="pill-lg" type="button" variant="pill">
+        <Button disabled={!ready} loading={pending || state.created} onClick={review} size="pill-lg" type="button" variant="pill">
           {pending || state.created ? "Opening…" : "Open ticket"}
           <ArrowRight aria-hidden className="size-5" />
         </Button>

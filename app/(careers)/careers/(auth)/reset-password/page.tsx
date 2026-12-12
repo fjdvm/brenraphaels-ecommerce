@@ -15,6 +15,7 @@ import { submitApplicantResetPassword } from "./actions";
 import { Field, fieldProps } from "@/app/(careers)/careers/_components/field";
 import { PasswordRules } from "@/app/(careers)/careers/_components/password-rules";
 import { SubmitButton } from "@/app/(careers)/careers/_components/submit-button";
+import { confirmedPasswordMatches } from "@/hooks/use-form-ready";
 
 export default function ApplicantResetPasswordPage() {
   return (
@@ -53,7 +54,7 @@ function ApplicantResetPasswordForm() {
           <PasswordInput {...fieldProps("reset-confirm-password", errors.confirmPassword?.[0])} required name="confirmPassword" autoComplete="new-password" minLength={8} maxLength={128} className={fieldClass} />
         </Field>
         {state.message ? <AuthError>{state.message}</AuthError> : null}
-        <SubmitButton pendingLabel="Resetting password…" className={cn(buttonVariants({ variant: "pill", size: "pill-lg" }), "w-full")}>
+        <SubmitButton extra={confirmedPasswordMatches} pendingLabel="Resetting password…" className={cn(buttonVariants({ variant: "pill", size: "pill-lg" }), "w-full")}>
           Reset password
           <ArrowRight aria-hidden className="size-5" />
         </SubmitButton>

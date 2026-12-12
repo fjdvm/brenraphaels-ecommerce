@@ -19,6 +19,7 @@ import { submitApplicantSignUp, type ApplicantSignUpState } from "./actions";
 import { Field, fieldProps } from "@/app/(careers)/careers/_components/field";
 import { PasswordRules } from "@/app/(careers)/careers/_components/password-rules";
 import { SubmitButton } from "@/app/(careers)/careers/_components/submit-button";
+import { confirmedPasswordMatches } from "@/hooks/use-form-ready";
 
 const signUpFieldClass = cn(fieldClass, "aria-invalid:border-[1.5px]");
 
@@ -92,7 +93,7 @@ export default function ApplicantSignUpPage() {
         </div>
         <PasswordRules password={password} />
         {state.status === "sent" ? <AuthSuccess>Check your inbox. {state.message} Open it to finish creating your account.</AuthSuccess> : state.status === "exists" ? <AuthSuccess>{state.message}</AuthSuccess> : state.message ? <AuthError>{state.message}</AuthError> : null}
-        <SubmitButton pendingLabel="Creating your account…" className={cn(buttonVariants({ variant: "pill", size: "pill-lg" }), "w-full")}>
+        <SubmitButton extra={confirmedPasswordMatches} pendingLabel="Creating your account…" className={cn(buttonVariants({ variant: "pill", size: "pill-lg" }), "w-full")}>
           Create applicant account
           <ArrowRight aria-hidden className="size-5" />
         </SubmitButton>

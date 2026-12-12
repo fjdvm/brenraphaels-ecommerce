@@ -21,6 +21,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { emailMaximumLength, passwordMaximumLength } from "@/lib/validators/fields";
 import { useReportLoading } from "@/hooks/use-loading-bar";
 import { googleErrorMessages, type GoogleError } from "@/lib/customer/google-sign-in";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 const initialSignInFormState: SignInFormState = {};
 
@@ -30,6 +31,7 @@ export function SignInForm({ next, googleError }: { next?: string; googleError?:
     initialSignInFormState,
   );
   useReportLoading(pending);
+  const [ready, readyRef] = useFormReady();
 
   if (state.unverifiedEmail) {
     return (
@@ -52,7 +54,7 @@ export function SignInForm({ next, googleError }: { next?: string; googleError?:
       {googleError ? <AuthError>{googleErrorMessages[googleError]}</AuthError> : null}
       <GoogleButton next={next} />
       <AuthOrDivider />
-      <form action={action} className="flex flex-col gap-[22px]">
+      <form action={action} className="flex flex-col gap-[22px]" ref={readyRef}>
         {next ? <input type="hidden" name="next" value={next} /> : null}
         <div className="flex flex-col gap-2">
           <Label htmlFor="email" required className={fieldLabelClass}>
@@ -90,7 +92,7 @@ export function SignInForm({ next, googleError }: { next?: string; googleError?:
           </p>
         </div>
         {state.message ? <AuthError>{state.message}</AuthError> : null}
-        <Button variant="pill" size="pill-lg" className="w-full" disabled={pending} type="submit">
+        <Button variant="pill" size="pill-lg" className="w-full" disabled={!ready || pending} type="submit">
           {pending ? "Signing in…" : "Sign in"}
           {pending ? null : <ArrowRight aria-hidden className="size-5" />}
         </Button>

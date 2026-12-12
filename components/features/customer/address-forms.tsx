@@ -24,6 +24,7 @@ import { formatAddressLine } from "@/lib/address/format";
 import type { CustomerAddress } from "@/lib/customer/visitor";
 import { cn } from "@/lib/utils";
 import { sanitizePostalCodeInput, sanitizeStreetInput } from "./input-sanitizers";
+import { useFormReady } from "@/hooks/use-form-ready";
 import { useReportLoading } from "@/hooks/use-loading-bar";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -216,6 +217,7 @@ function AddressForm({
     initialProfileAddressState,
   );
   useReportLoading(pending);
+  const [ready, readyRef] = useFormReady();
   const suffix = address ? `-${address.id}` : "-new";
   const streetError = state.fieldErrors?.street?.[0];
   const postalError = state.fieldErrors?.postalCode?.[0];
@@ -231,7 +233,7 @@ function AddressForm({
   };
 
   return (
-    <form action={action} className="flex flex-col gap-5 border border-line bg-white p-6 sm:p-10">
+    <form action={action} className="flex flex-col gap-5 border border-line bg-white p-6 sm:p-10" ref={readyRef}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-serif text-[28px] leading-[1.25] text-primary">{address ? "Edit address" : "Add address"}</h2>
         {address ? (
@@ -326,7 +328,7 @@ function AddressForm({
         <Button onClick={onCancel} size="pill-sm" type="button" variant="link">
           Cancel
         </Button>
-        <Button loading={pending} size="pill-lg" type="submit" variant="pill">
+        <Button disabled={!ready} loading={pending} size="pill-lg" type="submit" variant="pill">
           {pending ? "Saving…" : "Save address"}
         </Button>
       </div>

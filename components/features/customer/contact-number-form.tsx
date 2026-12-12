@@ -12,6 +12,7 @@ import { fieldClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
 import { sanitizePhoneInput } from "@/components/features/customer/input-sanitizers";
 import { useReportLoading } from "@/hooks/use-loading-bar";
+import { useFormReady } from "@/hooks/use-form-ready";
 
 const initialProfileContactNumberState: ProfileContactNumberState = {};
 
@@ -27,11 +28,12 @@ export function ContactNumberForm({
     initialProfileContactNumberState,
   );
   useReportLoading(pending);
+  const [ready, readyRef] = useFormReady();
   const error = state.fieldErrors?.contactNumber?.[0];
   const errorId = "contact-number-error";
 
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form action={action} className="flex flex-col gap-5" ref={readyRef}>
       <SettingsField htmlFor="email" label="Email">
         <Input
           aria-readonly="true"
@@ -63,7 +65,7 @@ export function ContactNumberForm({
             Your contact number has been saved.
           </p>
         ) : null}
-        <Button loading={pending} size="pill-sm" type="submit" variant="pill">
+        <Button disabled={!ready} loading={pending} size="pill-sm" type="submit" variant="pill">
           {pending ? "Saving…" : "Save changes"}
         </Button>
       </div>
