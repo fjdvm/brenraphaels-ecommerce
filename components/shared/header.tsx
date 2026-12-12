@@ -136,7 +136,7 @@ function AboutMenu({ label, items }: { label: string; items: NavLink[] }) {
       </button>
       {open && (
         <div className="absolute left-0 top-full z-10 pt-3">
-          <div className="min-w-56 overflow-hidden border border-outline-variant/60 bg-surface py-2 text-on-surface shadow-lg">
+          <div className="header-popover min-w-56 overflow-hidden border border-outline-variant/60 bg-surface py-2 text-on-surface shadow-lg">
             {items.map((link) => (
               <Link
                 key={link.href}
@@ -239,7 +239,7 @@ export function Header({
         <Link href="/" className="flex items-center gap-3 md:w-80">
           <Brand light={transparent} />
         </Link>
-        <nav className="hidden flex-1 items-center justify-center gap-9 text-[15px] md:flex">
+        <nav className="header-links hidden flex-1 items-center justify-center gap-9 text-[15px] md:flex">
           {links.map((link) =>
             "children" in link ? (
               <AboutMenu
@@ -259,7 +259,7 @@ export function Header({
             ),
           )}
         </nav>
-        <div className="hidden items-center justify-end gap-5 text-[15px] md:flex md:w-80">
+        <div className="header-links hidden items-center justify-end gap-5 text-[15px] md:flex md:w-80">
           <button
             type="button"
             aria-label="Search the shop"

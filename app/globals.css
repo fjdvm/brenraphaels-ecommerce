@@ -392,3 +392,9 @@ body:has(.careers-theme) {
     animation: none;
   }
 }
+
+/* Over the dark hero the header is transparent: its links lighten on hover instead of turning violet,
+   which the violet hero would hide. Dropdown panels (light surfaces) keep their own hover colours. */
+header[data-theme="dark"] .header-links :is(a, button):not(.header-popover *):hover {
+  color: var(--lavender);
+}

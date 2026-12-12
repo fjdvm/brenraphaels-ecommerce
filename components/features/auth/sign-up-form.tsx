@@ -36,13 +36,13 @@ import { useFormReady } from "@/hooks/use-form-ready";
 function PasswordRules({ password }: { password: string }) {
   const met = metPasswordRules(password);
   return (
-    <ul aria-label="Password rules" className="flex flex-wrap gap-2">
+    <ul aria-label="Password rules" className="flex flex-col gap-1.5">
       {passwordRules.map((rule, index) => (
         <li
           key={rule.label}
           className={cn(
-            "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs tracking-[0.35px]",
-            met[index] ? "bg-success-soft text-success" : "bg-surface-container-low text-muted",
+            "flex items-center gap-2 text-xs tracking-[0.35px]",
+            met[index] ? "text-success" : "text-muted",
           )}
         >
           <Check aria-hidden className="size-3.5" />

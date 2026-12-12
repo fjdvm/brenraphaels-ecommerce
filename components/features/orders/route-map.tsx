@@ -76,5 +76,5 @@ export function RouteMap({ shop, dropOff, rider, route, title }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shop.lat, shop.lng, dropOff?.lat, dropOff?.lng, rider?.lat, rider?.lng, route]);
 
-  return <div ref={containerRef} role="img" aria-label={title} className="h-[420px] w-full border border-line bg-white lg:h-[calc(100dvh-300px)] lg:min-h-[480px]" />;
+  return <div ref={containerRef} role="img" aria-label={title} className="relative isolate z-0 h-[420px] w-full border border-line bg-white lg:h-[calc(100dvh-300px)] lg:min-h-[480px]" />;
 }
