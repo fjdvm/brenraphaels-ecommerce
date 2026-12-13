@@ -652,6 +652,13 @@
       "when": 1798646400000,
       "tag": "0092_cancel_review",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1798732800000,
+      "tag": "0093_manual_refunds",
+      "breakpoints": true
     }
   ]
 }

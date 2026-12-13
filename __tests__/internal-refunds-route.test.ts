@@ -43,17 +43,13 @@ test("refuses another scope", async () => {
   expect((await issue(body(), auth({ audience: "brenraphaels-xendit", scope: "xendit:read" }))).status).toBe(401);
 });
 
-test("issues a refund, and answers 200 with the failed refund when Xendit refuses", async () => {
+test("issues a pending manual refund with the full account to send it to, and never calls Xendit", async () => {
   const ok = await issue(body());
   expect(ok.status).toBe(200);
   expect(ok.headers.get("Cache-Control")).toBe("no-store");
-  expect((await ok.json()).refund).toMatchObject({ status: "pending", rail: "xendit-refund", xenditId: "rfd_1", orderId, approvedByName: "Ana Reyes" });
-
-  await db.delete(orderRefunds);
-  xendit = () => Response.json({ message: "INSUFFICIENT_BALANCE" }, { status: 400 });
-  const refused = await issue(body());
-  expect(refused.status).toBe(200);
-  expect((await refused.json()).refund).toMatchObject({ status: "failed", failureReason: "INSUFFICIENT_BALANCE" });
+  expect((await ok.json()).refund).toMatchObject({ status: "pending", rail: "manual", xenditId: null, orderId, approvedByName: "Ana Reyes",
+    destination: { method: "gcash", accountName: "Maria Santos", accountNumber: "09171234567", bankName: null, source: "contact-number" } });
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 test("bad input is 400 and an over-refund is 409", async () => {
@@ -74,23 +70,26 @@ test("lists refunds in a period", async () => {
   expect((await GET(new Request("https://shop.test/api/internal/refunds?from=soon", { headers: auth() }))).status).toBe(400);
 });
 
-test("retry needs a failed refund; manual records a failed one as sent", async () => {
+test("retry needs a failed refund; manual marks a pending one Refunded with the amount, reference and screenshot", async () => {
   const pending = (await (await issue(body())).json()).refund;
   const retry = await import("../app/api/internal/refunds/[id]/retry/route");
   const refusedRetry = await retry.POST(new Request("https://shop.test/x", { method: "POST", headers: auth() }), ctx(pending.id));
   expect(refusedRetry.status).toBe(409);
   expect(await refusedRetry.json()).toEqual({ error: "Only a failed refund can be sent again." });
 
-  await db.update(orderRefunds).set({ status: "failed" });
   const manual = await import("../app/api/internal/refunds/[id]/manual/route");
-  const done = await manual.POST(new Request("https://shop.test/x", { method: "POST", headers: { ...auth(), "Content-Type": "application/json" },
-    body: JSON.stringify({ proofFileId: "f1", reference: "GC-1", recordedByName: "Ben Cruz" }) }), ctx(pending.id));
+  const mark = (payload: Record<string, unknown>) => manual.POST(new Request("https://shop.test/x", { method: "POST", headers: { ...auth(), "Content-Type": "application/json" },
+    body: JSON.stringify(payload) }), ctx(pending.id));
+  expect((await mark({ amountInCentavos: 35500, reference: "GC-1", recordedByName: "Ben Cruz" })).status).toBe(400);
+  expect((await mark({ amountInCentavos: 35500, proofFileId: "f1", recordedByName: "Ben Cruz" })).status).toBe(400);
+  const done = await mark({ amountInCentavos: 35000, proofFileId: "f1", reference: "GC-1", recordedByName: "Ben Cruz" });
   expect(done.status).toBe(200);
-  expect((await done.json()).refund).toMatchObject({ status: "manual-done", rail: "manual" });
+  expect((await done.json()).refund).toMatchObject({ status: "manual-done", rail: "manual", amountInCentavos: 35000, manualReference: "GC-1", recordedByName: "Ben Cruz" });
 });
 
-test("check asks Xendit about a pending refund; restart issues a cancelled Order's refund once", async () => {
-  const pending = (await (await issue(body())).json()).refund;
+test("check asks Xendit about an older pending Xendit refund; restart issues a cancelled Order's refund once", async () => {
+  const [pending] = await db.insert(orderRefunds).values({ id: "ref_old", orderId, customerId: "c1", source: "cancellation", sourceId: "old-1", amountInCentavos: 35500,
+    rail: "xendit-refund", status: "pending", xenditInvoiceId: "inv_1", xenditId: "rfd_1", approvedByName: "Ana Reyes" }).returning();
   xendit = () => Response.json({ id: "rfd_1", reference_id: pending.id, status: "SUCCEEDED", amount: 355 });
   const check = await import("../app/api/internal/refunds/[id]/check/route");
   const checked = await check.POST(new Request("https://shop.test/x", { method: "POST", headers: auth() }), ctx(pending.id));

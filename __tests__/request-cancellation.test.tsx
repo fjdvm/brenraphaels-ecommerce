@@ -58,7 +58,7 @@ test("a cancellation in review shows the reason as its label and note", () => {
 });
 
 test.each([
-  [{ state: "pending", amountInCentavos: 35500 }, "Refund pending: ₱355.00"],
+  [{ state: "pending", amountInCentavos: 35500 }, "Refund pending: our team will send ₱355.00"],
   [{ state: "refunded", amountInCentavos: 35500 }, "Refunded ₱355.00"],
   [{ state: "delayed", amountInCentavos: 35500 }, "Refund of ₱355.00 delayed"],
 ] as const)("a cancelled paid Order shows its refund %o", (refund, text) => {
@@ -69,4 +69,16 @@ test.each([
 test("no refund line without a refund", () => {
   const { container } = render(<CancellationRefundLine refund={null} />);
   expect(container.textContent).toBe("");
+});
+
+test("a refund marked Refunded by hand shows its reference number and the transfer screenshot (2026-12-13)", () => {
+  render(<CancellationRefundLine refund={{ state: "refunded", amountInCentavos: 35500, refundId: "ref_abc", reference: "GC-12345", hasProof: true }} />);
+  expect(screen.getByText("GC-12345")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "View transfer screenshot" }).getAttribute("href")).toBe("/api/refunds/ref_abc/proof");
+});
+
+test("a pending refund shows no reference or screenshot", () => {
+  render(<CancellationRefundLine refund={{ state: "pending", amountInCentavos: 35500, refundId: "ref_abc" }} />);
+  expect(screen.queryByRole("link", { name: "View transfer screenshot" })).toBeNull();
+  expect(screen.getByRole("status", { name: "Refund" }).textContent).toBe("Refund pending: our team will send ₱355.00 back to you.");
 });

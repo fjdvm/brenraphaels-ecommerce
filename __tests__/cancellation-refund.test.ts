@@ -15,14 +15,15 @@ const deps = () => ({ db, xendit, mail: async () => undefined });
 beforeEach(async () => { client = await createTestDatabase(); vi.clearAllMocks(); });
 afterEach(async () => { await client.close(); });
 
-test("a paid Order that is cancelled is refunded in full, once, under the approver's name", async () => {
+test("a paid Order that is cancelled opens a refund in full, once, under the approver's name", async () => {
   let order;
   ({ db, order } = await seedPaidOrder(client, { status: "cancelled", paidAt: new Date(), totalInCentavos: 35500 }));
   await db.insert(orderXenditInvoices).values({ id: "inv_1", orderId: order.id, amountInCentavos: 35500, status: "PAID", invoiceUrl: "https://x", expiresAt: new Date(), paidAt: new Date(), paidAmountInCentavos: 35500, paymentChannel: "GCASH" });
   const refund = await refundCancelledOrder(deps(), { orderId: order.id, approvedByName: "Ana Reyes" });
-  expect(refund).toMatchObject({ source: "cancellation", sourceId: `order-${order.id}`, amountInCentavos: 35500, status: "pending", approvedByName: "Ana Reyes" });
+  expect(refund).toMatchObject({ source: "cancellation", sourceId: `order-${order.id}`, amountInCentavos: 35500, rail: "manual", status: "pending", approvedByName: "Ana Reyes" });
   expect((await refundCancelledOrder(deps(), { orderId: order.id, approvedByName: "Ana Reyes" }))?.id).toBe(refund?.id);
-  expect(xendit.createRefund).toHaveBeenCalledTimes(1);
+  // Sent by hand since 2026-12-13: nothing goes to Xendit.
+  expect(xendit.createRefund).not.toHaveBeenCalled();
 });
 
 test("an unpaid Order needs no refund", async () => {

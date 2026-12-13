@@ -12,8 +12,9 @@ const base = { orderId: 7, amountInCentavos: 35500, destinationMethod: "gcash" a
 
 test("the three refund emails say where the money goes", () => {
   const started = renderRefundEmail("refund-started", base);
-  expect(started.subject).toBe("Your ₱355.00 refund for Order #7 is on its way");
-  expect(started.text.split("\n")[0]).toBe("₱355.00 is on its way back to your GCash.");
+  expect(started.subject).toBe("Your ₱355.00 refund for Order #7 was approved");
+  expect(started.text.split("\n")[0]).toBe("Your refund of ₱355.00 was approved. Our team will send it to your GCash.");
+  expect(renderRefundEmail("refund-started", { ...base, destinationMasked: "•••••••4567" }).text.split("\n")[0]).toBe("Your refund of ₱355.00 was approved. Our team will send it to your GCash •••••••4567.");
   const sent = renderRefundEmail("refund-sent", { ...base, destinationMethod: "bank-transfer" });
   expect(sent.subject).toBe("Your refund for Order #7 has been sent");
   expect(sent.text.split("\n")[0]).toBe("Your refund of ₱355.00 has been sent to your bank account.");

@@ -7,19 +7,26 @@ import { nextStatus, type RefundEvent } from "./status";
 
 export type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 export type Refund = typeof orderRefunds.$inferSelect;
-export type RefundPatch = Partial<Pick<Refund, "rail" | "xenditId" | "failureReason" | "proofFileId" | "manualReference" | "payoutChannel" | "destinationMethod" | "destinationMasked" | "retryCount">>;
+export type RefundPatch = Partial<Pick<Refund, "rail" | "xenditId" | "failureReason" | "proofFileId" | "manualReference" | "payoutChannel" | "destinationMethod" | "destinationMasked" | "retryCount" | "amountInCentavos" | "recordedByName">>;
 
 /** What CREOMS sees of a refund. CREOMS mirrors this type. */
 export type RefundView = {
   id: string; orderId: number; source: Refund["source"]; sourceId: string; amountInCentavos: number; rail: Refund["rail"]; status: Refund["status"];
   xenditId: string | null; destinationMethod: Refund["destinationMethod"]; destinationMasked: string | null; failureReason: string | null;
   approvedByName: string; createdAt: string; settledAt: string | null;
+  /** The full account a Manager sends it to, by hand (2026-12-13). Only CREOMS reads this view. */
+  destination: { method: NonNullable<Refund["destinationMethod"]>; accountName: string; accountNumber: string; bankName: string | null; source: Refund["destinationSource"] } | null;
+  manualReference: string | null; recordedByName: string | null;
 };
 
 export const toRefundView = (r: Refund): RefundView => ({
   id: r.id, orderId: r.orderId, source: r.source, sourceId: r.sourceId, amountInCentavos: r.amountInCentavos, rail: r.rail, status: r.status,
   xenditId: r.xenditId, destinationMethod: r.destinationMethod, destinationMasked: r.destinationMasked, failureReason: r.failureReason,
   approvedByName: r.approvedByName, createdAt: r.createdAt.toISOString(), settledAt: r.settledAt?.toISOString() ?? null,
+  destination: r.destinationMethod && r.destinationAccountName && r.destinationAccountNumber
+    ? { method: r.destinationMethod, accountName: r.destinationAccountName, accountNumber: r.destinationAccountNumber, bankName: r.destinationBankName, source: r.destinationSource }
+    : null,
+  manualReference: r.manualReference, recordedByName: r.recordedByName,
 });
 
 export function createRefundStore(db: Db) {

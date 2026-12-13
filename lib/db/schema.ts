@@ -859,6 +859,17 @@ export const orderRefunds = pgTable("order_refunds", {
   approvedByName: text("approved_by_name").notNull(),
   proofFileId: text("proof_file_id"),
   manualReference: text("manual_reference"),
+  /**
+   * Where a Manager sends a refund by hand (owner's decision, 2026-12-13), in full: the account the Customer gave, their saved
+   * refund account, or their account's contact number. Only Staff-facing APIs read it; it never reaches another Customer.
+   */
+  destinationAccountName: text("destination_account_name"),
+  destinationAccountNumber: text("destination_account_number"),
+  destinationBankName: text("destination_bank_name"),
+  /** "request" (given on this refund request), "saved" (their saved refund account) or "contact-number" (their account's number). */
+  destinationSource: text("destination_source", { enum: ["request", "saved", "contact-number"] }),
+  /** The Manager who marked it Refunded after sending the money. */
+  recordedByName: text("recorded_by_name"),
   /** The delivery fee this refund keeps after a failed delivery the Customer caused, and that failure's reason (owner's decision, 2026-12-06). */
   deliveryFeeKeptInCentavos: integer("delivery_fee_kept_in_centavos"),
   deliveryFeeKeptReason: text("delivery_fee_kept_reason"),

@@ -11,7 +11,7 @@ import { applyLalamoveEvent } from "../lib/orders/lalamove-booking";
 import { applyXenditInvoice } from "../lib/orders/online-payment";
 import { XenditError, type XenditClient, type XenditInvoice } from "../lib/payments/xendit";
 import { giveRefundDestination } from "../lib/refunds/customer-destination";
-import { issueRefund, switchToPayout, UNCONFIRMED, type RefundMailKind } from "../lib/refunds/issue-refund";
+import { issueRefund, switchToPayout, type RefundMailKind } from "../lib/refunds/issue-refund";
 import { accountTicketSubject, remindWaitingRefunds, type ReminderKind } from "../lib/refunds/reminders";
 import { seedPaidOrder, type TestDb } from "./helpers/refund-fixtures";
 import { createTestDatabase } from "./helpers/test-database";
@@ -150,20 +150,20 @@ describe("refunds that fail", () => {
   }
   const input = (orderId: number) => ({ orderId, source: "cancellation" as const, sourceId: "cancel-1", amountInCentavos: 35500, approvedByName: "Ana Reyes", reason: "CANCELLATION" as const });
 
-  test("Xendit down during approval: the refund stays pending under the same key, never failed, and nothing is sent twice", async () => {
+  test("an approval never reaches Xendit, even when it is down: the refund waits for a Manager to send it by hand", async () => {
     const order = await paidWithGcash();
     const xendit = fakeXendit({ createRefund: async () => { throw new XenditError("The operation was aborted due to timeout"); } });
     const refund = await issueRefund(deps(xendit), input(order.id));
-    expect(refund).toMatchObject({ status: "pending", failureReason: UNCONFIRMED });
+    expect(refund).toMatchObject({ rail: "manual", status: "pending", failureReason: null });
+    expect(xendit.createRefund).not.toHaveBeenCalled();
     expect((await db.select().from(orders))[0].status).toBe("cancelled");
-    expect(mails).toEqual([]);
   });
 
   test("Xendit refuses a GCash refund, then a Manager switches it to a payout: the Customer gets the account link, and it is paid under a new key", async () => {
     const order = await paidWithGcash();
-    const refused = await issueRefund(deps(fakeXendit({ createRefund: async () => { throw new XenditError("ACCOUNT_ACCESS_BLOCKED", 400); } })), input(order.id));
-    expect(refused).toMatchObject({ status: "failed", rail: "xendit-refund" });
-    expect(mails).toEqual([{ kind: "refund-failed", refundId: refused.id }]);
+    // An older refund made through Xendit before 2026-12-13, which Xendit refused.
+    const [refused] = await db.insert(orderRefunds).values({ id: "ref_old", orderId: order.id, customerId: "c1", source: "cancellation", sourceId: "cancel-1", amountInCentavos: 35500,
+      rail: "xendit-refund", status: "failed", xenditInvoiceId: "inv_1", failureReason: "ACCOUNT_ACCESS_BLOCKED", approvedByName: "Ana Reyes" }).returning();
 
     const switched = await switchToPayout(deps(fakeXendit()), refused.id);
     expect(switched).toMatchObject({ status: "waiting-destination", rail: "xendit-payout", failureReason: null, xenditId: null, retryCount: 1 });
@@ -178,7 +178,8 @@ describe("refunds that fail", () => {
 
   test("only a failed e-wallet refund can be switched", async () => {
     const order = await paidWithGcash();
-    const pending = await issueRefund(deps(fakeXendit()), input(order.id));
+    const [pending] = await db.insert(orderRefunds).values({ id: "ref_old", orderId: order.id, customerId: "c1", source: "cancellation", sourceId: "cancel-1", amountInCentavos: 35500,
+      rail: "xendit-refund", status: "pending", xenditInvoiceId: "inv_1", approvedByName: "Ana Reyes" }).returning();
     await expect(switchToPayout(deps(fakeXendit()), pending.id)).rejects.toThrow(/Only a failed GCash or Maya refund/);
     await db.update(orderRefunds).set({ status: "failed", rail: "xendit-payout" }).where(eq(orderRefunds.id, pending.id));
     await expect(switchToPayout(deps(fakeXendit()), pending.id)).rejects.toThrow(/Only a failed GCash or Maya refund/);

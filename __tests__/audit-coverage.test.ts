@@ -43,6 +43,7 @@ const exempt: Record<string, string> = {
   "app/(site)/(protected)/checkout/actions.ts#quoteCheckoutDelivery": "read-only: a delivery fee quote; nothing is saved",
   "app/(site)/(protected)/profile/notifications/actions.ts#notificationsLiveUrl": "read-only: returns a socket URL",
   "app/(site)/(protected)/profile/orders/actions.ts#ordersLiveUrl": "read-only: returns a socket URL",
+  "app/(site)/(protected)/profile/orders/actions.ts#refundAccountPrefill": "read-only: the Customer's own saved refund account or contact number",
   "app/(site)/(protected)/support/actions.ts#ticketLiveUrl": "read-only: returns a socket URL",
   "app/(site)/storefront-live-actions.ts#storefrontLiveUrl": "read-only: returns a socket URL",
   "app/(site)/cart/actions.ts#getPersistedCart": "read-only: reads the Cart",

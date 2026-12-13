@@ -2,10 +2,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const { requestRefund, refresh } = vi.hoisted(() => ({ requestRefund: vi.fn(), refresh: vi.fn() }));
+const { requestRefund, refresh, prefill } = vi.hoisted(() => ({ requestRefund: vi.fn(), refresh: vi.fn(), prefill: vi.fn() }));
 vi.mock("@/app/(site)/(protected)/profile/orders/actions", () => ({
   cancelOrder: vi.fn(), withdrawCancelRequest: vi.fn(), submitOrderFeedback: vi.fn(), markOrderReceived: vi.fn(), payOrderOnline: vi.fn(),
-  requestRefundForFailedDelivery: requestRefund,
+  requestRefundForFailedDelivery: requestRefund, refundAccountPrefill: prefill,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
@@ -14,7 +14,20 @@ import type { CancellationStatus } from "@/lib/orders/cancellation-status";
 import type { Order } from "@/lib/orders/orders";
 
 afterEach(cleanup);
-beforeEach(() => { requestRefund.mockReset(); refresh.mockReset(); });
+beforeEach(() => {
+  requestRefund.mockReset(); refresh.mockReset(); prefill.mockReset();
+  // The Customer's contact number, pre-filled as GCash (owner's decision, 2026-12-13).
+  prefill.mockResolvedValue({ method: "gcash", accountName: "Maria Santos", accountNumber: "09171234567", bankName: null });
+});
+
+/** Opens Request refund, waits for the pre-filled account and ticks the confirmation. */
+async function openAndConfirm() {
+  fireEvent.click(screen.getByRole("button", { name: "Request refund" }));
+  const dialog = screen.getByRole("dialog");
+  await waitFor(() => expect((within(dialog).getByLabelText("Mobile number") as HTMLInputElement).value).toBe("09171234567"));
+  fireEvent.click(within(dialog).getByRole("checkbox"));
+  return dialog;
+}
 
 const order = (status: Order["status"], extra: Partial<Order> = {}): Order => ({
   id: 5084, fulfillmentMethod: "delivery", paymentMethod: "gcash", status, subtotalInCentavos: 20_000, deliveryFeeInCentavos: 14_400, totalInCentavos: 34_400,
@@ -58,12 +71,11 @@ describe("a failed unreachable delivery on My orders", () => {
     let finish: (value: { ok: true }) => void = () => {};
     requestRefund.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     renderFailed();
-    fireEvent.click(screen.getByRole("button", { name: "Request refund" }));
-    const dialog = screen.getByRole("dialog");
-    expect(dialog.textContent).toContain("We'll refund ₱200.00 (your delivery fee of ₱144.00 is kept because the rider couldn't reach you). A manager reviews it first.");
+    const dialog = await openAndConfirm();
+    expect(dialog.textContent).toContain("We'll refund ₱200.00 (your delivery fee of ₱144.00 is kept because the rider couldn't reach you). A manager reviews it first, then our team sends it to the account below.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Yes, request refund" }));
     await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Requesting…" })).toBeTruthy());
-    expect(requestRefund).toHaveBeenCalledWith(5084);
+    expect(requestRefund).toHaveBeenCalledWith(5084, { method: "gcash", accountName: "Maria Santos", accountNumber: "09171234567", confirmed: true });
     finish({ ok: true });
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
@@ -71,7 +83,7 @@ describe("a failed unreachable delivery on My orders", () => {
   test("a refusal is shown in words", async () => {
     requestRefund.mockResolvedValue({ ok: false, message: "A manager already decided." });
     renderFailed();
-    fireEvent.click(screen.getByRole("button", { name: "Request refund" }));
+    await openAndConfirm();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Yes, request refund" }));
     expect((await screen.findByRole("alert")).textContent).toContain("A manager already decided.");
     expect(refresh).not.toHaveBeenCalled();
@@ -83,9 +95,9 @@ describe("a failed unreachable delivery on My orders", () => {
     expect(screen.queryByRole("button", { name: "Request refund" })).toBeNull();
   });
 
-  test("an approved request not yet settled says the refund is on its way and never offers Request refund again", () => {
+  test("an approved request not yet settled says our team is sending the refund and never offers Request refund again", () => {
     renderFailed({ status: "approved", reason: null, declineReason: null });
-    expect(screen.getByText("Refund approved · it's on its way")).toBeTruthy();
+    expect(screen.getByText("Refund approved · our team is sending it")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Request refund" })).toBeNull();
     expect(screen.getByRole("link", { name: "Raise a ticket" })).toBeTruthy();
   });
