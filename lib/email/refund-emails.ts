@@ -14,6 +14,10 @@ export type RefundEmailKind = (typeof REFUND_EMAIL_KINDS)[number];
 
 export type RefundEmail = {
   orderId: number; amountInCentavos: number; destinationMethod: "gcash" | "maya" | "bank-transfer" | null; link: string;
+  /** The account the team sends it to, masked to its last four digits ("•••••••4567"). */
+  destinationMasked?: string | null;
+  /** The transfer's reference number, once a Manager marked the refund Refunded by hand. */
+  reference?: string | null;
   /** The delivery fee left out of the refund after a failed delivery the Customer caused (owner's decision, 2026-12-06). */
   deliveryFeeKept?: { amountInCentavos: number; reason: string } | null;
 };
@@ -45,17 +49,18 @@ export function renderRefundEmail(kind: RefundEmailKind, refund: RefundEmail) {
   const amount = formatPeso(refund.amountInCentavos);
   const order = `Order #${refund.orderId}`;
   const copy = {
+    // Refunds are sent by hand since 2026-12-13: this is the approval, and "refund-sent" follows once the team sent it.
     "refund-started": {
-      subject: `Your ${amount} refund for ${order} is on its way`,
-      line: `${amount} is on its way back to your ${destination(refund.destinationMethod)}.`,
+      subject: `Your ${amount} refund for ${order} was approved`,
+      line: `Your refund of ${amount} was approved. Our team will send it to your ${destination(refund.destinationMethod)}${refund.destinationMasked ? ` ${refund.destinationMasked}` : ""}.`,
       more: "We'll email you again once it has been sent.",
-      headline: "Your refund is on its way",
+      headline: "Your refund was approved",
       button: { label: "View your Order", href: viewOrderUrl(refund.orderId) },
     },
     "refund-sent": {
       subject: `Your refund for ${order} has been sent`,
-      line: `Your refund of ${amount} has been sent to your ${destination(refund.destinationMethod)}.`,
-      more: "It may take a short while to show in your account.",
+      line: `Your refund of ${amount} has been sent to your ${destination(refund.destinationMethod)}${refund.destinationMasked ? ` ${refund.destinationMasked}` : ""}.`,
+      more: `${refund.reference ? `Reference number: ${refund.reference}. ` : ""}It may take a short while to show in your account.`,
       headline: "Your refund was sent",
       button: { label: "View your Order", href: viewOrderUrl(refund.orderId) },
     },

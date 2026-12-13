@@ -64,6 +64,17 @@ export function CancellationRefundLine({ refund }: { refund: CancellationRefundS
   if (!refund) return null;
   const text = refund.state === "refunded" ? `Refunded ${formatPeso(refund.amountInCentavos)}`
     : refund.state === "delayed" ? `Refund of ${formatPeso(refund.amountInCentavos)} delayed. We're on it and will email you.`
-      : `Refund pending: ${formatPeso(refund.amountInCentavos)} is on its way back to you.`;
-  return <p className="text-sm text-body" role="status" aria-label="Refund">{text}</p>;
+      : `Refund pending: our team will send ${formatPeso(refund.amountInCentavos)} back to you.`;
+  const proof = refund.state === "refunded" && refund.hasProof && refund.refundId;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-sm text-body" role="status" aria-label="Refund">{text}</p>
+      {refund.state === "refunded" && refund.reference ? <p className="text-sm text-body">Reference number: <span className="font-medium text-ink">{refund.reference}</span></p> : null}
+      {proof ? (
+        <a className="text-sm font-medium text-primary underline underline-offset-4" href={`/api/refunds/${encodeURIComponent(refund.refundId!)}/proof`} rel="noreferrer" target="_blank">
+          View transfer screenshot
+        </a>
+      ) : null}
+    </div>
+  );
 }

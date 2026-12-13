@@ -8,7 +8,7 @@ import type { Db, Refund } from "./store";
 const manilaDate = (at: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(at);
 
 /**
- * A Return's refund reached the Customer (Xendit confirmed it, or a Manager recorded it as sent by hand): the Return
+ * A Return's refund reached the Customer (a Manager marked it Refunded after sending it by hand, or, for an older one, Xendit confirmed it): the Return
  * becomes Refunded with what was sent. Only a Return still waiting for its refund moves; anything else is left alone.
  */
 export async function completeReturnRefund(db: Db, refund: Refund) {
@@ -25,7 +25,7 @@ export async function completeReturnRefund(db: Db, refund: Refund) {
       refundPaidOn: manilaDate(at), refundReference: refund.manualReference ?? refund.xenditId ?? refund.id,
       ...(refund.proofFileId ? { refundProofFileId: refund.proofFileId } : {}),
     }).where(eq(orderReturns.id, returnId)).returning();
-    await tx.insert(orderReturnHistory).values({ returnId, status: "refunded", actorType: "staff", actorId: "xendit", actorName: refund.approvedByName, occurredAt: at });
+    await tx.insert(orderReturnHistory).values({ returnId, status: "refunded", actorType: "staff", actorId: refund.rail === "manual" ? "manual" : "xendit", actorName: refund.recordedByName ?? refund.approvedByName, occurredAt: at });
     const [order] = await tx.select({ customerId: orders.customerId }).from(orders).where(eq(orders.id, updated.orderId));
     const content = returnNoticeContent(updated, "");
     if (content && order) await tx.insert(customerNotifications).values({

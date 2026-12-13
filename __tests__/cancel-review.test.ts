@@ -53,5 +53,5 @@ test("the Customer sees the latest cancellation refund of each Order, never a Re
   await insert("r1", "cancellation", "failed", "2026-12-13T01:00:00Z");
   await insert("r2", "cancellation", "succeeded", "2026-12-13T02:00:00Z");
   await insert("r3", "return", "pending", "2026-12-13T03:00:00Z");
-  expect((await listCustomerCancellationRefunds(db, "customer-1")).get(id)).toEqual({ state: "refunded", amountInCentavos: 35500 });
+  expect((await listCustomerCancellationRefunds(db, "customer-1")).get(id)).toMatchObject({ state: "refunded", amountInCentavos: 35500 });
 });

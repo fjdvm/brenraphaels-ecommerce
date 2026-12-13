@@ -8,7 +8,8 @@ export type RefundEvent = "xendit-pending" | "xendit-succeeded" | "xendit-failed
  */
 const MOVES: Partial<Record<RefundStatus, Partial<Record<RefundEvent, RefundStatus>>>> = {
   "waiting-destination": { "destination-saved": "pending", manual: "manual-done" },
-  pending: { "xendit-succeeded": "succeeded", "xendit-failed": "failed" },
+  // A pending manual refund is marked Refunded by the Manager who sent it (owner's decision, 2026-12-13).
+  pending: { "xendit-succeeded": "succeeded", "xendit-failed": "failed", manual: "manual-done" },
   // A refused GCash or Maya refund can become a payout to an account the Customer gives (epic-crms#914).
   failed: { retry: "pending", manual: "manual-done", "switch-to-payout": "waiting-destination" },
 };

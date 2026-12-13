@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { orderLines, orderReturnItems, orderReturns, orderXenditInvoices } from "../lib/db/schema";
 import type { XenditClient } from "../lib/payments/xendit";
-import { settleFromXendit } from "../lib/refunds/issue-refund";
+import { recordManualRefund } from "../lib/refunds/issue-refund";
 import { issueReturnRefund } from "../lib/refunds/return-refund";
 import { seedPaidOrder, type TestDb } from "./helpers/refund-fixtures";
 import { createTestDatabase } from "./helpers/test-database";
@@ -34,21 +34,22 @@ async function approvedReturn(patch: Partial<typeof orderReturns.$inferInsert> =
   return ret.id;
 }
 
-test("an approved refund Return is refunded through Xendit for its items, named after the Manager", async () => {
-  const id = await approvedReturn();
+test("an approved refund Return opens a manual refund for its items, to the account the Customer gave, named after the Manager", async () => {
+  const id = await approvedReturn({ refundMethod: "maya", refundAccountName: "Maria Santos", refundAccountNumber: "09998887777" });
   const refund = await issueReturnRefund(deps(), id, staff);
-  expect(refund).toMatchObject({ source: "return", sourceId: String(id), amountInCentavos: 20000, status: "pending", approvedByName: "Mario Cruz" });
+  expect(refund).toMatchObject({ source: "return", sourceId: String(id), amountInCentavos: 20000, rail: "manual", status: "pending", approvedByName: "Mario Cruz",
+    destinationMethod: "maya", destinationAccountNumber: "09998887777", destinationSource: "request" });
   expect((await db.select().from(orderReturns).where(eq(orderReturns.id, id)))[0].status).toBe("approved");
   expect((await issueReturnRefund(deps(), id, staff)).id).toBe(refund.id);
-  expect(xendit.createRefund).toHaveBeenCalledTimes(1);
+  expect(xendit.createRefund).not.toHaveBeenCalled();
 });
 
-test("when Xendit confirms the money, the Return is Refunded with Xendit's id as the reference", async () => {
+test("when a Manager marks it Refunded, the Return is Refunded with the amount sent and their reference", async () => {
   const id = await approvedReturn();
-  await issueReturnRefund(deps(), id, staff);
-  await settleFromXendit(deps(), "refund", "rfd_r1");
+  const refund = await issueReturnRefund(deps(), id, staff);
+  await recordManualRefund(deps(), refund.id, { amountInCentavos: 20000, reference: "GC-555", proofFileId: "f1", recordedByName: "Mario Cruz" });
   const [ret] = await db.select().from(orderReturns).where(eq(orderReturns.id, id));
-  expect(ret).toMatchObject({ status: "refunded", refundAmountInCentavos: 20000, refundPaidMethod: "gcash", refundReference: "rfd_r1" });
+  expect(ret).toMatchObject({ status: "refunded", refundAmountInCentavos: 20000, refundPaidMethod: "gcash", refundReference: "GC-555" });
   expect(ret.refundedAt).toBeInstanceOf(Date);
 });
 

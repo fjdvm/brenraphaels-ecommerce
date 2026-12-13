@@ -9,7 +9,8 @@ import { createOrderStore } from "@/lib/orders/orders";
 import { XenditError, type XenditClient, type XenditRefund } from "@/lib/payments/xendit";
 import { maskAccountNumber } from "@/lib/returns/refund-destination";
 
-import { chooseRail, payoutChannelFor } from "./rail";
+import { destinationFor } from "./destination-for";
+import { payoutChannelFor } from "./rail";
 import { completeReturnRefund } from "./return-complete";
 import { createRefundStore, type Db, type Refund } from "./store";
 
@@ -37,7 +38,6 @@ export class RefundRefused extends Error {
 }
 
 const PAID = ["PAID", "SETTLED"];
-const WALLET: Record<string, "gcash" | "maya"> = { GCASH: "gcash", PAYMAYA: "maya" };
 const OVER_REFUND = "The refund is more than what is left to refund on this Order.";
 export const UNCONFIRMED = "Xendit did not confirm this refund yet. Check with Xendit before doing anything else.";
 
@@ -57,7 +57,7 @@ export function refundMailer(db = getDatabase()): RefundMailer {
   return async (kind, refund) => {
     const recipient = await createOrderStore(db).customerEmailForOrder(refund.orderId);
     if (!recipient) return;
-    const email = { orderId: refund.orderId, amountInCentavos: refund.amountInCentavos, destinationMethod: refund.destinationMethod, link: refundDestinationLink(refund.id), deliveryFeeKept: deliveryFeeKeptOf(refund) };
+    const email = { orderId: refund.orderId, amountInCentavos: refund.amountInCentavos, destinationMethod: refund.destinationMethod, destinationMasked: refund.destinationMasked, reference: refund.manualReference, link: refundDestinationLink(refund.id), deliveryFeeKept: deliveryFeeKeptOf(refund) };
     try {
       await sendOnceAndRecord(refund.orderId, kind, (stable) => sendRefundEmail(kind, recipient, email, stable), db as never, refund.id);
     } catch (error) {
@@ -127,37 +127,37 @@ async function send(deps: RefundDeps, refund: Refund): Promise<Refund> {
   return pending;
 }
 
-/** Issues a refund once a person approved it. A second call for the same source returns the first refund untouched. */
+/**
+ * Issues a refund once a person approved it. Refunds are sent by hand (owner's decision, 2026-12-13): nothing goes to
+ * Xendit. The refund waits, pending, with the full account to send it to, until a Manager sends the money outside the
+ * system and marks it Refunded (`recordManualRefund`). A second call for the same source returns the first refund untouched.
+ */
 export async function issueRefund(deps: RefundDeps, input: IssueInput): Promise<Refund> {
   if (!Number.isInteger(input.amountInCentavos) || input.amountInCentavos <= 0) throw new RefundRefused("The refund amount must be more than zero.", 400);
   const existing = await createRefundStore(deps.db).bySource(input.source, input.sourceId);
   if (existing) return existing;
 
   const saved = await deps.db.transaction(async (tx) => {
-    const { order, invoice } = await assertFits(tx, input.orderId, input.amountInCentavos);
-    const choice = chooseRail({ paidInvoice: invoice ? { id: invoice.id, paymentChannel: invoice.paymentChannel } : null });
-    const [destination] = choice.rail === "xendit-payout"
-      ? await tx.select().from(customerRefundDestinations).where(eq(customerRefundDestinations.customerId, order.customerId))
-      : [];
-    const waiting = choice.rail === "xendit-payout" && !destination;
+    const { order } = await assertFits(tx, input.orderId, input.amountInCentavos);
+    const destination = await destinationFor(tx, { customerId: order.customerId, source: input.source, sourceId: input.sourceId });
     return createRefundStore(tx).insert({
       id: `ref_${crypto.randomUUID()}`,
       orderId: order.id, customerId: order.customerId, source: input.source, sourceId: input.sourceId, amountInCentavos: input.amountInCentavos,
-      rail: choice.rail, status: waiting ? "waiting-destination" : "pending",
-      xenditInvoiceId: choice.rail === "xendit-refund" ? choice.invoiceId : null,
-      destinationMethod: choice.rail === "xendit-refund" ? WALLET[invoice?.paymentChannel?.toUpperCase() ?? ""] ?? null : null,
+      rail: "manual", status: "pending",
+      destinationMethod: destination?.method ?? null,
+      destinationMasked: destination ? maskAccountNumber(destination.accountNumber) : null,
+      destinationAccountName: destination?.accountName ?? null,
+      destinationAccountNumber: destination?.accountNumber ?? null,
+      destinationBankName: destination?.bankName ?? null,
+      destinationSource: destination?.source ?? null,
       approvedByName: input.approvedByName,
       deliveryFeeKeptInCentavos: input.deliveryFeeKept?.amountInCentavos ?? null,
       deliveryFeeKeptReason: input.deliveryFeeKept?.reason ?? null,
     });
   });
   const { created, refund } = saved;
-  if (!created) return refund;
-  if (refund.status === "waiting-destination") {
-    await deps.mail("refund-need-account", refund);
-    return refund;
-  }
-  return send(deps, refund);
+  if (created) await deps.mail("refund-started", refund);
+  return refund;
 }
 
 /** Sends a refund Xendit clearly refused again, under a new key, after checking it still fits in what was paid. */
@@ -182,7 +182,7 @@ export async function checkRefund(deps: RefundDeps, refundId: string): Promise<R
   const store = createRefundStore(deps.db);
   const refund = await store.byId(refundId);
   if (!refund) throw new RefundRefused("Refund not found.", 404);
-  if (refund.status !== "pending") throw new RefundRefused("Only a pending refund can be checked with Xendit.");
+  if (refund.status !== "pending" || refund.rail === "manual") throw new RefundRefused("Only a pending Xendit refund can be checked with Xendit.");
   if (!deps.xendit) throw new RefundRefused("Online payment is not set up.", 503);
   if (refund.xenditId) {
     const answer = refund.rail === "xendit-refund" ? await deps.xendit.getRefund(refund.xenditId) : await deps.xendit.getPayout(refund.xenditId);
@@ -224,17 +224,31 @@ export async function switchToPayout(deps: RefundDeps, refundId: string): Promis
   return moved.refund;
 }
 
-/** A person sent the money outside Xendit, with proof. Only for a refund Xendit could not send, and only if it still fits. */
-export async function recordManualRefund(deps: RefundDeps, refundId: string, input: { proofFileId: string; reference: string; recordedByName: string }): Promise<Refund> {
+export type ManualRefundInput = { amountInCentavos: number; reference: string; proofFileId: string; recordedByName: string };
+
+/**
+ * A Manager sent the money outside the system and marks the refund Refunded with the amount sent (owner's decision,
+ * 2026-12-13), with the transfer's reference number and a screenshot of it. For a pending manual refund, or an older Xendit refund that failed or waited for an account. The amount may
+ * differ from the approved one but must fit in what is left to refund on the Order. Settles a Return as Refunded and emails
+ * the Customer once.
+ */
+export async function recordManualRefund(deps: RefundDeps, refundId: string, input: ManualRefundInput): Promise<Refund> {
+  if (!Number.isInteger(input.amountInCentavos) || input.amountInCentavos <= 0) throw new RefundRefused("Enter the amount sent, more than ₱0.00.", 400);
+  if (!input.reference?.trim()) throw new RefundRefused("Enter the transfer's reference number.", 400);
+  if (!input.proofFileId?.trim()) throw new RefundRefused("Attach a screenshot of the transfer.", 400);
   const moved = await deps.db.transaction(async (tx) => {
     const store = createRefundStore(tx);
     const current = await store.byId(refundId);
     if (!current) throw new RefundRefused("Refund not found.", 404);
-    if (current.status !== "failed" && current.status !== "waiting-destination") throw new RefundRefused("Only a refund Xendit could not send can be recorded as sent by hand.");
-    await assertFits(tx, current.orderId, current.amountInCentavos, current.id);
-    return store.apply(refundId, "manual", { rail: "manual", proofFileId: input.proofFileId, manualReference: input.reference });
+    const markable = (current.status === "pending" && current.rail === "manual") || current.status === "failed" || current.status === "waiting-destination";
+    if (!markable) throw new RefundRefused(current.status === "succeeded" || current.status === "manual-done" ? "This refund is already marked Refunded." : "This refund is still with Xendit. Check it with Xendit first.");
+    await assertFits(tx, current.orderId, input.amountInCentavos, current.id);
+    return store.apply(refundId, "manual", {
+      rail: "manual", amountInCentavos: input.amountInCentavos, proofFileId: input.proofFileId.trim(),
+      manualReference: input.reference.trim(), recordedByName: input.recordedByName, failureReason: null,
+    });
   });
-  if (!moved.changed) throw new RefundRefused("Only a refund Xendit could not send can be recorded as sent by hand.");
+  if (!moved.changed) throw new RefundRefused("This refund is already marked Refunded.");
   await completeReturnRefund(deps.db, moved.refund);
   await deps.mail("refund-sent", moved.refund);
   return moved.refund;

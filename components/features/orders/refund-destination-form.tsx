@@ -7,16 +7,14 @@ import { Button } from "@/components/ui/button";
 import { formatPeso } from "@/lib/catalog/currency";
 import { announceChange } from "@/lib/live/tab-sync";
 import {
-  refundMethodLabels, refundMethods, validateRefundDestination,
+  refundMethodLabels, validateRefundDestination,
   type RefundDestination, type RefundDestinationValues, type RefundMethod,
 } from "@/lib/returns/refund-destination";
 
-const fieldClass = "w-full border border-line bg-white px-4 py-3 text-sm tracking-[0.35px] outline-none focus:ring-2 focus:ring-ring";
-const labelClass = "text-[13px] font-medium tracking-[0.35px] text-ink";
+import { RefundAccountFields } from "./refund-account-fields";
+
 const errorClass = "text-sm text-red-700";
 
-/** Banks Xendit sends refunds to directly; any other bank still works, but the shop sends that refund by hand. */
-const DIRECT_BANKS = ["BDO", "BPI", "Security Bank", "UnionBank"];
 
 /**
  * Where a refund that is waiting for an account goes. Sending money is not optimistic: the button shows a spinner
@@ -67,32 +65,7 @@ export function RefundDestinationForm({ refundId, orderId, amountInCentavos, sav
     <form className="flex max-w-xl flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <p className="text-sm text-ink">We&apos;re refunding {amount} for Order #{orderId}. Tell us which account to send it to.</p>
       {message ? <p className={errorClass} role="alert">{message}</p> : null}
-      <div className="flex flex-col gap-2">
-        <label className={labelClass} htmlFor="refund-method">Refund method</label>
-        <select className={fieldClass} id="refund-method" onChange={(event) => set({ method: event.target.value as RefundMethod | "" })} value={values.method}>
-          <option value="">Choose a method</option>
-          {refundMethods.map((value) => <option key={value} value={value}>{refundMethodLabels[value]}</option>)}
-        </select>
-        {showErrors && errors.method ? <p className={errorClass} role="alert">{errors.method}</p> : null}
-      </div>
-      {values.method === "bank-transfer" ? (
-        <div className="flex flex-col gap-2">
-          <label className={labelClass} htmlFor="refund-bank">Bank name</label>
-          <input className={fieldClass} id="refund-bank" list="refund-banks" maxLength={100} onChange={(event) => set({ bankName: event.target.value })} value={values.bankName} />
-          <datalist id="refund-banks">{DIRECT_BANKS.map((bank) => <option key={bank} value={bank} />)}</datalist>
-          {showErrors && errors.bankName ? <p className={errorClass} role="alert">{errors.bankName}</p> : null}
-        </div>
-      ) : null}
-      <div className="flex flex-col gap-2">
-        <label className={labelClass} htmlFor="refund-name">Account name</label>
-        <input autoComplete="name" className={fieldClass} id="refund-name" maxLength={100} onChange={(event) => set({ accountName: event.target.value })} value={values.accountName} />
-        {showErrors && errors.accountName ? <p className={errorClass} role="alert">{errors.accountName}</p> : null}
-      </div>
-      <div className="flex flex-col gap-2">
-        <label className={labelClass} htmlFor="refund-number">Account number</label>
-        <input autoComplete="off" className={fieldClass} id="refund-number" inputMode="numeric" maxLength={30} onChange={(event) => set({ accountNumber: event.target.value })} value={values.accountNumber} />
-        {showErrors && errors.accountNumber ? <p className={errorClass} role="alert">{errors.accountNumber}</p> : null}
-      </div>
+      <RefundAccountFields errors={errors} onChange={set} showErrors={showErrors} values={values} />
       <label className="flex items-start gap-3 text-sm text-ink">
         <input checked={confirmed} className="mt-0.5 size-4 accent-primary" onChange={(event) => setConfirmed(event.target.checked)} type="checkbox" />
         <span>I confirm these refund details are mine and correct. We cannot send a refund to the wrong account.</span>

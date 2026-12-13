@@ -9,6 +9,8 @@ test.each([
   ["pending", "xendit-failed", "failed"],
   ["failed", "retry", "pending"],
   ["failed", "manual", "manual-done"],
+  // Refunds are sent by hand since 2026-12-13: a pending one is marked Refunded by the Manager.
+  ["pending", "manual", "manual-done"],
 ] as const)("%s + %s → %s", (from, event, to) => {
   expect(nextStatus(from, event)).toBe(to);
 });
@@ -19,7 +21,6 @@ test.each([
   ["succeeded", "manual"],
   ["pending", "xendit-pending"],
   ["pending", "retry"],
-  ["pending", "manual"],
   ["manual-done", "xendit-succeeded"],
   ["failed", "xendit-succeeded"],
   ["waiting-destination", "xendit-succeeded"],

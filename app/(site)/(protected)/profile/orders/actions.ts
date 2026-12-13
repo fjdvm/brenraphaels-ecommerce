@@ -4,11 +4,14 @@
 import { scheduleOrdersChanged } from "@/lib/orders/staff-signal";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { customerIdentity, orderTarget, recordCustomerAudit } from "@/lib/audit/record";
 import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
+import { customerRefundDestinations, customers } from "@/lib/db/schema";
+import { refundDestinationInput, type RefundDestination } from "@/lib/returns/refund-destination";
 import { requestFailedDeliveryRefund } from "@/lib/orders/failed-delivery-refund";
 import { CancelRequestError } from "@/lib/orders/cancel-requests";
 import {
@@ -159,15 +162,18 @@ export async function withdrawCancelRequest(orderId: number): Promise<{ ok: true
  * "Request refund" after an unreachable failed delivery (owner's decision, 2026-12-07): opens the same cancellation a Manager
  * approves. Not optimistic: it starts a refund.
  */
-export async function requestRefundForFailedDelivery(orderId: number): Promise<{ ok: true } | { ok: false; stale?: boolean; message: string }> {
+export async function requestRefundForFailedDelivery(orderId: number, account: unknown): Promise<{ ok: true } | { ok: false; stale?: boolean; message: string }> {
   const id = positiveIntegerField("Order ID").safeParse(String(orderId));
   if (!id.success) return { ok: false, message: "We couldn't find that Order." };
+  // Where the team sends the refund by hand (owner's decision, 2026-12-13); the same rules as a Return's refund details.
+  const destination = refundDestinationInput.safeParse(account);
+  if (!destination.success) return { ok: false, message: destination.error.issues[0]?.message ?? "Check your refund details." };
   const customer = await requireCustomer();
   const db = getDatabase();
   let result;
   try {
     const identity = await customerIdentity(customer.userId, db as never);
-    result = await requestFailedDeliveryRefund(db, { orderId: id.data, customerId: customer.userId, customerName: identity.display_name });
+    result = await requestFailedDeliveryRefund(db, { orderId: id.data, customerId: customer.userId, customerName: identity.display_name, destination: destination.data });
   } catch (error) {
     console.error("Requesting a failed-delivery refund failed", error);
     return { ok: false, message: "We couldn't send your request. Please try again." };
@@ -183,6 +189,20 @@ export async function requestRefundForFailedDelivery(orderId: number): Promise<{
   scheduleOrdersChanged();
   tellOtherTabs(customer.userId, id.data);
   return { ok: true };
+}
+
+/**
+ * What the refund account fields start with: the Customer's saved refund account, or else their account's contact number
+ * as GCash under their name. Read when the Customer opens Request refund, never on a timer.
+ */
+export async function refundAccountPrefill(): Promise<RefundDestination | null> {
+  const customer = await requireCustomer();
+  const db = getDatabase();
+  const [saved] = await db.select().from(customerRefundDestinations).where(eq(customerRefundDestinations.customerId, customer.userId));
+  if (saved) return { method: saved.method, accountName: saved.accountName, accountNumber: saved.accountNumber, bankName: saved.bankName };
+  const [me] = await db.select({ fullName: customers.fullName, contactNumber: customers.contactNumber }).from(customers).where(eq(customers.id, customer.userId));
+  const number = me?.contactNumber?.replace(/^\+63/, "0");
+  return me && number && /^09\d{9}$/.test(number) ? { method: "gcash", accountName: me.fullName, accountNumber: number, bankName: null } : null;
 }
 
 /** Accepts one Customer-owned feedback response for a delivered Order. */
