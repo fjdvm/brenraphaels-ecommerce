@@ -30,23 +30,21 @@ const order = (status: Order["status"]): Order => ({
 });
 
 describe("cancelling from My orders", () => {
-  // Owner's decision, 2026-12-06: To pay cancels at once, To ship asks a Manager, To receive onward cannot be cancelled.
-  test.each([
-    ["placed", "Cancel order"],
-    ["confirmed", "Request cancellation"],
-  ] as const)("a %s Cash on Delivery Order offers %s", (status, label) => {
-    render(<OrdersBrowser focusOrderId={1} orders={[{ order: order(status), feedback: null, returnInProgress: false }]} />);
-    expect(screen.getByRole("button", { name: label })).toBeTruthy();
+  // To pay cancels at once (owner's decision, 2026-12-06); To ship offers only Contact us (owner's decision, 2026-12-13).
+  test("a placed Cash on Delivery Order offers Cancel order", () => {
+    render(<OrdersBrowser focusOrderId={1} orders={[{ order: order("placed"), feedback: null, returnInProgress: false }]} />);
+    expect(screen.getByRole("button", { name: "Cancel order" })).toBeTruthy();
   });
 
-  // epic-crms#914: the request window closes when packing starts; "Contact us" opens a Ticket about the Order.
   test.each([
-    ["preparing", null],
-    ["paid", new Date("2026-12-07T01:00:00Z")],
-  ] as const)("a %s Order whose packing started says Contact us instead", (status, packingStartedAt) => {
-    render(<OrdersBrowser focusOrderId={1} orders={[{ order: { ...order(status), paymentMethod: "gcash", packingStartedAt }, feedback: null, returnInProgress: false }]} />);
-    expect(screen.queryByRole("button", { name: /cancel order|request cancellation/i })).toBeNull();
-    expect(screen.getByText(/Packing has started/)).toBeTruthy();
+    ["confirmed", "cash-on-delivery", null],
+    ["paid", "gcash", null],
+    ["preparing", "gcash", null],
+    ["paid", "gcash", new Date("2026-12-07T01:00:00Z")],
+  ] as const)("a %s %s Order in To ship offers only Contact us (packing started: %s)", (status, paymentMethod, packingStartedAt) => {
+    render(<OrdersBrowser focusOrderId={1} orders={[{ order: { ...order(status), paymentMethod, packingStartedAt }, feedback: null, returnInProgress: false }]} />);
+    expect(screen.queryByRole("button", { name: /cancel order|request cancellation|withdraw request/i })).toBeNull();
+    expect(screen.getByText(/Contact us and we'll help/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Contact us" }).getAttribute("href")).toBe("/support/new?order=1");
   });
 
