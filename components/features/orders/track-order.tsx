@@ -59,6 +59,9 @@ export function TrackOrder({ delivery }: { delivery: CustomerDelivery }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-end gap-3">
+        {!delivered && delivery.expectedDeliveryAt ? (
+          <p className="mr-auto text-sm font-medium text-primary" data-testid="expected-delivery">Arrives by {formatPlacedAt(delivery.expectedDeliveryAt)}</p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-3">
           <span className="border border-line bg-white px-3 py-2 text-sm text-ink">{delivery.courier}</span>
           {delivered ? (

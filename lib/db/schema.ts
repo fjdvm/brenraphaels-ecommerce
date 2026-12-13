@@ -255,6 +255,8 @@ export const orders = pgTable("orders", {
   riderName: text("rider_name"),
   riderPlate: text("rider_plate"),
   riderPhone: text("rider_phone"),
+  /** When the Customer should receive the Order, set by Staff at dispatch (owner's decision, 2026-12-13); null before dispatch and on older Orders. */
+  expectedDeliveryAt: timestamp("expected_delivery_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

@@ -151,7 +151,7 @@ export type Order = {
   codCollected?: { amountInCentavos: number; at: Date } | null;
   /** The booking recorded at dispatch of a Delivery Order; null for Pickup and before dispatch. */
   /** What the Customer may see: the courier and the link, when there is one. Rider details stay with Staff and are never part of an Order. */
-  courier: { name: "Lalamove" | "Grab"; trackingUrl: string | null } | null;
+  courier: { name: "Lalamove" | "Grab"; trackingUrl: string | null; expectedDeliveryAt?: Date | null } | null;
   createdAt: Date;
   lines: OrderLine[];
   deliveryAddress: DeliveryAddress | null;
@@ -393,7 +393,7 @@ export function createOrderStore<
       deliveryProofUrl: row.deliveryProofUrl,
       codCollected: row.codCollectedAmountInCentavos !== null && row.codCollectedAt ? { amountInCentavos: row.codCollectedAmountInCentavos, at: row.codCollectedAt } : null,
       courier: row.courier === null ? null : {
-        name: row.courier as "Lalamove" | "Grab", trackingUrl: row.courierTrackingUrl,
+        name: row.courier as "Lalamove" | "Grab", trackingUrl: row.courierTrackingUrl, expectedDeliveryAt: row.expectedDeliveryAt ?? null,
       },
       createdAt: row.createdAt,
       lines,
@@ -600,6 +600,7 @@ export function createOrderStore<
           ...(courier ? {
             courier: courier.name, courierTrackingUrl: courier.trackingUrl,
             riderName: courier.riderName || null, riderPlate: courier.riderPlate || null, riderPhone: courier.riderPhone || null,
+            expectedDeliveryAt: courier.expectedDeliveryAt ? new Date(courier.expectedDeliveryAt) : null,
           } : {}),
           ...(input.status === "delivered" ? { deliveredAt: new Date(), deliveryPhotoFileId, deliveryProofUrl } : {}),
           ...(codCollection ? {
@@ -699,6 +700,8 @@ export function createOrderStore<
       const [row] = await transaction.update(orders).set({
         courier: courier.name, courierTrackingUrl: courier.trackingUrl ?? null,
         riderName: courier.riderName || null, riderPlate: courier.riderPlate || null, riderPhone: courier.riderPhone || null,
+        // An edit that does not name a time keeps the one set at dispatch.
+        ...(courier.expectedDeliveryAt ? { expectedDeliveryAt: new Date(courier.expectedDeliveryAt) } : {}),
       }).where(and(eq(orders.id, orderId), eq(orders.status, "dispatched"))).returning();
       if (!row) throw new OrderStatusUpdateError("Order status changed before the booking could be saved. Refresh the Order.");
       return row;

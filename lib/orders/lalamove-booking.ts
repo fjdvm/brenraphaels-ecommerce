@@ -310,7 +310,7 @@ export async function applyLalamoveEvent(
     if (ENDED.has(status) && BEFORE_PICKUP.has(current.status) && !current.noRiderAt
       && !await blocksCourierDelivery(transaction, order.id, lalamoveOrderId)) {
       const [released] = await transaction.update(orders)
-        .set({ status: "preparing", courier: null, courierTrackingUrl: null, riderName: null, riderPlate: null, riderPhone: null })
+        .set({ status: "preparing", courier: null, courierTrackingUrl: null, riderName: null, riderPlate: null, riderPhone: null, expectedDeliveryAt: null })
         .where(and(eq(orders.id, order.id), eq(orders.status, "dispatched"))).returning({ id: orders.id });
       if (released) {
         await transaction.update(orderLalamoveBookings).set({ noRiderAt: new Date() }).where(eq(orderLalamoveBookings.id, lalamoveOrderId));
