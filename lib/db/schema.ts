@@ -257,6 +257,13 @@ export const orders = pgTable("orders", {
   riderPhone: text("rider_phone"),
   /** When the Customer should receive the Order, set by Staff at dispatch (owner's decision, 2026-12-13); null before dispatch and on older Orders. */
   expectedDeliveryAt: timestamp("expected_delivery_at", { withTimezone: true }),
+  /**
+   * A Staff request to cancel this paid Order, waiting for a Manager in CREOMS (owner's request, 2026-12-13): the Customer
+   * sees "Cancellation in review" with the reason. Cleared when a Manager declines it; ignored once the Order is cancelled.
+   */
+  cancelReviewRequestId: text("cancel_review_request_id"),
+  cancelReviewReason: text("cancel_review_reason"),
+  cancelReviewAt: timestamp("cancel_review_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

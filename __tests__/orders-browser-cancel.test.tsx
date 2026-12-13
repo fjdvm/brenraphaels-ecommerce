@@ -61,7 +61,7 @@ describe("cancelling from My orders", () => {
 
   test("a dispatched Order with a waiting request still shows its status", () => {
     render(<OrdersBrowser orders={[{ order: order("dispatched"), feedback: null, returnInProgress: false, cancellation: { status: "waiting-manager", reason: null, declineReason: null } } as never]} />);
-    expect(screen.getByText(/Cancellation requested/)).toBeTruthy();
+    expect(screen.getByText(/Cancellation in review/)).toBeTruthy();
   });
 
   test("a cancelled Order shows the reason the shop recorded", () => {
