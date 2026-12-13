@@ -16,6 +16,8 @@ import { requireCustomer } from "@/lib/customer/current-visitor";
 import { getDatabase } from "@/lib/db";
 import { listCustomerCancellations } from "@/lib/orders/cancellation-status";
 import { listCustomerCancelRequests } from "@/lib/orders/cancel-requests";
+import { listCustomerCancelReviews } from "@/lib/orders/cancel-review";
+import { listCustomerCancellationRefunds } from "@/lib/orders/cancellation-refund-status";
 import { createOrderFeedbackStore } from "@/lib/orders/feedback";
 import { createOrderReceiptStore } from "@/lib/orders/receipt";
 import { createOrderStore } from "@/lib/orders/orders";
@@ -57,11 +59,13 @@ async function OrdersPageContent({ searchParams }: { searchParams: PageProps<"/p
   const returns = await listCustomerReturns(getDatabase(), customer.userId);
   const cancellations = await listCustomerCancellations(getDatabase(), customer.userId);
   const cancelRequests = await listCustomerCancelRequests(getDatabase(), customer.userId);
+  const cancelReviews = await listCustomerCancelReviews(getDatabase(), customer.userId);
+  const cancellationRefunds = await listCustomerCancellationRefunds(getDatabase(), customer.userId);
   const failed = await openFailedDeliveries(getDatabase(), orders.filter((order) => order.status === "dispatched").map((order) => order.id));
   const withFeedback = await Promise.all(
     orders.map(async (order) => {
       const feedback = isCompletedOrReceived(order.status) ? await feedbackStore.forOrder(customer.userId, order.id) : undefined;
-      return { order, feedback: feedback ? { rating: feedback.rating, comment: feedback.comment, createdAt: feedback.createdAt } : null, returnInProgress: withReturnInProgress.has(order.id), returnOffer: returnOffers.get(order.id) ?? null, cancellation: cancellations.get(order.id) ?? null, cancelRequest: cancelRequests.get(order.id) ?? null, failedDelivery: failed.get(order.id) ?? null };
+      return { order, feedback: feedback ? { rating: feedback.rating, comment: feedback.comment, createdAt: feedback.createdAt } : null, returnInProgress: withReturnInProgress.has(order.id), returnOffer: returnOffers.get(order.id) ?? null, cancellation: cancellations.get(order.id) ?? null, cancelRequest: cancelRequests.get(order.id) ?? null, failedDelivery: failed.get(order.id) ?? null, cancelReview: cancelReviews.get(order.id) ?? null, cancellationRefund: cancellationRefunds.get(order.id) ?? null };
     }),
   );
 

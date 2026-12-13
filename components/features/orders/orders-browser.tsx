@@ -11,7 +11,9 @@ import { CartThumbnail } from "@/components/features/orders/cart-thumbnail";
 import { CancelOrderForm } from "@/components/features/orders/cancel-order-form";
 import { FailedDeliveryChoices } from "@/components/features/orders/failed-delivery-choices";
 import { isUnreachable } from "@/lib/orders/lalamove-failure-reason";
-import { RequestCancellation } from "@/components/features/orders/request-cancellation";
+import { CancellationRefundLine, RequestCancellation } from "@/components/features/orders/request-cancellation";
+import type { CancellationRefundStatus } from "@/lib/orders/cancellation-refund-status";
+import type { CancelReview } from "@/lib/orders/cancel-review";
 import type { CancellationStatus } from "@/lib/orders/cancellation-status";
 import type { CancelRequestView } from "@/lib/orders/cancel-requests";
 import { OrderFeedbackForm, type GivenFeedback } from "@/components/features/orders/order-feedback-form";
@@ -54,7 +56,7 @@ import { countedReturns, returnStatusLabel } from "@/lib/returns/return-view";
 import { cn } from "@/lib/utils";
 
 export type OrderFeedbackSummary = GivenFeedback;
-export type OrderWithFeedback = { order: Order & { returnState?: ReturnState }; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null; failedDelivery?: { message: string; reason: string } | null };
+export type OrderWithFeedback = { order: Order & { returnState?: ReturnState }; feedback: OrderFeedbackSummary | null; returnInProgress: boolean; returnOffer?: ReturnOffer | null; cancellation?: CancellationStatus | null; cancelRequest?: CancelRequestView | null; failedDelivery?: { message: string; reason: string } | null; cancelReview?: CancelReview | null; cancellationRefund?: CancellationRefundStatus | null };
 
 /** The Order's phase chip: Failed while a failed delivery waits to be rebooked. */
 const phaseOf = ({ order, failedDelivery }: OrderWithFeedback) => orderPhaseOf(order, Boolean(failedDelivery));
@@ -170,8 +172,8 @@ export function OrdersBrowser({ orders: entries, returns = [], focusOrderId, can
         </p>
       ) : (
         <>
-          {shown.items.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest, failedDelivery }) => (
-            <OrderCard failedDelivery={failedDelivery ?? null} feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
+          {shown.items.map(({ order, feedback, returnInProgress, returnOffer, cancellation, cancelRequest, failedDelivery, cancelReview, cancellationRefund }) => (
+            <OrderCard failedDelivery={failedDelivery ?? null} feedback={feedback} key={order.id} onShowReturn={showReturn} orderReturns={returnsByOrder.get(order.id) ?? []} onToggle={() => toggle(order.id)} open={openIds.has(order.id)} order={order} returnInProgress={returnInProgress} returnOffer={returnOffer ?? null} cancellation={cancellation ?? null} cancelRequest={cancelRequest ?? null} cancelReview={cancelReview ?? null} cancellationRefund={cancellationRefund ?? null} onlinePayments={onlinePayments} openCancel={cancelFocus && order.id === focusOrderId} />
           ))}
           <ListPagination firstIndex={shown.firstIndex} label="Orders pages" onPage={turnPage} page={shown.page} pageCount={shown.pageCount} shown={shown.items.length} total={visible.length} />
         </>
@@ -210,7 +212,11 @@ function OrderCard({
   onlinePayments,
   openCancel = false,
   failedDelivery,
+  cancelReview = null,
+  cancellationRefund = null,
 }: {
+  cancelReview?: CancelReview | null;
+  cancellationRefund?: CancellationRefundStatus | null;
   openCancel?: boolean;
   onlinePayments: OnlinePayments;
   failedDelivery: { message: string; reason: string } | null;
@@ -278,7 +284,7 @@ function OrderCard({
           <ChevronDown aria-hidden className={cn("size-[18px] transition-transform", open && "rotate-180")} />
         </button>
       </div>
-      {open ? <OrderDetails detailsId={detailsId} failedDelivery={failedDelivery} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} onlinePayments={onlinePayments} /> : null}
+      {open ? <OrderDetails detailsId={detailsId} failedDelivery={failedDelivery} feedback={feedback} order={order} cancellable={cancellable} openCancel={openCancel} returnInProgress={returnInProgress} returnOffer={returnOffer} cancellation={cancellation} cancelRequest={cancelRequest} cancelReview={cancelReview} cancellationRefund={cancellationRefund} onlinePayments={onlinePayments} /> : null}
     </article>
   );
 }
@@ -295,7 +301,11 @@ function OrderDetails({
   detailsId,
   onlinePayments,
   failedDelivery,
+  cancelReview = null,
+  cancellationRefund = null,
 }: {
+  cancelReview?: CancelReview | null;
+  cancellationRefund?: CancellationRefundStatus | null;
   onlinePayments: OnlinePayments;
   failedDelivery: { message: string; reason: string } | null;
   order: OrderWithFeedback["order"];
@@ -444,6 +454,11 @@ function OrderDetails({
         </div>
       ) : null}
 
+      {/* A Staff request to cancel this paid Order waits for a Manager (owner's request, 2026-12-13). */}
+      {cancelReview && !cancellation && order.status !== "cancelled" ? (
+        <RequestCancellation request={{ status: "waiting-manager", reason: cancelReview.reason, declineReason: null }} />
+      ) : null}
+
       {cancellable ? (
         <CancelOrderForm defaultOpen={openCancel} key={`${cancelRequest?.requestId ?? "none"}:${cancelRequest?.status ?? "none"}`} mode={customerCancelMode(order)} orderId={order.id} request={cancelRequest} />
       ) : cancellation ? (
@@ -454,6 +469,8 @@ function OrderDetails({
         // Cancelled before preparing (a Customer's request, or the shop turning it down): the reason is on the Order.
         <RequestCancellation request={{ status: "cancelled", reason: order.cancelReason ?? null, declineReason: null }} />
       ) : null}
+
+      {order.status === "cancelled" ? <CancellationRefundLine refund={cancellationRefund} /> : null}
     </div>
   );
 }
