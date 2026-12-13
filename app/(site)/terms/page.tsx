@@ -75,8 +75,8 @@ export default function TermsPage() {
           7. Cancellations, Returns &amp; Refunds
         </h2>
         <p>
-          You can ask to cancel an order before you pay and before we start
-          preparing it. Damaged, defective or spoiled products on an order
+          You can cancel an order from My orders before you pay; after that,
+          contact us through a Support ticket and our team will review it. Damaged, defective or spoiled products on an order
           paid online may be refunded if reported within 24 hours of
           delivery; we do not send replacements.
           Refunds are sent through Xendit once approved by our team. The full

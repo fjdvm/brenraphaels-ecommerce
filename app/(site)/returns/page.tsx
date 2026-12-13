@@ -88,9 +88,8 @@ export default function ReturnsPage() {
           6. Cancelling an Order
         </h2>
         <p>
-          Before you pay and before we start preparing your order, you can
-          ask to cancel it from My orders, and our team confirms. After that,
-          open a{" "}
+          Before you pay, you can cancel your order straight away from My
+          orders. After that, use Contact us on the order to open a{" "}
           <Link className={linkClass} href="/support">
             Support ticket
           </Link>{" "}
