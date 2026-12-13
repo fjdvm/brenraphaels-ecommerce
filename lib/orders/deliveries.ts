@@ -18,6 +18,8 @@ export type Delivery = {
   courier: "Lalamove" | "Grab";
   trackingUrl: string;
   deliveredAt: Date | null;
+  /** When the Customer should receive it, set by Staff at dispatch (owner's decision, 2026-12-13); null on older Orders. */
+  expectedDeliveryAt?: Date | null;
   /** "Ube Jam · 250g × 1  ·  …", as on the My orders card. */
   summary: string;
   /** On the way with a failed delivery Staff have not rebooked yet. */
@@ -52,7 +54,7 @@ export const trackHref = (id: number) => `/profile/delivery/${id}`;
 export function createDeliveryReader<TQueryResult extends PgQueryResultHKT, TSchema extends Record<string, unknown>>(db: PgDatabase<TQueryResult, TSchema>) {
   async function read(customerId: string, statuses: readonly DeliveryStatus[], orderId?: number): Promise<Delivery[]> {
     const rows = await db
-      .select({ id: orders.id, status: orders.status, courier: orders.courier, trackingUrl: orders.courierTrackingUrl, deliveredAt: orders.deliveredAt })
+      .select({ id: orders.id, status: orders.status, courier: orders.courier, trackingUrl: orders.courierTrackingUrl, deliveredAt: orders.deliveredAt, expectedDeliveryAt: orders.expectedDeliveryAt })
       .from(orders)
       .where(and(
         eq(orders.customerId, customerId),
@@ -75,6 +77,7 @@ export function createDeliveryReader<TQueryResult extends PgQueryResultHKT, TSch
       courier: row.courier as Delivery["courier"],
       trackingUrl: row.trackingUrl as string,
       deliveredAt: row.deliveredAt,
+      expectedDeliveryAt: row.expectedDeliveryAt ?? null,
       summary: lines.filter((line) => line.orderId === row.id).map((line) => `${line.productName} · ${line.sizeLabel} × ${line.quantity}`).join("  ·  "),
       failedOpen: failed.has(row.id),
     }));

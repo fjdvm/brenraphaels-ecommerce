@@ -232,18 +232,18 @@ describe("Order", () => {
     const id = await preparingOrder("delivery");
     const store = createOrderStore(drizzle(client));
     const order = await store.advance(id, { status: "dispatched", courier: { ...booking, riderName: "Juan Dela Cruz", riderPlate: "ABC 1234", riderPhone: "0917 123 4567" } });
-    expect(order.courier).toEqual({ name: "Lalamove", trackingUrl: booking.trackingUrl });
+    expect(order.courier).toEqual({ name: "Lalamove", trackingUrl: booking.trackingUrl, expectedDeliveryAt: null });
     expect(await riderRow(id)).toMatchObject({ rider_name: "Juan Dela Cruz", rider_plate: "ABC 1234", rider_phone: "09171234567" });
     await store.advance(id, { status: "delivered", deliveryPhotoFileId: "photo-1" });
     const [listed] = await store.listForCustomer("customer-1");
-    expect(listed.courier).toEqual({ name: "Lalamove", trackingUrl: booking.trackingUrl });
+    expect(listed.courier).toEqual({ name: "Lalamove", trackingUrl: booking.trackingUrl, expectedDeliveryAt: null });
     expect(JSON.stringify(listed)).not.toMatch(/Juan|ABC 1234|09171234567/);
   });
 
   test("dispatches with the courier alone: the link is optional", async () => {
     const id = await preparingOrder("delivery");
     const order = await createOrderStore(drizzle(client)).advance(id, { status: "dispatched", courier: { name: "Grab" } });
-    expect(order.courier).toEqual({ name: "Grab", trackingUrl: null });
+    expect(order.courier).toEqual({ name: "Grab", trackingUrl: null, expectedDeliveryAt: null });
     expect(await riderRow(id)).toMatchObject({ courier: "Grab", courier_tracking_url: null, rider_name: null });
   });
 
@@ -256,7 +256,16 @@ describe("Order", () => {
       expect(order).toMatchObject({ status: "dispatched", courier: { name: "Lalamove", trackingUrl: booking.trackingUrl } });
       expect(await riderRow(id)).toEqual({ courier: "Lalamove", courier_tracking_url: booking.trackingUrl, rider_name: null, rider_plate: null, rider_phone: "09171234567" });
       const cleared = await store.updateCourier(id, { name: "Lalamove" });
-      expect(cleared.courier).toEqual({ name: "Lalamove", trackingUrl: null });
+      expect(cleared.courier).toEqual({ name: "Lalamove", trackingUrl: null, expectedDeliveryAt: null });
+    });
+    test("saves when the Customer receives it at dispatch, and a later edit without a time keeps it (owner's decision, 2026-12-13)", async () => {
+      const id = await preparingOrder("delivery");
+      const store = createOrderStore(drizzle(client));
+      const at = new Date(Date.now() + 3 * 3_600_000);
+      const order = await store.advance(id, { status: "dispatched", courier: { ...booking, expectedDeliveryAt: at.toISOString() } });
+      expect(order.courier?.expectedDeliveryAt?.toISOString()).toBe(at.toISOString());
+      const edited = await store.updateCourier(id, { name: "Grab", trackingUrl: booking.trackingUrl });
+      expect(edited.courier?.expectedDeliveryAt?.toISOString()).toBe(at.toISOString());
     });
     test.each([["http link", { name: "Grab", trackingUrl: "http://g.test/1" }], ["unknown courier", { name: "Other" }]])("refuses a %s and keeps the booking", async (_l, bad) => {
       const id = await preparingOrder("delivery");

@@ -24,4 +24,14 @@ describe("Track your delivery", () => {
     expect(screen.getByText("Grab")).toBeTruthy();
     expect(screen.getByText("A tracking link is not available yet.")).toBeTruthy();
   });
+
+  test("says when the Customer will receive it, when Staff set a time at dispatch", () => {
+    render(<TrackDelivery orderId={7} courier={{ ...courier, expectedDeliveryAt: new Date("2026-12-14T07:00:00Z") }} />);
+    expect(screen.getByTestId("expected-delivery").textContent).toBe("Arrives by Dec 14, 2026 · 3:00 PM");
+  });
+
+  test("shows no arrival time on an older Order without one", () => {
+    render(<TrackDelivery orderId={7} courier={courier} />);
+    expect(screen.queryByTestId("expected-delivery")).toBeNull();
+  });
 });

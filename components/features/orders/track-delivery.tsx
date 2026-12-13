@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ExternalLink, MapPin } from "lucide-react";
 
 import { trackHref } from "@/lib/orders/deliveries";
+import { formatPlacedAt } from "@/lib/orders/order-view";
 import type { Order } from "@/lib/orders/orders";
 
 type Courier = NonNullable<Order["courier"]>;
@@ -19,7 +20,12 @@ export function TrackDelivery({ orderId, courier }: { orderId: number; courier: 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <span className="border border-line bg-white px-3 py-2 text-sm text-ink">{courier.name}</span>
-          <p className="font-serif text-lg text-primary">Your rider is on the way</p>
+          <div className="flex flex-col">
+            <p className="font-serif text-lg text-primary">Your rider is on the way</p>
+            {courier.expectedDeliveryAt ? (
+              <p className="text-sm text-ink" data-testid="expected-delivery">Arrives by {formatPlacedAt(courier.expectedDeliveryAt)}</p>
+            ) : null}
+          </div>
         </div>
         {link ? (
           <Link className="flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-base text-white" href={trackHref(orderId)}>

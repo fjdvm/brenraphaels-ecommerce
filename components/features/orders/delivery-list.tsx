@@ -40,6 +40,9 @@ function DeliveryCard({ delivery }: { delivery: Delivery }) {
         </div>
         <p className="text-xs tracking-[0.35px] text-muted">{delivery.summary}</p>
         {delivery.deliveredAt ? <p className="text-xs tracking-[0.35px] text-muted">Delivered {formatPlacedAt(delivery.deliveredAt)}</p> : null}
+        {!delivered && delivery.expectedDeliveryAt ? (
+          <p className="text-sm font-medium tracking-[0.35px] text-primary" data-testid="expected-delivery">Arrives by {formatPlacedAt(delivery.expectedDeliveryAt)}</p>
+        ) : null}
       </div>
       {delivered ? (
         <Button asChild className="shrink-0" size="pill-sm" variant="pill">
