@@ -1,6 +1,7 @@
 "use client";
 
 import { fetchTransport, UploadCancelled, uploadFailedMessage, type UploadProgress, type UploadTransport } from "@/lib/careers/upload-transport";
+import { compressImage } from "@/lib/careers/compress-image";
 import { documentContentType, documentFileProblem } from "@/lib/validators/document";
 import { prepareApplicantDocumentUpload, confirmApplicantDocumentUpload, type ApplicantProfileActionState } from "./actions";
 
@@ -12,10 +13,12 @@ export async function submitApplicantDocument(_previous: ApplicantProfileActionS
   const chosen = formData.get("document");
   if (!(chosen instanceof File)) return { message: "Choose a Document to upload." };
   const contentType = documentContentType(chosen);
-  const file = chosen.type === contentType ? chosen : new File([chosen], chosen.name, { type: contentType });
-  const problem = documentFileProblem(file);
+  const typed = chosen.type === contentType ? chosen : new File([chosen], chosen.name, { type: contentType });
+  const problem = documentFileProblem(typed);
   if (problem) return { message: problem };
-  const pending = await prepareApplicantDocumentUpload({ name: file.name, contentType, size: file.size });
+  // A large photo or scan is shrunk first, so it stays small and uploads quickly.
+  const file = await compressImage(typed);
+  const pending = await prepareApplicantDocumentUpload({ name: file.name, contentType: file.type, size: file.size });
   if ("message" in pending) return pending;
   try {
     await transport(pending.uploadUrl, file, { onProgress, signal });

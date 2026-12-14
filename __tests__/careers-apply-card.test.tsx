@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { ApplyCard } from "../app/(careers)/careers/_components/apply-card";
 
-const profile = { fullName: "Mylene Santos", phone: "0917 220 4418", location: "", summary: "", skills: "", education: [], workHistory: [] };
+const profile = { fullName: "Mylene Santos", phone: "0917 220 4418", location: "Cainta, Rizal", summary: "", skills: "", education: [], workHistory: [] };
 const ready = (overrides: Partial<Parameters<typeof ApplyCard>[0]> = {}) =>
   renderToStaticMarkup(
     <ApplyCard

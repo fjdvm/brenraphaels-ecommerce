@@ -20,6 +20,9 @@ import { submitApplicantDocument } from "./document-upload";
 import { DocumentList } from "../../_components/document-list";
 import { applicantPhoneInternationalLength, restrictApplicantPhoneInput } from "@/lib/careers/phone-input";
 import { ResumeSuggest, SuggestedTag, suggestedTag as suggestedTagText } from "./resume-suggest";
+import { ComboInput } from "./combo-input";
+import { MonthRange } from "./month-range";
+import { EMPLOYERS, FIELDS_OF_STUDY, JOB_TITLES, QUALIFICATIONS, SCHOOLS } from "@/lib/careers/profile-options";
 import { profileStrength } from "./profile-strength";
 import { runWithToast } from "../../_components/action-toast";
 import { useReportLoading } from "@/hooks/use-loading-bar";
@@ -78,22 +81,19 @@ function EducationFields({ item, index, errors, remove }: { item?: Education; in
       <legend className="px-1 text-sm font-medium text-primary">Education {index + 1}</legend>
       {item?.suggested ? <SuggestedTag /> : null}
       <Field id={id("school")} label="School" required error={errors[id("school")]}>
-        <Input {...fieldProps(id("school"), errors[id("school")])} required name="school" maxLength={200} defaultValue={item?.school ?? ""} className={fieldClass} />
+        <ComboInput options={SCHOOLS} {...fieldProps(id("school"), errors[id("school")])} required name="school" maxLength={200} defaultValue={item?.school ?? ""} className={fieldClass} />
       </Field>
       <Field id={id("qualification")} label="Qualification" required error={errors[id("qualification")]}>
-        <Input {...fieldProps(id("qualification"), errors[id("qualification")])} required name="qualification" maxLength={200} defaultValue={item?.qualification ?? ""} className={fieldClass} />
+        <ComboInput options={QUALIFICATIONS} {...fieldProps(id("qualification"), errors[id("qualification")])} required name="qualification" maxLength={200} defaultValue={item?.qualification ?? ""} className={fieldClass} />
       </Field>
       <Field id={id("fieldOfStudy")} label="Field of study" error={errors[id("fieldOfStudy")]}>
-        <Input {...fieldProps(id("fieldOfStudy"), errors[id("fieldOfStudy")])} name="fieldOfStudy" maxLength={200} defaultValue={item?.fieldOfStudy ?? ""} className={fieldClass} />
+        <ComboInput options={FIELDS_OF_STUDY} {...fieldProps(id("fieldOfStudy"), errors[id("fieldOfStudy")])} name="fieldOfStudy" maxLength={200} defaultValue={item?.fieldOfStudy ?? ""} className={fieldClass} />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id={id("startedOn")} label="Started" error={errors[id("startedOn")]}>
-          <Input {...fieldProps(id("startedOn"), errors[id("startedOn")])} name="educationStartedOn" type="month" defaultValue={item?.startedOn ?? ""} className={fieldClass} />
-        </Field>
-        <Field id={id("completedOn")} label="Completed" error={errors[id("completedOn")]}>
-          <Input {...fieldProps(id("completedOn"), errors[id("completedOn")])} name="completedOn" type="month" defaultValue={item?.completedOn ?? ""} className={fieldClass} />
-        </Field>
-      </div>
+      <MonthRange
+        start={{ id: id("startedOn"), label: "Started", name: "educationStartedOn", defaultValue: item?.startedOn ?? "", error: errors[id("startedOn")] }}
+        end={{ id: id("completedOn"), label: "Completed", name: "completedOn", defaultValue: item?.completedOn ?? "", error: errors[id("completedOn")] }}
+        endLabel="Completion date"
+      />
       <RemoveButton onClick={remove}>Remove education</RemoveButton>
     </fieldset>
   );
@@ -106,19 +106,16 @@ function WorkHistoryFields({ item, index, errors, remove }: { item?: WorkHistory
       <legend className="px-1 text-sm font-medium text-primary">Work history {index + 1}</legend>
       {item?.suggested ? <SuggestedTag /> : null}
       <Field id={id("employer")} label="Employer" required error={errors[id("employer")]}>
-        <Input {...fieldProps(id("employer"), errors[id("employer")])} required name="employer" maxLength={200} defaultValue={item?.employer ?? ""} className={fieldClass} />
+        <ComboInput options={EMPLOYERS} {...fieldProps(id("employer"), errors[id("employer")])} required name="employer" maxLength={200} defaultValue={item?.employer ?? ""} className={fieldClass} />
       </Field>
       <Field id={id("title")} label="Job title" required error={errors[id("title")]}>
-        <Input {...fieldProps(id("title"), errors[id("title")])} required name="title" maxLength={200} defaultValue={item?.title ?? ""} className={fieldClass} />
+        <ComboInput options={JOB_TITLES} {...fieldProps(id("title"), errors[id("title")])} required name="title" maxLength={200} defaultValue={item?.title ?? ""} className={fieldClass} />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id={id("startedOn")} label="Started" error={errors[id("startedOn")]}>
-          <Input {...fieldProps(id("startedOn"), errors[id("startedOn")])} name="workStartedOn" type="month" defaultValue={item?.startedOn ?? ""} className={fieldClass} />
-        </Field>
-        <Field id={id("endedOn")} label="Ended" error={errors[id("endedOn")]}>
-          <Input {...fieldProps(id("endedOn"), errors[id("endedOn")])} name="endedOn" type="month" defaultValue={item?.endedOn ?? ""} className={fieldClass} />
-        </Field>
-      </div>
+      <MonthRange
+        start={{ id: id("startedOn"), label: "Started", name: "workStartedOn", defaultValue: item?.startedOn ?? "", error: errors[id("startedOn")] }}
+        end={{ id: id("endedOn"), label: "Ended", name: "endedOn", defaultValue: item?.endedOn ?? "", error: errors[id("endedOn")] }}
+        endLabel="End date"
+      />
       <Field id={id("description")} label="Work description" error={errors[id("description")]}>
         <textarea {...fieldProps(id("description"), errors[id("description")])} name="description" maxLength={2000} defaultValue={item?.description ?? ""} className={textareaClass} />
       </Field>
