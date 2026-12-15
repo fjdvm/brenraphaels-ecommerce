@@ -64,7 +64,7 @@ const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.
 async function addLabelInfo(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
   await user.upload(within(dialog).getByLabelText(/^Video/), new File(["v"], "v.mp4", { type: "video/mp4" }));
   await user.type(within(dialog).getByLabelText(/^Lot code/), "BR-2611-A");
-  fireEvent.change(within(dialog).getByLabelText(/^Expiry date/), { target: { value: "2026-12-20" } });
+  fireEvent.change(within(dialog).getByLabelText(/^Expiry date/), { target: { value: "2099-12-20" } });
 }
 
 /** Returns are refund-only (2026-12-06), so every request carries confirmed refund details. */
@@ -236,7 +236,7 @@ describe("Return form", () => {
 
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/RMA-15 requested/));
     const submit = fetchMock.mock.calls.find(([url]) => url === "/api/orders/7/returns")!;
-    expect(JSON.parse(submit[1].body)).toEqual({ orderLineIds: [1], reason: "damaged", note: "", lotCodes: [{ orderLineId: 1, lotCode: "BR-2611-A" }], expiryDate: "2026-12-20",
+    expect(JSON.parse(submit[1].body)).toEqual({ orderLineIds: [1], reason: "damaged", note: "", lotCodes: [{ orderLineId: 1, lotCode: "BR-2611-A" }], expiryDate: "2099-12-20",
       preferredResolution: "refund", photoUploadTokens: ["tok"], videoUploadToken: "tok",
       refundDestination: { method: "gcash", accountName: "Maria Santos", accountNumber: "09171234567", bankName: "", confirmed: true } });
     expect(refresh).toHaveBeenCalled();
@@ -325,8 +325,21 @@ describe("Refund destination", () => {
     const confirm = within(dialog).getByRole("checkbox", { name: /I confirm these refund details/ }) as HTMLInputElement;
     await user.click(confirm);
     expect(confirm.checked).toBe(true);
-    await user.type(within(dialog).getByLabelText(/^Account number/), "0");
+    await user.type(within(dialog).getByLabelText(/^Account number/), "{Backspace}");
     expect(confirm.checked).toBe(false);
+  });
+
+  test("refund boxes drop characters they never take, and count what is typed", async () => {
+    const { user, dialog } = await openForRefund(offer({ savedRefundDestination: saved }));
+    const number = within(dialog).getByLabelText(/^Account number/) as HTMLInputElement;
+    await user.clear(number);
+    await user.type(number, "09a17-1234 56789");
+    expect(number.value).toBe("09171234567");
+    expect(within(dialog).getByText("11/11")).toBeTruthy();
+    const name = within(dialog).getByLabelText(/^Account name/) as HTMLInputElement;
+    await user.clear(name);
+    await user.type(name, "Ma3ria <Santos>");
+    expect(name.value).toBe("Maria Santos");
   });
 });
 

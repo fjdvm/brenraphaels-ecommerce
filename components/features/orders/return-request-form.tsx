@@ -11,12 +11,14 @@ import { evidenceFileError, maxPhotos } from "@/lib/returns/evidence-rules";
 import { submitReturn } from "@/lib/returns/return-client";
 import {
   returnReasons,
+  lotCodeCharacters,
   lotCodeProblems,
+  manilaToday,
   validateReturnForm,
   type ReturnReason,
 } from "@/lib/returns/return-form";
 import {
-  maskAccountNumber, refundMethodLabels, refundMethods, validateRefundDestination,
+  bankNameCharacters, digitsOnly, maskAccountNumber, nameCharacters, refundMethodLabels, refundMethods, validateRefundDestination,
   type RefundDestination, type RefundDestinationValues, type RefundMethod,
 } from "@/lib/returns/refund-destination";
 import type { ReturnOfferLine } from "@/lib/returns/return-offers";
@@ -74,6 +76,8 @@ export function ReturnRequestForm({
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string>();
 
+  /** A GCash or Maya number is 11 digits (09XXXXXXXXX); a bank account number is up to 20. */
+  const accountNumberMax = destination.method === "bank-transfer" ? 20 : 11;
   const errors = validateReturnForm({ orderLineIds: lineIds, reason, note, photos, video, lotCodes, expiryDate });
   const lotProblems = showErrors ? lotCodeProblems({ orderLineIds: lineIds, lotCodes }) : [];
   // A wrong or oversized file is called out as soon as it is chosen; the rest waits for a submit attempt.
@@ -205,8 +209,9 @@ export function ReturnRequestForm({
                         <label className="text-xs font-medium text-ink" htmlFor={`return-${orderId}-lot-${line.id}`}>Lot code<Req /></label>
                         <input aria-describedby={`return-${orderId}-lot-hint`} aria-invalid={lotProblems.includes(line.id)} aria-required="true"
                           className={fieldClass} id={`return-${orderId}-lot-${line.id}`} maxLength={60} placeholder="e.g. UBE-261205-02"
-                          onChange={(event) => setLotCodes((current) => ({ ...current, [line.id]: event.target.value }))}
+                          onChange={(event) => setLotCodes((current) => ({ ...current, [line.id]: lotCodeCharacters(event.target.value) }))}
                           value={lotCodes[line.id] ?? ""} />
+                        <CharacterCount length={(lotCodes[line.id] ?? "").length} max={60} />
                       </div>
                     ) : null}
                   </div>
@@ -287,7 +292,7 @@ export function ReturnRequestForm({
                 <div className="flex flex-col gap-2">
                   <label className={labelClass} htmlFor={`return-${orderId}-expiry`}>Expiry date<Req /></label>
                   <input aria-describedby={`return-${orderId}-expiry-hint`} aria-invalid={Boolean(shown.expiryDate)} aria-required="true" className={fieldClass}
-                    id={`return-${orderId}-expiry`} onChange={(event) => setExpiryDate(event.target.value)} type="date" value={expiryDate} />
+                    id={`return-${orderId}-expiry`} min={manilaToday()} onChange={(event) => { const today = manilaToday(); setExpiryDate(event.target.value && event.target.value < today ? today : event.target.value); }} type="date" value={expiryDate} />
                   <p className={hintClass} id={`return-${orderId}-expiry-hint`}>As printed on the product label.</p>
                   {shown.expiryDate ? <p className={errorClass} role="alert">{shown.expiryDate}</p> : null}
                 </div>
@@ -327,23 +332,26 @@ export function ReturnRequestForm({
                     <div className="flex flex-col gap-2">
                       <label className={labelClass} htmlFor={`return-${orderId}-refund-bank`}>Bank name<Req /></label>
                       <input aria-invalid={showErrors && Boolean(destinationErrors.bankName)} aria-required="true" className={fieldClass} id={`return-${orderId}-refund-bank`} maxLength={100}
-                        onChange={(event) => { setDestination((current) => ({ ...current, bankName: event.target.value })); setDestinationConfirmed(false); }}
+                        onChange={(event) => { setDestination((current) => ({ ...current, bankName: bankNameCharacters(event.target.value) })); setDestinationConfirmed(false); }}
                         value={destination.bankName} />
+                      <CharacterCount length={destination.bankName.length} max={100} />
                       {showErrors && destinationErrors.bankName ? <p className={errorClass} role="alert">{destinationErrors.bankName}</p> : null}
                     </div>
                   ) : null}
                   <div className="flex flex-col gap-2">
                     <label className={labelClass} htmlFor={`return-${orderId}-refund-name`}>Account name<Req /></label>
                     <input aria-invalid={showErrors && Boolean(destinationErrors.accountName)} aria-required="true" autoComplete="name" className={fieldClass} id={`return-${orderId}-refund-name`} maxLength={100}
-                      onChange={(event) => { setDestination((current) => ({ ...current, accountName: event.target.value })); setDestinationConfirmed(false); }}
+                      onChange={(event) => { setDestination((current) => ({ ...current, accountName: nameCharacters(event.target.value) })); setDestinationConfirmed(false); }}
                       value={destination.accountName} />
+                    <CharacterCount length={destination.accountName.length} max={100} />
                     {showErrors && destinationErrors.accountName ? <p className={errorClass} role="alert">{destinationErrors.accountName}</p> : null}
                   </div>
                   <div className="flex flex-col gap-2">
                     <label className={labelClass} htmlFor={`return-${orderId}-refund-number`}>Account number<Req /></label>
-                    <input aria-invalid={showErrors && Boolean(destinationErrors.accountNumber)} aria-required="true" autoComplete="off" className={fieldClass} id={`return-${orderId}-refund-number`} inputMode="numeric" maxLength={30}
-                      onChange={(event) => { setDestination((current) => ({ ...current, accountNumber: event.target.value })); setDestinationConfirmed(false); }}
+                    <input aria-invalid={showErrors && Boolean(destinationErrors.accountNumber)} aria-required="true" autoComplete="off" className={fieldClass} id={`return-${orderId}-refund-number`} inputMode="numeric" maxLength={accountNumberMax}
+                      onChange={(event) => { const accountNumber = digitsOnly(event.target.value).slice(0, accountNumberMax); setDestination((current) => ({ ...current, accountNumber })); setDestinationConfirmed(false); }}
                       value={destination.accountNumber} />
+                    <CharacterCount length={destination.accountNumber.length} max={accountNumberMax} />
                     {showErrors && destinationErrors.accountNumber ? <p className={errorClass} role="alert">{destinationErrors.accountNumber}</p> : null}
                   </div>
                   <label className="flex items-start gap-3 text-sm text-ink">
