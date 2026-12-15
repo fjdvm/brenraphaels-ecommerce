@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { validateReturnForm, returnReasons } from "../lib/returns/return-form";
+import { manilaToday, validateReturnForm, returnReasons } from "../lib/returns/return-form";
 import { returnRequestInput } from "../lib/returns/return-input";
 
 const valid = { orderLineIds: [1], reason: "spoiled", note: "", preferredResolution: "refund", photoUploadTokens: ["p1"], videoUploadToken: "v1",
@@ -30,7 +30,13 @@ test("the form says what is missing before anything uploads", () => {
     lotCodes: "Enter the lot code of each item.",
     expiryDate: "Enter the expiry date.",
   });
-  expect(validateReturnForm({ ...form, video: { type: "video/mp4", size: 1 }, lotCodes: { 1: "BR-1" }, expiryDate: "2026-12-20" })).toEqual({});
-  expect(validateReturnForm({ ...form, video: { type: "video/mp4", size: 1 }, lotCodes: { 1: "<b>" }, expiryDate: "2026-12-20" }).lotCodes)
+  expect(validateReturnForm({ ...form, video: { type: "video/mp4", size: 1 }, lotCodes: { 1: "BR-1" }, expiryDate: "2099-12-20" })).toEqual({});
+  expect(validateReturnForm({ ...form, video: { type: "video/mp4", size: 1 }, lotCodes: { 1: "<b>" }, expiryDate: "2099-12-20" }).lotCodes)
     .toBe("Enter each lot code as printed on the label.");
+});
+
+test("the expiry date takes today or later, never a past day", () => {
+  const form = { orderLineIds: [1], reason: "spoiled" as const, note: "", photos: [{ type: "image/jpeg", size: 1 }], video: { type: "video/mp4", size: 1 }, lotCodes: { 1: "BR-1" }, expiryDate: "2020-01-01" };
+  expect(validateReturnForm(form).expiryDate).toBe("Choose today or a later date.");
+  expect(validateReturnForm({ ...form, expiryDate: manilaToday() })).toEqual({});
 });

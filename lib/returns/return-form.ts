@@ -25,6 +25,8 @@ export type ReturnFormValues = {
 export type ReturnFormErrors = Partial<Record<"orderLineIds" | "reason" | "note" | "photos" | "video" | "lotCodes" | "expiryDate", string>>;
 
 const lotCodePattern = /^[A-Za-z0-9 ./#-]{1,60}$/;
+/** A lot code as it is typed: only letters, digits, spaces and . / # - ever reach the box. */
+export const lotCodeCharacters = (value: string) => value.replace(/[^A-Za-z0-9 ./#-]/g, "");
 
 /** The chosen items whose lot code is missing or not as printed, so the form can mark each one. */
 export function lotCodeProblems(values: Pick<ReturnFormValues, "orderLineIds" | "lotCodes">): number[] {
@@ -35,6 +37,9 @@ const noteLimit = 2000;
 const notePattern = /^[^<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/u;
 
 /** Mirrors the server's rules so mistakes show before anything uploads. The server remains the authority. */
+/** Today in Philippine time ("YYYY-MM-DD"): the earliest expiry date the form takes, so past days are never picked. */
+export const manilaToday = (now: Date = new Date()) => now.toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+
 export function validateReturnForm(values: ReturnFormValues): ReturnFormErrors {
   const errors: ReturnFormErrors = {};
   if (values.orderLineIds.length === 0) errors.orderLineIds = "Choose at least one item to return.";
@@ -50,6 +55,7 @@ export function validateReturnForm(values: ReturnFormValues): ReturnFormErrors {
       ? "Enter the lot code of each item." : "Enter each lot code as printed on the label.";
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(values.expiryDate)) errors.expiryDate = "Enter the expiry date.";
+  else if (values.expiryDate < manilaToday()) errors.expiryDate = "Choose today or a later date.";
   for (const key of Object.keys(errors) as (keyof ReturnFormErrors)[]) if (!errors[key]) delete errors[key];
   return errors;
 }

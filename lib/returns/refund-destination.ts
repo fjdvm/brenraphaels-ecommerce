@@ -18,6 +18,10 @@ export type RefundDestinationErrors = Partial<Record<keyof RefundDestinationValu
 export type RefundDestination = { method: RefundMethod; accountName: string; accountNumber: string; bankName: string | null };
 
 const namePattern = /^[\p{L}\p{M}\s'.,-]+$/u;
+/** What a box takes as it is typed: a character the field never allows is dropped at once instead of refused later. */
+export const nameCharacters = (value: string) => value.replace(/[^\p{L}\p{M}\s'.,-]/gu, "");
+export const bankNameCharacters = (value: string) => value.replace(/[<>\u0000-\u001f\u007f]/gu, "");
+export const digitsOnly = (value: string) => value.replace(/\D/g, "");
 const digits = (value: string) => value.replace(/[\s-]/g, "");
 
 /** Mirrors on screen exactly what the server enforces. The server remains the authority. */
