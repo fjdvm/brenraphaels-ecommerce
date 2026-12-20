@@ -7,9 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { fieldClass } from "@/components/ui/field-styles";
 import { civilStatusOptions, sexOptions, type OfferDetails } from "@/lib/careers/offer-details";
-import { RELATIONSHIPS } from "@/lib/careers/relationships";
 import { manilaToday } from "@/lib/careers/application-offer";
 
+import { EmergencyContactFields } from "./emergency-contact-fields";
 import { Field, fieldProps } from "./field";
 import { GovernmentIdInput } from "./government-id-input";
 import { Spinner } from "@/components/ui/spinner";
@@ -46,11 +46,6 @@ export function OfferDetailsForm({ referenceNumber, initial }: { referenceNumber
     }
   }
 
-  const text = (name: keyof OfferDetails, label: string, extra: { hint?: string; inputMode?: "numeric" | "tel"; autoComplete?: string; maxLength?: number } = {}) => (
-    <Field id={`details-${name}`} label={label} error={errors[name]} hint={extra.hint}>
-      <Input {...fieldProps(`details-${name}`, errors[name])} name={name} defaultValue={initial[name]} inputMode={extra.inputMode} autoComplete={extra.autoComplete ?? "off"} maxLength={extra.maxLength ?? 100} className={fieldClass} />
-    </Field>
-  );
   const choice = (name: "sex" | "civilStatus", label: string, options: readonly string[]) => (
     <Field id={`details-${name}`} label={label} error={errors[name]}>
       <Select {...fieldProps(`details-${name}`, errors[name])} name={name} defaultValue={initial[name]} className={fieldClass}>
@@ -86,24 +81,7 @@ export function OfferDetailsForm({ referenceNumber, initial }: { referenceNumber
             <GovernmentIdInput kind="tin" label="TIN" hint="9 or 12 digits" initial={initial.tin} serverError={errors.tin} />
           </div>
         </fieldset>
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-3 text-sm font-medium tracking-[0.35px] text-ink">Emergency contact</legend>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {text("emergencyFirstName", "First name")}
-            {text("emergencyMiddleName", "Middle name (optional)")}
-            {text("emergencyLastName", "Last name")}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="details-emergencyRelationship" label="Relationship" error={errors.emergencyRelationship}>
-              {/* A relationship saved as free text before this was a list matches no option, so it shows unselected and is chosen again. */}
-              <Select {...fieldProps("details-emergencyRelationship", errors.emergencyRelationship)} name="emergencyRelationship" defaultValue={initial.emergencyRelationship} className={fieldClass}>
-                <option value="">Choose a relationship</option>
-                {RELATIONSHIPS.map((option) => <option key={option} value={option}>{option}</option>)}
-              </Select>
-            </Field>
-            {text("emergencyMobile", "Mobile number", { inputMode: "tel", maxLength: 20 })}
-          </div>
-        </fieldset>
+        <EmergencyContactFields initial={initial} serverErrors={errors} />
         <div className="flex flex-wrap items-center gap-4">
           <button type="submit" disabled={pending} aria-busy={pending} className="inline-flex items-center gap-2 rounded-full bg-primary px-9 py-3.5 text-base tracking-[0.45px] text-white disabled:cursor-not-allowed disabled:opacity-60">
             {pending ? <Spinner /> : null}

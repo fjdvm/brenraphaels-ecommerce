@@ -8,6 +8,7 @@ export const FIELDS_OF_STUDY = [
 ];
 
 export const QUALIFICATIONS = [
+  "Elementary",
   "Senior High School Diploma", "Vocational / TESDA Certificate", "Associate Degree", "Bachelor of Arts", "Bachelor of Science", "Bachelor of Science in Business Administration",
   "Bachelor of Science in Hospitality Management", "Bachelor of Science in Information Technology", "Bachelor of Science in Accountancy", "Bachelor of Secondary Education",
   "Master's Degree", "Doctorate",

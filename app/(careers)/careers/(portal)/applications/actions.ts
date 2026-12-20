@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { createApplicationStore, withdrawApplication } from "@/lib/careers/applications";
 import { careersSession } from "@/lib/careers/auth";
 import { getCareersDatabase } from "@/lib/careers/db";
-import { requestReschedule, stubInterviewRescheduleGateway, type RescheduleOutcome } from "@/lib/careers/interview-reschedule";
+import { requestReschedule, type RescheduleOutcome } from "@/lib/careers/interview-reschedule";
+import { hrmsInterviewRescheduleGateway } from "@/lib/careers/interview-reschedule-gateway";
 import { createHrmsOfferReplyGateway, offerRepliesComingSoon, offerRepliesEnabled, replyToOffer, type OfferReplyOutcome } from "@/lib/careers/offer-reply";
 import { applicationReferenceNumberField, rescheduleDateField, rescheduleNoteField, rescheduleTimeField } from "@/lib/validators/application";
 import { createHrmsOfferDetailsGateway, saveOfferDetails, type SaveDetailsOutcome } from "@/lib/careers/offer-details";
@@ -106,7 +107,7 @@ export async function requestRescheduleAction(formData: FormData): Promise<Resch
   if (!note.success) return { ok: false, message: note.error.issues[0]?.message ?? "Check your note and try again." };
   const outcome = await requestReschedule(
     { applicantId: applicant.userId, referenceNumber: referenceNumber.data, date: date.data, time: time.data, note: note.data },
-    { enabled: offerRepliesEnabled(), gateway: stubInterviewRescheduleGateway },
+    { enabled: offerRepliesEnabled(), gateway: hrmsInterviewRescheduleGateway },
   );
   if (outcome.ok) revalidatePath("/careers/applications");
   return outcome;

@@ -7,7 +7,7 @@ const messages: Record<string, { title: string; detail: string }> = {
   Received: { title: "We've received your application", detail: "Our team will review it shortly." },
   Screening: { title: "We're reviewing your application", detail: "Expect an update within 5 working days." },
   Interview: { title: "You're at the interview stage", detail: "We'll message you with the details." },
-  Offer: { title: "You're at the offer stage", detail: "We'll be in touch with the details." },
+  Offer: { title: "You're at the offer stage", detail: "Your offer is ready. Select View Details to review it." },
   Hired: { title: "Welcome to the team", detail: "Your application was successful." },
   Rejected: { title: "This application is closed", detail: "Thank you for your interest in Bren Raphael's." },
   Declined: { title: "This application is closed", detail: "You declined this opportunity." },
