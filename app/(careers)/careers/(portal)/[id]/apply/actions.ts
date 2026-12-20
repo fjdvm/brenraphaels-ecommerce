@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { applyDistanceError } from "@/lib/careers/apply-distance";
 import { createApplicationStore, submitApplication } from "@/lib/careers/applications";
 import { careersSession } from "@/lib/careers/auth";
 import { isCurrentEmployee } from "@/lib/careers/current-employee";
@@ -40,6 +41,7 @@ export async function submitApplicationAction(_previous: ApplicationActionState,
         makeReferenceNumber,
         sendConfirmationEmail: sendApplicationReceivedEmail,
         isCurrentEmployee: (email) => isCurrentEmployee(database, email),
+        distanceError: applyDistanceError,
       },
     );
     revalidatePath("/careers/applications");
