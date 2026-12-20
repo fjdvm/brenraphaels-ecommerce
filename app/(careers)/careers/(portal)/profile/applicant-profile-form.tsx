@@ -1,7 +1,7 @@
 "use client";
 
-import { Briefcase, Calendar, Check, Upload, X } from "lucide-react";
-import { useActionState, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Briefcase, Calendar, X } from "lucide-react";
+import { useActionState, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { eyebrowClass } from "@/components/features/about/section-heading";
 import { Button } from "@/components/ui/button";
@@ -11,22 +11,23 @@ import type { ApplicantProfile } from "@/lib/careers/profile";
 import { rowsFromForm, type FormRows, type Suggested } from "@/lib/careers/profile-form-rows";
 import { discardSuggestions, mergeSuggestions } from "@/lib/careers/resume-merge";
 import { cn } from "@/lib/utils";
-import { DOCUMENT_ACCEPT, DOCUMENT_MAX_SIZE_MB } from "@/lib/validators/document";
 
 import { LocationPicker } from "@/app/(careers)/careers/_components/location-picker";
-import { Field, RequiredMark, fieldProps } from "@/app/(careers)/careers/_components/field";
-import { removeApplicantDocumentUpload, submitApplicantProfile, type ApplicantProfileActionState } from "./actions";
-import { submitApplicantDocument } from "./document-upload";
-import { DocumentList } from "../../_components/document-list";
+import { Field, fieldProps } from "@/app/(careers)/careers/_components/field";
+import { submitApplicantProfile, type ApplicantProfileActionState } from "./actions";
 import { applicantPhoneInternationalLength, restrictApplicantPhoneInput } from "@/lib/careers/phone-input";
 import { ResumeSuggest, SuggestedTag, suggestedTag as suggestedTagText } from "./resume-suggest";
 import { ComboInput } from "./combo-input";
+import { EducationFields } from "./education-fields";
+import { NameFields } from "./name-fields";
+import { ResumeAutofill } from "./resume-autofill";
 import { MonthRange } from "./month-range";
-import { EMPLOYERS, FIELDS_OF_STUDY, JOB_TITLES, QUALIFICATIONS, SCHOOLS } from "@/lib/careers/profile-options";
+import { ProfileDocuments } from "./profile-documents";
+import { ProfileStrengthCard } from "./profile-strength-card";
+import { EMPLOYERS, JOB_TITLES } from "@/lib/careers/profile-options";
 import { profileStrength } from "./profile-strength";
 import { runWithToast } from "../../_components/action-toast";
 import { useReportLoading } from "@/hooks/use-loading-bar";
-import { Spinner } from "@/components/ui/spinner";
 import { useFormReady } from "@/hooks/use-form-ready";
 
 type Document = { id: number; name: string; contentType: string; size: number };
@@ -71,31 +72,6 @@ function RemoveButton({ onClick, children }: { onClick: () => void; children: Re
     <button type="button" onClick={onClick} className="justify-self-start text-sm font-medium tracking-[0.35px] text-primary underline underline-offset-2">
       {children}
     </button>
-  );
-}
-
-function EducationFields({ item, index, errors, remove }: { item?: Education; index: number; errors: Errors; remove: () => void }) {
-  const id = (name: string) => `education-${index}-${name}`;
-  return (
-    <fieldset className="grid gap-4 border border-line p-5">
-      <legend className="px-1 text-sm font-medium text-primary">Education {index + 1}</legend>
-      {item?.suggested ? <SuggestedTag /> : null}
-      <Field id={id("school")} label="School" required error={errors[id("school")]}>
-        <ComboInput options={SCHOOLS} {...fieldProps(id("school"), errors[id("school")])} required name="school" maxLength={200} defaultValue={item?.school ?? ""} className={fieldClass} />
-      </Field>
-      <Field id={id("qualification")} label="Qualification" required error={errors[id("qualification")]}>
-        <ComboInput options={QUALIFICATIONS} {...fieldProps(id("qualification"), errors[id("qualification")])} required name="qualification" maxLength={200} defaultValue={item?.qualification ?? ""} className={fieldClass} />
-      </Field>
-      <Field id={id("fieldOfStudy")} label="Field of study" error={errors[id("fieldOfStudy")]}>
-        <ComboInput options={FIELDS_OF_STUDY} {...fieldProps(id("fieldOfStudy"), errors[id("fieldOfStudy")])} name="fieldOfStudy" maxLength={200} defaultValue={item?.fieldOfStudy ?? ""} className={fieldClass} />
-      </Field>
-      <MonthRange
-        start={{ id: id("startedOn"), label: "Started", name: "educationStartedOn", defaultValue: item?.startedOn ?? "", error: errors[id("startedOn")] }}
-        end={{ id: id("completedOn"), label: "Completed", name: "completedOn", defaultValue: item?.completedOn ?? "", error: errors[id("completedOn")] }}
-        endLabel="Completion date"
-      />
-      <RemoveButton onClick={remove}>Remove education</RemoveButton>
-    </fieldset>
   );
 }
 
@@ -170,117 +146,6 @@ function SkillTags({ skills, setSkills, suggested = [], error }: { skills: strin
       </div>
       {error ? <p className="text-sm text-red-700" role="alert">{error}</p> : null}
     </div>
-  );
-}
-
-function Documents({ profileSaved, documents, documentIdsInApplications = [] }: { profileSaved: boolean; documents: Document[]; documentIdsInApplications?: number[] }) {
-  const [message, setMessage] = useState<string>();
-  const [pending, setPending] = useState(false);
-  const [removing, setRemoving] = useState<number | null>(null);
-
-  /** A wrong upload can be taken back before it is used; one a sent Application lists keeps no Remove button. */
-  async function remove(document: Document) {
-    if (removing !== null || !window.confirm(`Remove ${document.name}?`)) return;
-    setRemoving(document.id);
-    setMessage(undefined);
-    try {
-      setMessage((await removeApplicantDocumentUpload(document.id)).message);
-    } catch {
-      setMessage("We couldn't remove that Document. Try again.");
-    } finally {
-      setRemoving(null);
-    }
-  }
-
-  /** Server steps and the direct PUT to file-storage; only a confirmed Document is claimed as uploaded. */
-  async function upload(file: File) {
-    if (file.size === 0) return setMessage("Choose a file to upload.");
-    setPending(true);
-    setMessage(undefined);
-    try {
-      const form = new FormData();
-      form.set("document", file);
-      setMessage((await submitApplicantDocument({}, form)).message);
-    } catch {
-      setMessage("We couldn't upload that Document. Try again.");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  function drop(event: DragEvent<HTMLLabelElement>) {
-    event.preventDefault();
-    const file = event.dataTransfer.files[0];
-    if (file && profileSaved && !pending) void upload(file);
-  }
-
-  return (
-    <section className={cn(cardClass, "gap-4")}>
-      <h2 className={cardTitleClass}>Documents<RequiredMark /></h2>
-      {documents.length > 0 ? (
-        <DocumentList documents={documents} className="gap-4" onRemove={(document) => void remove(document)} canRemove={(document) => !documentIdsInApplications.includes(document.id)} removing={removing} />
-      ) : null}
-      <form noValidate onSubmit={(event) => event.preventDefault()}>
-        <label
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={drop}
-          className={cn(
-            "flex items-center gap-4 border border-dashed border-primary bg-lavender-soft p-6 focus-within:ring-2 focus-within:ring-ring",
-            profileSaved && !pending ? "cursor-pointer" : "cursor-not-allowed opacity-60",
-          )}
-        >
-          <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-primary">
-            {pending ? <Spinner className="size-5" /> : <Upload className="size-5" strokeWidth={1.5} />}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium tracking-[0.35px] text-primary">
-              {pending ? "Uploading…" : "Drop a file or browse"}
-            </span>
-            <span className="block text-xs tracking-[0.35px] text-muted">
-              {profileSaved ? `PDF, JPG or PNG · up to ${DOCUMENT_MAX_SIZE_MB} MB` : "Save your profile first, then upload your documents."}
-            </span>
-          </span>
-          <input
-            {...fieldProps("document")}
-            required
-            name="document"
-            type="file"
-            accept={DOCUMENT_ACCEPT}
-            disabled={!profileSaved || pending}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (file) void upload(file);
-            }}
-            className="sr-only"
-          />
-        </label>
-      </form>
-      {message ? <p className="text-sm tracking-[0.35px] text-body" role="status">{message}</p> : null}
-    </section>
-  );
-}
-
-function ProfileStrength({ percent, steps }: ReturnType<typeof profileStrength>) {
-  return (
-    <section className="order-first flex flex-col gap-3 bg-primary px-5 py-[22px] text-white sm:gap-[18px] sm:p-10 lg:order-none">
-      <p className="text-xs font-medium uppercase leading-normal tracking-[0.15em] text-accent">Profile strength</p>
-      <p className="font-serif text-[22px] leading-[1.3] sm:text-[40px] sm:leading-[1.2]">{percent}% complete</p>
-      <div role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Profile strength" className="h-2 overflow-hidden bg-white">
-        <div className="h-full bg-accent" style={{ width: `${percent}%` }} />
-      </div>
-      <ul className="flex flex-col gap-[18px]">
-        {steps.map((step) => (
-          <li key={step.label} className="flex items-center gap-2.5 text-sm tracking-[0.35px]">
-            <span aria-hidden className={cn("flex size-[22px] shrink-0 items-center justify-center rounded-full", step.done ? "bg-accent text-primary" : "border-[1.5px] border-white/40")}>
-              {step.done ? <Check className="size-3" strokeWidth={2.5} /> : null}
-            </span>
-            {step.label}
-            <span className="sr-only">{step.done ? " (done)" : " (to do)"}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -387,13 +252,12 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
             onSuggestions={applySuggestions}
             onDiscard={discardAll}
           />
+          {profile ? null : <ResumeAutofill onSuggestions={applySuggestions} />}
           <form ref={readyRef} id="applicant-profile-form" action={profileAction} className="flex flex-col gap-5" noValidate>
             <section className={cardClass}>
               <h2 className={cardTitleClass}>Basic information</h2>
+              <NameFields initial={values?.fullName ?? profile?.fullName ?? fullName} error={errors.fullName} />
               <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
-                <Field id="fullName" label="Full name" required error={errors.fullName}>
-                  <Input {...fieldProps("fullName", errors.fullName)} required name="fullName" autoComplete="name" maxLength={200} defaultValue={values?.fullName ?? profile?.fullName ?? fullName} className={fieldClass} />
-                </Field>
                 <Field id="phone" label="Contact number" error={errors.phone}>
                   <Input {...fieldProps("phone", errors.phone)} name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={applicantPhoneInternationalLength} placeholder="---" defaultValue={values?.phone ?? profile?.phone ?? ""} onChange={(event) => { const allowed = restrictApplicantPhoneInput(event.currentTarget.value); if (allowed !== event.currentTarget.value) event.currentTarget.value = allowed; }} className={fieldClass} />
                 </Field>
@@ -425,11 +289,11 @@ export function ApplicantProfileForm({ heading, fullName, profile, documents = [
             </section>
           </form>
 
-          <Documents profileSaved={Boolean(profile)} documents={documents} documentIdsInApplications={documentIdsInApplications} />
+          <ProfileDocuments profileSaved={Boolean(profile)} documents={documents} documentIdsInApplications={documentIdsInApplications} />
         </div>
 
         <div className="contents lg:flex lg:flex-col lg:gap-5 lg:sticky lg:top-6">
-          <ProfileStrength {...strength} />
+          <ProfileStrengthCard {...strength} />
           <div className="order-last flex flex-col gap-5 lg:order-none">
             <Button type="submit" form="applicant-profile-form" variant="pill" size="pill-lg" disabled={!ready || profilePending} aria-busy={profilePending}>
               {profilePending ? "Saving profile…" : "Save profile"}

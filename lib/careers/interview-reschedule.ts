@@ -1,15 +1,9 @@
+import { RescheduleRefusal } from "./interview-reschedule-gateway";
 import { offerRepliesComingSoon } from "./offer-reply";
 
-/** Asking to move an Interview goes through this narrow gateway so HR-ATS's real endpoint can replace the stub without touching the screens. HR-ATS enforces one request per Interview and none within 24 hours of it. */
+/** Asking to move an Interview goes through this narrow gateway so the screens never call HRMS directly (the real gateway is in interview-reschedule-gateway.ts). HR-ATS enforces one request per Interview and none within 24 hours of it. */
 export type InterviewRescheduleGateway = {
   request(input: { applicantId: string; referenceNumber: string; preferredAt: Date; note: string }): Promise<void>;
-};
-
-/** Stand-in until HR-ATS provides the endpoint; it never pretends to have sent a request. */
-export const stubInterviewRescheduleGateway: InterviewRescheduleGateway = {
-  async request() {
-    throw new Error("HR-ATS interview rescheduling is not available yet");
-  },
 };
 
 /** Same flag and note as the Offer replies: one switch for everything that waits on HR-ATS. */
@@ -43,6 +37,7 @@ export async function requestReschedule(
     await deps.gateway.request({ applicantId: request.applicantId, referenceNumber: request.referenceNumber, preferredAt, note: request.note });
     return { ok: true };
   } catch (error) {
+    if (error instanceof RescheduleRefusal) return { ok: false, message: error.message };
     console.error("Interview reschedule could not be requested", error);
     return { ok: false, message: "We couldn't send your request. Try again." };
   }

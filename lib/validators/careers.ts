@@ -64,7 +64,9 @@ export const applicantSkillsField = z
 
 export const schoolField = textField("School", titleRules(200));
 export const qualificationField = textField("Qualification", titleRules(200));
-export const fieldOfStudyField = optionalTextField({ max: 200, pattern: titleCharacters, patternMessage: titleCharactersMessage }).transform(orNull);
+export const fieldOfStudyField = optionalTextField({ max: 200, pattern: titleCharacters, patternMessage: titleCharactersMessage })
+  .refine((value) => value.split(/\s+/).filter(Boolean).length <= 8, "Use 8 words or fewer")
+  .transform(orNull);
 export const employerField = textField("Employer", titleRules(200));
 export const jobTitleField = textField("Job title", titleRules(200));
 export const workDescriptionField = multilineTextField("Work description", { max: 2_000, optional: true, pattern: proseCharacters, patternMessage: proseCharactersMessage }).transform(orNull);

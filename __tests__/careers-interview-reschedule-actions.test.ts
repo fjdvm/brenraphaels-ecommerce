@@ -8,7 +8,7 @@ vi.mock("@/lib/careers/db", () => ({ getCareersDatabase: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 
 import { requestRescheduleAction } from "@/app/(careers)/careers/(portal)/applications/actions";
-import { stubInterviewRescheduleGateway } from "@/lib/careers/interview-reschedule";
+import { hrmsInterviewRescheduleGateway as stubInterviewRescheduleGateway } from "@/lib/careers/interview-reschedule-gateway";
 
 const now = new Date("2026-11-12T00:00:00+08:00");
 const form = (values: Record<string, string>) => {

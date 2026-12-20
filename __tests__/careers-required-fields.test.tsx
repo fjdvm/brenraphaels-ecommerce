@@ -15,15 +15,15 @@ describe("Careers required-field markers", () => {
     expect(renderToStaticMarkup(<Field id="a" label="Email" required error="Enter a valid email address"><input id="a" /></Field>)).toContain("Enter a valid email address");
   });
 
-  it("stars Full name and the Documents heading on the profile form", () => {
+  it("stars First name, Last name and the Documents heading on the profile form", () => {
     const html = renderToStaticMarkup(<ApplicantProfileForm heading="Your applicant profile" fullName="Jane Doe" />);
     expect(html).toContain("Your applicant profile");
-    expect(stars(html)).toBe(2);
+    expect(stars(html)).toBe(3);
   });
 
   it("stars every required field of an education and work-history entry", () => {
     const profile = { fullName: "Jane Doe", phone: null, location: null, summary: null, skills: "", education: [{ school: "UP", qualification: "BA", fieldOfStudy: null, startedOn: null, completedOn: null }], workHistory: [{ employer: "Co", title: "Lead", startedOn: null, endedOn: null, description: null }] };
-    // Full name, School, Qualification, Employer, Job title, and the Documents heading
-    expect(stars(renderToStaticMarkup(<ApplicantProfileForm heading="Profile" fullName="Jane" profile={profile} />))).toBe(6);
+    // First name, Last name, School, Qualification, Employer, Job title, and the Documents heading
+    expect(stars(renderToStaticMarkup(<ApplicantProfileForm heading="Profile" fullName="Jane" profile={profile} />))).toBe(7);
   });
 });
