@@ -36,7 +36,7 @@ afterEach(async () => client.close());
 
 const profile = { fullName: "Jane Doe", phone: "09171234567", location: "Quezon City", summary: null, skills: "Baking", education: [], workHistory: [] };
 const documents = [{ id: 7, name: "resume.pdf", contentType: "application/pdf", size: 100 }];
-const posting = { id: "ats-1", title: "Pastry Chef", requiredDocuments: ["Resume"] };
+const posting = { id: "ats-1", title: "Pastry Chef", requiredDocuments: ["Resume"], location: "Arca South Bazaar" };
 
 function dependencies(overrides: Record<string, unknown> = {}) {
   return {
@@ -67,6 +67,22 @@ describe("Application submission", () => {
     ]);
     expect(input.sendConfirmationEmail).toHaveBeenCalledWith("jane@example.com", expect.objectContaining({ referenceNumber: "BR-20260928-0001", jobTitle: "Pastry Chef" }));
     expect(input.enqueueDelivery).not.toHaveBeenCalled();
+  });
+
+  test("refuses an Applicant who lives too far from the Job Posting's location, and saves nothing", async () => {
+    const distanceError = vi.fn().mockResolvedValue("Your location (Iba, Zambales) is about 250 km from Arca South. You can only apply to roles within 50 km of where you live.");
+    const input = dependencies({ distanceError });
+
+    await expect(submitApplication({ jobPostingId: "ats-1", documentIds: [7], consent: true }, input)).rejects.toThrow(/within 50 km/);
+
+    expect(distanceError).toHaveBeenCalledWith(profile.location, posting.location);
+    expect((await client.query("select id from applications")).rows).toEqual([]);
+  });
+
+  test("applies when the distance rule finds the Applicant near enough", async () => {
+    const input = dependencies({ distanceError: vi.fn().mockResolvedValue(null) });
+
+    await expect(submitApplication({ jobPostingId: "ats-1", documentIds: [7], consent: true }, input)).resolves.toMatchObject({ referenceNumber: "BR-20260928-0001" });
   });
 
   test("refuses a current Employee of Bren Raphael's, checking the signed-in email, and saves nothing", async () => {

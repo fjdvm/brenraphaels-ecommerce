@@ -310,6 +310,8 @@ type SubmissionDependencies = {
   sendConfirmationEmail(recipient: string, application: { referenceNumber: string; jobTitle: string }): Promise<void>;
   /** Whether the email belongs to a current Employee of Bren Raphael's, who can browse Careers but not apply. */
   isCurrentEmployee(email: string): Promise<boolean>;
+  /** The reason an Applicant's Location is too far from a Job Posting's location to apply, or null. Left out, no distance rule applies. */
+  distanceError?(applicantLocation: string | undefined, jobLocation: string): Promise<string | null>;
 };
 
 export async function submitApplication(input: { jobPostingId: string; documentIds: number[]; consent: boolean }, dependencies: SubmissionDependencies) {
@@ -325,6 +327,8 @@ export async function submitApplication(input: { jobPostingId: string; documentI
   if (!posting) throw new Error("This Job Posting is no longer open.");
   if (existing) throw new Error(await dependencies.applications.hasForfeitedOffer(dependencies.identity.userId, input.jobPostingId) ? forfeitedOfferMessage : "You have already applied to this Job Posting.");
   if (!input.consent) throw new Error("Consent to the data-privacy notice before submitting.");
+  const tooFar = await dependencies.distanceError?.(profile.location ?? undefined, posting.location);
+  if (tooFar) throw new Error(tooFar);
   if (input.documentIds.length !== posting.requiredDocuments.length || new Set(input.documentIds).size !== input.documentIds.length) throw new Error("Select a Document for every required document.");
   const selectedDocuments = input.documentIds.map((id, index) => {
     const document = availableDocuments.find((availableDocument) => availableDocument.id === id);
