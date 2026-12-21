@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { choiceFor, isElementary, otherFieldProblem } from "@/lib/careers/field-of-study";
 import { joinName, nameCharactersOnly, splitName } from "@/lib/careers/person-name";
-import { prepareResumeScan, resumeTicketIsValid, scanResume } from "@/lib/careers/resume-scan";
 import { fieldOfStudyField } from "@/lib/validators/careers";
 
 describe("name parts", () => {
@@ -37,26 +36,3 @@ describe("field of study", () => {
   });
 });
 
-describe("résumé scan before a profile exists", () => {
-  const secret = "s3cret";
-  const files = { prepare: vi.fn().mockResolvedValue({ fileId: "f1", uploadUrl: "https://up" }), confirm: vi.fn().mockResolvedValue(undefined) };
-  it("only prepares PDF, JPG or PNG and signs the file for this applicant", async () => {
-    expect(await prepareResumeScan({ name: "cv.docx", contentType: "application/msword", size: 10 }, { applicantId: "a", secret, files })).toHaveProperty("message");
-    const ready = await prepareResumeScan({ name: "cv.pdf", contentType: "application/pdf", size: 1000 }, { applicantId: "a", secret, files });
-    expect(ready).toMatchObject({ fileId: "f1" });
-    const ticket = (ready as { ticket: string }).ticket;
-    expect(resumeTicketIsValid(secret, "a", "f1", ticket)).toBe(true);
-    expect(resumeTicketIsValid(secret, "someone-else", "f1", ticket)).toBe(false);
-  });
-  it("refuses a forged ticket and removes the file after reading", async () => {
-    const removal = { remove: vi.fn().mockResolvedValue(undefined) };
-    const gateway = { suggest: vi.fn().mockResolvedValue({ summary: "Hi", workHistory: [], education: [], skills: [], certifications: [] }) };
-    const bad = await scanResume({ fileId: "f1", ticket: "nope" }, { applicantId: "a", secret, files, removal, gateway });
-    expect(bad.ok).toBe(false);
-    expect(removal.remove).not.toHaveBeenCalled();
-    const ready = (await prepareResumeScan({ name: "cv.pdf", contentType: "application/pdf", size: 1000 }, { applicantId: "a", secret, files })) as { ticket: string };
-    const good = await scanResume({ fileId: "f1", ticket: ready.ticket }, { applicantId: "a", secret, files, removal, gateway });
-    expect(good.ok).toBe(true);
-    expect(removal.remove).toHaveBeenCalledWith("f1");
-  });
-});

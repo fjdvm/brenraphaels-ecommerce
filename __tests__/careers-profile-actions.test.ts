@@ -7,6 +7,7 @@ const {
   createApplicationStore,
   createJobPostingStore,
   syncApplicationProfileSnapshots,
+  attachScannedResume,
 } = vi.hoisted(() => ({
   careersSession: vi.fn(),
   createApplicantProfileStore: vi.fn(),
@@ -14,7 +15,9 @@ const {
   createApplicationStore: vi.fn(),
   createJobPostingStore: vi.fn(),
   syncApplicationProfileSnapshots: vi.fn(),
+  attachScannedResume: vi.fn(),
 }));
+vi.mock("@/lib/careers/resume-scan", () => ({ attachScannedResume }));
 
 vi.mock("@/lib/careers/auth", () => ({ careersSession }));
 vi.mock("@/lib/careers/db", () => ({ getCareersDatabase: vi.fn() }));
@@ -49,6 +52,7 @@ describe("Applicant profile action", () => {
     createApplicationStore.mockReset();
     createJobPostingStore.mockReset();
     syncApplicationProfileSnapshots.mockReset();
+    attachScannedResume.mockReset().mockResolvedValue("none");
   });
 
   test("refuses an unauthenticated profile submission before delegating", async () => {
@@ -139,5 +143,20 @@ describe("Applicant profile Location errors", () => {
 
     expect(state.fieldErrors).toEqual({ location: "Choose a city from the list" });
     expect(state.values?.location).toBe("Atlantis");
+  });
+
+  test("saves the autofill résumé as a Document with the profile, and a failure never undoes the profile", async () => {
+    careersSession.mockResolvedValue({ userId: "a1", email: "a@example.test" });
+    saveApplicantProfile.mockResolvedValue({ fullName: "Jane Doe" });
+    const form = new FormData();
+    form.set("fullName", "Jane Doe");
+    form.set("resumeFileId", "f1");
+    form.set("resumeTicket", "t");
+    attachScannedResume.mockResolvedValueOnce("attached");
+    await expect(submitApplicantProfile({}, form)).resolves.toEqual({ saved: true });
+    expect(attachScannedResume).toHaveBeenCalledWith(expect.objectContaining({ fileId: "f1", ticket: "t" }), expect.objectContaining({ applicantId: "a1" }));
+    attachScannedResume.mockRejectedValueOnce(new Error("storage down"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(submitApplicantProfile({}, form)).resolves.toMatchObject({ saved: true, message: expect.stringContaining("Upload it under Documents") });
   });
 });
