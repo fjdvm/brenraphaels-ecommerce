@@ -12,6 +12,8 @@ export type ApplicantDocumentStore = {
   find(id: number, applicantId: string): Promise<{ fileId: string | null; confirmedAt: Date | null } | undefined>;
   markUsable(id: number, applicantId: string): Promise<void>;
   list(applicantId: string): Promise<Array<DocumentMetadata & { id: number }>>;
+  /** Whether this Applicant already has a Document for this stored file (a retried attach adds nothing). */
+  hasFile(applicantId: string, fileId: string): Promise<boolean>;
   /** The file id of the newest confirmed Document that is a kind of file a résumé comes in (PDF, JPG or PNG), or null. */
   latestResumeFileId(applicantId: string): Promise<string | null>;
   /** Ids of this Applicant's Documents that a sent Application lists; HR (and HRMS at hire) reads those, so they stay. */
@@ -41,6 +43,10 @@ export function createApplicantDocumentStore<TQueryResult extends PgQueryResultH
       return db.select({ id: applicantDocuments.id, name: applicantDocuments.name, contentType: applicantDocuments.contentType, size: applicantDocuments.size })
         .from(applicantDocuments).where(and(eq(applicantDocuments.applicantId, applicantId), isNotNull(applicantDocuments.fileId), isNotNull(applicantDocuments.confirmedAt)))
         .orderBy(asc(applicantDocuments.id));
+    },
+    async hasFile(applicantId, fileId) {
+      const [document] = await db.select({ id: applicantDocuments.id }).from(applicantDocuments).where(and(eq(applicantDocuments.applicantId, applicantId), eq(applicantDocuments.fileId, fileId))).limit(1);
+      return Boolean(document);
     },
     async latestResumeFileId(applicantId) {
       const [document] = await db.select({ fileId: applicantDocuments.fileId }).from(applicantDocuments)

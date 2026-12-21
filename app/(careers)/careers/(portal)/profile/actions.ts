@@ -9,6 +9,7 @@ import { gatewayFileRemoval } from "@/lib/careers/file-removal";
 import { documentUploadedMessage } from "@/lib/careers/upload-transport";
 import { gatewayDocumentFiles } from "@/lib/careers/document-files";
 import { refusalState } from "@/lib/careers/upload-rejection";
+import { attachScannedResume } from "@/lib/careers/resume-scan";
 import { createJobPostingStore } from "@/lib/careers/job-postings";
 import { createApplicantProfileStore, saveApplicantProfile } from "@/lib/careers/profile";
 function entries(formData: FormData, key: string) { return formData.getAll(key).map((value) => String(value)); }
@@ -39,6 +40,8 @@ function fieldErrorsFrom(error: z.ZodError, originalIndexes: { education: number
   }
   return fieldErrors;
 }
+
+const resumeNotAttachedMessage = "Your profile is saved, but we couldn't add your résumé to your Documents. Upload it under Documents.";
 
 export async function submitApplicantProfile(_previous: ApplicantProfileActionState, formData: FormData): Promise<ApplicantProfileActionState> {
   const identity = await careersSession();
@@ -84,6 +87,15 @@ export async function submitApplicantProfile(_previous: ApplicantProfileActionSt
     revalidatePath("/careers/profile");
     revalidatePath("/careers/complete-profile");
     revalidatePath("/careers/applications");
+    // The résumé used for autofill becomes a Document now that the profile exists. A failure never undoes the saved profile.
+    const resume = { fileId: formData.get("resumeFileId"), name: formData.get("resumeName"), contentType: formData.get("resumeContentType"), size: formData.get("resumeSize"), ticket: formData.get("resumeTicket") };
+    try {
+      const outcome = await attachScannedResume(resume, { applicantId: identity.userId, secret: process.env.API_GATEWAY_CALLER_KEY ?? "", store: createApplicantDocumentStore(getCareersDatabase()), files: gatewayDocumentFiles() });
+      if (outcome === "refused") return { saved: true, message: resumeNotAttachedMessage };
+    } catch (error) {
+      console.error("Could not attach the autofill résumé", error);
+      return { saved: true, message: resumeNotAttachedMessage };
+    }
   } catch (error) {
     if (error instanceof z.ZodError) {
       return {

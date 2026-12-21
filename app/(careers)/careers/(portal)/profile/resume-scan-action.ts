@@ -2,7 +2,7 @@
 import { careersSession } from "@/lib/careers/auth";
 import { gatewayDocumentFiles } from "@/lib/careers/document-files";
 import { gatewayFileRemoval } from "@/lib/careers/file-removal";
-import { prepareResumeScan, scanResume } from "@/lib/careers/resume-scan";
+import { discardScannedResume, prepareResumeScan, scanResume } from "@/lib/careers/resume-scan";
 import { createHrmsResumeSuggestionGateway } from "@/lib/careers/resume-suggestions";
 import type { ResumeSuggestionResult } from "./resume-suggest-action";
 
@@ -20,10 +20,20 @@ export async function prepareResumeUpload(input: { name: unknown; contentType: u
   }
 }
 
-/** Step 2: reads the uploaded résumé once and returns suggestions; the file is removed afterwards and the profile is not touched. */
-export async function readUploadedResume(input: { fileId: unknown; ticket: unknown }): Promise<ResumeSuggestionResult> {
+/** Step 2: reads the uploaded résumé and returns suggestions. The file is kept for the profile; if nothing could be read it is removed. */
+export async function readUploadedResume(input: Record<string, unknown>): Promise<ResumeSuggestionResult> {
   const identity = await careersSession();
   if (!identity) return { message: "Please sign in to autofill from your résumé." };
-  const outcome = await scanResume(input ?? {}, { applicantId: identity.userId, secret: secret(), files: gatewayDocumentFiles(), removal: gatewayFileRemoval(), gateway: createHrmsResumeSuggestionGateway() });
-  return outcome.ok ? { suggestions: outcome.suggestions } : { message: outcome.message };
+  const deps = { applicantId: identity.userId, secret: secret() };
+  const outcome = await scanResume(input ?? {}, { ...deps, files: gatewayDocumentFiles(), gateway: createHrmsResumeSuggestionGateway() });
+  if (outcome.ok) return { suggestions: outcome.suggestions };
+  await discardScannedResume(input ?? {}, { ...deps, removal: gatewayFileRemoval() });
+  return { message: outcome.message };
+}
+
+/** The Applicant removed or replaced the attached résumé before saving. */
+export async function discardPendingResume(input: Record<string, unknown>): Promise<void> {
+  const identity = await careersSession();
+  if (!identity) return;
+  await discardScannedResume(input ?? {}, { applicantId: identity.userId, secret: secret(), removal: gatewayFileRemoval() });
 }
